@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository governance docs: `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/SPEC.md`, `docs/DEFERRED.md`.
 - Explicit little-endian codecs (`codec.hpp`), 64-byte metadata header codec (`header.hpp/.cpp`), and length-prefixed record framing + trailer codec (`framing.hpp/.cpp`) with unit and 512-bit-flip tests (`test_codec`).
 - Pure C++23 streaming encryption/decryption engine (`stream.hpp/.cpp`) and in-memory buffer API (`buffer.hpp/.cpp`) over abstract `CryptoPort` / `HashState` / `StreamEncryptor` / `StreamDecryptor` ports, verified with `test_stream`.
+- Optional `libsodium` backend (`FENC_WITH_SODIUM`, `vcpkg.json`, `cmake/crypto_sodium.cmake`, `sodium_backend.hpp/.cpp`) implementing `CryptoPort` with `XChaCha20-Poly1305` secretstream, `Argon2id13`, `BLAKE2b-256`, `sodium_memzero`, and `test_sodium` KAT/round-trip suite.
 
 ### Changed
 - Replaced the earlier untracked C11 prototype with a clean C++23-first architecture (secondary C ABI planned as a thin wrapper).

@@ -1,0 +1,153 @@
+#include <fenc/fenc.hpp>
+#include <fenc/sodium_backend.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+
+void check_impl(bool cond, int line) noexcept {
+    if (!cond) {
+        std::fprintf(stderr, "test_sodium failure at line %d\n", line);
+        ++g_failures;
+    }
+}
+
+#define check(cond) check_impl((cond), __LINE__)
+
+// BLAKE2b-256 empty input known-answer vector (RFC 7693).
+void test_blake2b_empty_kat() noexcept {
+    auto crypto = fenc::sodium::backend();
+    check(crypto.has_value());
+    const auto alloc = fenc::sodium::default_allocator();
+
+    auto hasher = (*crypto)->create_blake2b_256(alloc);
+    check(hasher.has_value());
+
+    std::array<std::uint8_t, fenc::limits::kDigestBytes> digest{};
+    check((*hasher)->finalize(digest).has_value());
+
+    constexpr std::array<std::uint8_t, 32> kExpected = {
+        0x0E, 0x57, 0x51, 0xC0, 0x26, 0xE5, 0x43, 0xB2,
+        0xE8, 0xAB, 0x2E, 0xB0, 0x60, 0x99, 0xDA, 0xA1,
+        0xD1, 0xE5, 0xDF, 0x47, 0x77, 0x8F, 0x77, 0x87,
+        0xFA, 0xAB, 0x45, 0xCD, 0xF1, 0x2F, 0xE3, 0xA8,
+    };
+    check(digest == kExpected);
+}
+
+void test_real_password_round_trip() noexcept {
+    auto crypto = fenc::sodium::backend();
+    check(crypto.has_value());
+    const auto alloc = fenc::sodium::default_allocator();
+
+    constexpr std::uint32_t kChunk = fenc::limits::kMinChunkSize;
+    const std::array<std::uint8_t, 12> pw = {
+        'c', 'o', 'r', 'r', 'e', 'c', 't', '-', 'h', 'o', 'r', 's'
+    };
+    const std::array<std::size_t, 3> sizes = {0U, 42U, kChunk + 77U};
+
+    for (const auto sz : sizes) {
+        std::vector<std::uint8_t> plain(sz);
+        for (std::size_t i = 0; i < sz; ++i) {
+            plain[i] = static_cast<std::uint8_t>((i * 13U + 7U) & 0xFFU);
+        }
+
+        auto max_ct = fenc::encrypt_max_size(sz, kChunk);
+        check(max_ct.has_value());
+        std::vector<std::uint8_t> cipher(*max_ct);
+
+        fenc::EncryptOptions eopts{};
+        eopts.key_mode = fenc::KeyMode::Password;
+        eopts.chunk_size = kChunk;
+        eopts.kdf = {.mem_kib = fenc::limits::kMinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
+        eopts.secret = pw;
+
+        auto written = fenc::encrypt_buffer(**crypto, alloc, eopts, plain, cipher);
+        check(written.has_value());
+        check(*written == *max_ct);
+
+        std::vector<std::uint8_t> out(sz);
+        fenc::DecryptOptions dopts{};
+        dopts.key_mode = fenc::KeyMode::Password;
+        dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB;
+        dopts.secret = pw;
+
+        auto pt_len = fenc::decrypt_buffer(
+            **crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+        );
+        check(pt_len.has_value());
+        check(*pt_len == sz);
+        check(out == plain);
+
+        // Wrong password must fail authentication.
+        const std::array<std::uint8_t, 12> bad_pw = {
+            'w', 'r', 'o', 'n', 'g', '-', 'p', 'a', 's', 's', 'w', 'd'
+        };
+        dopts.secret = bad_pw;
+        auto bad = fenc::decrypt_buffer(
+            **crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+        );
+        check(!bad.has_value() && bad.error() == fenc::Error::Auth);
+
+        // Bit-flip in authenticated metadata header (salt byte 30) must fail Auth.
+        dopts.secret = pw;
+        auto tampered = cipher;
+        tampered[30] ^= 0x01U;
+        auto bad_hdr = fenc::decrypt_buffer(
+            **crypto, alloc, dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
+        );
+        check(!bad_hdr.has_value() && bad_hdr.error() == fenc::Error::Auth);
+    }
+}
+
+void test_real_raw_key_round_trip() noexcept {
+    auto crypto = fenc::sodium::backend();
+    check(crypto.has_value());
+    const auto alloc = fenc::sodium::default_allocator();
+
+    std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
+    check((*crypto)->random_bytes(key).has_value());
+
+    const std::array<std::uint8_t, 19> plain = {
+        'f', 'e', 'n', 'c', '-', 'p', 'q', '-', 'r', 'e',
+        'a', 'd', 'y', '-', 'v', '0', '.', '1', '!'
+    };
+    auto max_ct = fenc::encrypt_max_size(plain.size(), fenc::limits::kMinChunkSize);
+    check(max_ct.has_value());
+    std::vector<std::uint8_t> cipher(*max_ct);
+
+    fenc::EncryptOptions eopts{};
+    eopts.key_mode = fenc::KeyMode::RawKey256;
+    eopts.chunk_size = fenc::limits::kMinChunkSize;
+    eopts.secret = key;
+
+    auto written = fenc::encrypt_buffer(**crypto, alloc, eopts, plain, cipher);
+    check(written.has_value());
+
+    std::array<std::uint8_t, 19> out{};
+    fenc::DecryptOptions dopts{};
+    dopts.key_mode = fenc::KeyMode::RawKey256;
+    dopts.secret = key;
+
+    auto pt_len = fenc::decrypt_buffer(
+        **crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(pt_len.has_value());
+    check(*pt_len == plain.size());
+    check(out == plain);
+}
+
+} // namespace
+
+int main() {
+    test_blake2b_empty_kat();
+    test_real_password_round_trip();
+    test_real_raw_key_round_trip();
+    return g_failures == 0 ? 0 : 1;
+}

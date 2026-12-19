@@ -42,3 +42,13 @@ add_executable(test_stream
 target_link_libraries(test_stream PRIVATE fenc::core)
 fenc_apply_cxx_flags(test_stream)
 add_test(NAME test_stream COMMAND test_stream)
+
+# 6. libsodium backend real-crypto tests & RFC 7693 BLAKE2b-256 KAT
+if(FENC_WITH_SODIUM)
+    add_executable(test_sodium
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_sodium.cpp"
+    )
+    target_link_libraries(test_sodium PRIVATE fenc::crypto_sodium)
+    fenc_apply_cxx_flags(test_sodium)
+    add_test(NAME test_sodium COMMAND test_sodium)
+endif()
