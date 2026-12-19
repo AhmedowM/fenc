@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(fenc
+    VERSION 0.1.0
+    DESCRIPTION "Misuse-resistant, PQ-ready C++23 streaming encryption library"
+    LANGUAGES CXX
+)
+
+# Options
+option(FENC_BUILD_TESTS "Build fenc unit and boundary tests" ON)
+option(FENC_BUILD_C_API "Build secondary C ABI wrapper (planned)" OFF)
+option(FENC_BUILD_FS "Build optional filesystem adapter (planned)" OFF)
+option(FENC_BUILD_CLI "Build optional desktop CLI (planned)" OFF)
+
+# Modular CMake helpers & components
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+include(version)
+include(warnings)
+
+# Resolve version: prefer Git tag vX.Y.Z, fall back to PROJECT_VERSION.
+# Keep PROJECT_VERSION in sync with every Git release tag.
+fenc_resolve_version(FENC_RESOLVED_VERSION FENC_RESOLVED_COMMIT)
+fenc_configure_version_header(
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/version.hpp.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/fenc/version.hpp"
+    "${FENC_RESOLVED_VERSION}"
+    "${FENC_RESOLVED_COMMIT}"
+)
+
+include(core)
+
+if(FENC_BUILD_TESTS)
+    include(tests)
+endif()

@@ -1,0 +1,28 @@
+# Contributing to fenc
+
+Thank you for contributing to `fenc`!
+
+## Requirements
+- **C++23** compiler (GCC, Clang, or MSVC)
+- **CMake 3.25+** and **Ninja** (or Visual Studio generator on Windows)
+- Follow the strict library subset: `-fno-exceptions -fno-rtti` (`/EHs-c- /GR-`), no raw `new`/`delete`, no C-style casts, warnings-as-errors.
+
+## Architecture Rules
+- `src/core/` must remain free of OS, filesystem, console, and `stdio.h` headers. Run CTest to verify the `check_core_boundary` and `core_no_io` gates pass.
+- C++23 headers (`include/fenc/*.hpp`) are the primary public API. The C ABI (`include/fenc/fenc.h`) is a thin secondary wrapper over the C++23 API.
+- Build logic belongs in modular `cmake/*.cmake` files rather than crowding the top-level `CMakeLists.txt`.
+
+## Workflow
+1. Make focused, minimal changes in a batch.
+2. Run the relevant CMake preset build and `ctest --output-on-failure` with zero warnings.
+3. Follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `chore:`).
+4. **Release tags:** Whenever creating a Git release tag `vX.Y.Z`, update `PROJECT_VERSION` in `CMakeLists.txt` to match `X.Y.Z`.
+
+## Mandatory Documentation Sync
+Any contributor (human or AI agent) **must** update all relevant documentation files in the same change/PR when modifying code, APIs, build options, versions, or scope:
+- `README.md` — features, layout, build/test instructions
+- `CHANGELOG.md` — record user-facing or structural changes under `[Unreleased]`
+- `CONTRIBUTING.md` — if workflow, tooling, or style rules change
+- `docs/SPEC.md` — normative specification (update before/with deviations)
+- `docs/DEFERRED.md` — track newly deferred or completed roadmap items
+- `AGENTS.md` — if repository rules or architecture invariants change

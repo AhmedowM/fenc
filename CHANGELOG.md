@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to `fenc` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Initial C++23 rewrite skeleton (`-fno-exceptions -fno-rtti`, `std::expected`, `std::span`).
+- Modular CMake structure (`cmake/version.cmake`, `warnings.cmake`, `core.cmake`, `tests.cmake`) and `CMakePresets.json`.
+- `version.hpp.in` template preferring Git tag `vX.Y.Z` with fallback to CMake `PROJECT_VERSION`.
+- Core boundary gate (`tools/check_core.cmake`) and `core_no_io` verification test.
+- Initial core headers: `version.hpp`, `error.hpp`, `types.hpp`, `limits.hpp`, `secret.hpp`, `ports.hpp`, and umbrella `fenc.hpp`.
+- Repository governance docs: `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/SPEC.md`, `docs/DEFERRED.md`.
+
+### Changed
+- Replaced the earlier untracked C11 prototype with a clean C++23-first architecture (secondary C ABI planned as a thin wrapper).

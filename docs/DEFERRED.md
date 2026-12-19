@@ -1,0 +1,24 @@
+# Deferred Decisions & Future Roadmap
+
+This document tracks every feature and design choice intentionally deferred out of **v1**, so nothing is forgotten or silently dropped.
+
+| Item | Target | Reserved Header Slot / Hook | Rationale & Trigger |
+|---|---|---|---|
+| **Secondary C ABI (`include/fenc/fenc.h`)** | v1 (next batch) | `src/api/` + `cmake/c_api.cmake` | C++23 is the primary API; add thin `extern "C"` wrapper once core types stabilize. |
+| **libsodium backend (`CryptoPort`)** | v1 (next milestone) | `src/crypto_sodium/` | Implements `XChaCha20-Poly1305` secretstream, `Argon2id`, `BLAKE2b-256`, CSPRNG. |
+| **Optional FS adapter (`src/io/`)** | v1 | `FENC_BUILD_FS` option | Atomic temp + fsync + rename / `ReplaceFileW`, POSIX & Win32 backends. |
+| **Minimal desktop CLI (`src/cli/`)** | v1 | `FENC_BUILD_CLI` option | `encrypt`, `decrypt`, `info`, `verify`, `selftest`; no password in argv/env. |
+| **Fuzz targets (`fuzz/`)** | v1 (M2) | `fuzz_header`, `fuzz_framing`, `fuzz_stream` | Continuous fuzzing of untrusted byte parsers. |
+| **Hybrid PQ public-key recipients (`X-Wing`: `X25519 + ML-KEM-768`)** | v2 | `key_mode = 0x03` | `libsodium` supports X-Wing; defer key management until base engine is complete. |
+| **Digital signatures (`ML-DSA-65`, optional `SLH-DSA`)** | v2 | `sig_id = 0x01` | Keeps v1 focused on confidentiality + integrity. |
+| **Multi-recipient envelopes** | v2 | Depends on public-key recipient header | Needed once public-key mode ships. |
+| **Entry-Stream directory/archive layer (`fenc_archive`)** | v2 | `payload_mode = 0x02` | Built above the core (no TAR/ZIP) with strict path/symlink validation. |
+| **Optional `zstd` compression layer (`FENC_WITH_ZSTD`)** | v2 | `compression_id = 0x01` | Outside core; pipeline enforces compress-then-encrypt + decompression bomb cap. |
+| **Second crypto backend (`OpenSSL` / `AES-256-GCM` hardware accel)** | v2 | `aead_id = 0x02` via `CryptoPort` | For AES-NI / ARMv8 Crypto Extensions throughput if benchmarks demand it. |
+| **WASM build preset & JS/TS wrapper** | v2 | Streaming/buffer core + `AllocatorPort` | Core avoids OS/exceptions/RTTI by design. |
+| **Mobile bindings (Android Kotlin/JNI, iOS Swift) + toolchains** | v2 | Built over secondary C ABI | Hardware keystore integration examples. |
+| **Embedded 32-bit ARM/RTOS toolchain verification** | v2+ | `FENC_BUILD_FS=OFF`, `FENC_BUILD_CLI=OFF` | Nice-to-have static/custom-allocator core build. |
+| **Seekable / random-access chunked AEAD** | v2+ | Separate format mode/version | Only if range-request / media playback use cases emerge. |
+| **Keyfile / password + keyfile MFA** | v2 | Outer KDF / HKDF combination | Easy extension over raw-key / password modes. |
+| **Error correction (Reed-Solomon)** | Unscheduled | Outer archival layer | Inspired by Picocrypt; useful for noisy/long-term physical media. |
+| **GUI, Explorer integration, persistent config, threads, legacy 0.5.x reader** | Non-goal | — | Explicitly out of scope unless spec changes. |

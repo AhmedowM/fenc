@@ -1,0 +1,19 @@
+# cmake/core.cmake
+# Pure C++23 encryption core library (zero OS, filesystem, or I/O dependencies).
+
+add_library(fenc_core STATIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/error.cpp"
+)
+add_library(fenc::core ALIAS fenc_core)
+
+target_include_directories(fenc_core
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_BINARY_DIR}/generated"
+)
+
+fenc_apply_cxx_flags(fenc_core)
+
+set_target_properties(fenc_core PROPERTIES
+    EXPORT_COMPILE_COMMANDS ON
+)

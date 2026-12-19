@@ -1,0 +1,28 @@
+# cmake/tests.cmake
+# CTest suites and automated architecture boundary gates.
+
+enable_testing()
+
+# 1. Automated static boundary gate for src/core/
+add_test(
+    NAME check_core_boundary
+    COMMAND "${CMAKE_COMMAND}"
+        "-DCORE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src/core"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_core.cmake"
+)
+
+# 2. Link-only boundary verification (links strictly fenc::core)
+add_executable(core_no_io
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_no_io.cpp"
+)
+target_link_libraries(core_no_io PRIVATE fenc::core)
+fenc_apply_cxx_flags(core_no_io)
+add_test(NAME core_no_io COMMAND core_no_io)
+
+# 3. Core unit tests
+add_executable(test_core
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_core.cpp"
+)
+target_link_libraries(test_core PRIVATE fenc::core)
+fenc_apply_cxx_flags(test_core)
+add_test(NAME test_core COMMAND test_core)

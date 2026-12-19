@@ -1,0 +1,12 @@
+#ifndef FENC_HPP
+#define FENC_HPP
+
+// First-class C++23 umbrella header for fenc.
+#include <fenc/error.hpp>
+#include <fenc/limits.hpp>
+#include <fenc/ports.hpp>
+#include <fenc/secret.hpp>
+#include <fenc/types.hpp>
+#include <fenc/version.hpp>
+
+#endif // FENC_HPP

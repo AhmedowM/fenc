@@ -1,0 +1,20 @@
+#ifndef FENC_VERSION_HPP
+#define FENC_VERSION_HPP
+
+#include <cstdint>
+#include <string_view>
+
+namespace fenc::version {
+
+inline constexpr std::uint32_t kMajor = @FENC_VERSION_MAJOR@U;
+inline constexpr std::uint32_t kMinor = @FENC_VERSION_MINOR@U;
+inline constexpr std::uint32_t kPatch = @FENC_VERSION_PATCH@U;
+inline constexpr std::uint32_t kNumber = (kMajor * 1000000U) + (kMinor * 1000U) + kPatch;
+
+inline constexpr std::string_view kCommit = "@FENC_VERSION_COMMIT@";
+inline constexpr std::string_view kString = "@FENC_VERSION_STRING@";
+inline constexpr std::string_view kFullString = "@FENC_VERSION_FULL_STRING@";
+
+} // namespace fenc::version
+
+#endif // FENC_VERSION_HPP
