@@ -38,7 +38,12 @@ struct KdfParams {
     std::uint32_t iterations = limits::kDefaultKdfIterations;
     std::uint32_t parallelism = limits::kDefaultKdfParallelism;
 
-    [[nodiscard]] constexpr bool is_default() const noexcept {
+    [[nodiscard]] static constexpr KdfParams defaults() noexcept { return {}; }
+    [[nodiscard]] static constexpr KdfParams none() noexcept {
+        return {.mem_kib = 0U, .iterations = 0U, .parallelism = 0U};
+    }
+
+    [[nodiscard]] constexpr bool is_zero() const noexcept {
         return mem_kib == 0U && iterations == 0U && parallelism == 0U;
     }
 
