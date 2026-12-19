@@ -34,3 +34,11 @@ add_executable(test_codec
 target_link_libraries(test_codec PRIVATE fenc::core)
 fenc_apply_cxx_flags(test_codec)
 add_test(NAME test_codec COMMAND test_codec)
+
+# 5. Streaming engine and buffer API tests (fake CryptoPort, zero external deps)
+add_executable(test_stream
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_stream.cpp"
+)
+target_link_libraries(test_stream PRIVATE fenc::core)
+fenc_apply_cxx_flags(test_stream)
+add_test(NAME test_stream COMMAND test_stream)

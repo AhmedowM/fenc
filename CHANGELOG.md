@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial core headers: `version.hpp`, `error.hpp`, `types.hpp`, `limits.hpp`, `secret.hpp`, `ports.hpp`, and umbrella `fenc.hpp`.
 - Repository governance docs: `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/SPEC.md`, `docs/DEFERRED.md`.
 - Explicit little-endian codecs (`codec.hpp`), 64-byte metadata header codec (`header.hpp/.cpp`), and length-prefixed record framing + trailer codec (`framing.hpp/.cpp`) with unit and 512-bit-flip tests (`test_codec`).
+- Pure C++23 streaming encryption/decryption engine (`stream.hpp/.cpp`) and in-memory buffer API (`buffer.hpp/.cpp`) over abstract `CryptoPort` / `HashState` / `StreamEncryptor` / `StreamDecryptor` ports, verified with `test_stream`.
 
 ### Changed
 - Replaced the earlier untracked C11 prototype with a clean C++23-first architecture (secondary C ABI planned as a thin wrapper).

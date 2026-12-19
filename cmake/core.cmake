@@ -5,6 +5,8 @@ add_library(fenc_core STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/error.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/header.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/framing.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/stream.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/buffer.cpp"
 )
 add_library(fenc::core ALIAS fenc_core)
 
