@@ -52,3 +52,23 @@ if(FENC_WITH_SODIUM)
     fenc_apply_cxx_flags(test_sodium)
     add_test(NAME test_sodium COMMAND test_sodium)
 endif()
+
+# 7. Secondary C ABI smoke test (compiled as strict pure C11)
+if(FENC_BUILD_C_API)
+    enable_language(C)
+    add_executable(test_c_api
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_c_api.c"
+    )
+    set_target_properties(test_c_api PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+    )
+    target_link_libraries(test_c_api PRIVATE fenc::c_api)
+    if(MSVC)
+        target_compile_options(test_c_api PRIVATE /W4 /WX)
+    else()
+        target_compile_options(test_c_api PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(NAME test_c_api COMMAND test_c_api)
+endif()

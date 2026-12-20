@@ -4,8 +4,8 @@ This document tracks every feature and design choice intentionally deferred out 
 
 | Item | Target | Reserved Header Slot / Hook | Rationale & Trigger |
 |---|---|---|---|
-| **Secondary C ABI (`include/fenc/fenc.h`)** | v1 (next batch) | `src/api/` + `cmake/c_api.cmake` | C++23 is the primary API; add thin `extern "C"` wrapper once core types stabilize. |
-| **libsodium backend (`CryptoPort`)** | v1 (implemented behind `FENC_WITH_SODIUM`) | `src/crypto_sodium/` | Implements `XChaCha20-Poly1305` secretstream, `Argon2id`, `BLAKE2b-256`, CSPRNG. Pending local `libsodium` install for live test run. |
+| **Secondary C ABI (`include/fenc/fenc.h`)** | v1 (implemented behind `FENC_BUILD_C_API`) | `src/api/` + `cmake/c_api.cmake` | Thin `extern "C"` wrapper over C++23 API, verified by pure C11 `test_c_api`. |
+| **libsodium backend (`CryptoPort`)** | v1 (implemented behind `FENC_WITH_SODIUM`) | `src/crypto_sodium/` | Verified live against `libsodium 1.0.22-3` (`test_sodium` green). |
 | **Optional FS adapter (`src/io/`)** | v1 | `FENC_BUILD_FS` option | Atomic temp + fsync + rename / `ReplaceFileW`, POSIX & Win32 backends. |
 | **Minimal desktop CLI (`src/cli/`)** | v1 | `FENC_BUILD_CLI` option | `encrypt`, `decrypt`, `info`, `verify`, `selftest`; no password in argv/env. |
 | **Fuzz targets (`fuzz/`)** | v1 (M2) | `fuzz_header`, `fuzz_framing`, `fuzz_stream` | Continuous fuzzing of untrusted byte parsers. |
