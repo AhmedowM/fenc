@@ -1,36 +1,15 @@
 #include "prompt.hpp"
 
 #include <cstdio>
-#include <cstring>
 #include <string>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
 #include <termios.h>
 #include <unistd.h>
-#endif
 
 namespace fenc::cli {
 
 namespace {
 
 void set_terminal_echo(bool enabled) noexcept {
-#ifdef _WIN32
-    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
-    DWORD mode = 0;
-    if (h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode) != 0) {
-        if (enabled) {
-            mode |= ENABLE_ECHO_INPUT;
-        } else {
-            mode &= ~static_cast<DWORD>(ENABLE_ECHO_INPUT);
-        }
-        SetConsoleMode(h, mode);
-    }
-#else
     termios t{};
     if (tcgetattr(STDIN_FILENO, &t) == 0) {
         if (enabled) {
@@ -40,7 +19,6 @@ void set_terminal_echo(bool enabled) noexcept {
         }
         tcsetattr(STDIN_FILENO, TCSANOW, &t);
     }
-#endif
 }
 
 } // namespace
@@ -91,15 +69,8 @@ Result<SecretBuffer> read_key_file(
     std::size_t& out_len
 ) noexcept {
     out_len = 0;
-    std::string path_str{path};
-    std::FILE* fp = nullptr;
-#ifdef _WIN32
-    if (fopen_s(&fp, path_str.c_str(), "rb") != 0) {
-        fp = nullptr;
-    }
-#else
-    fp = std::fopen(path_str.c_str(), "rb");
-#endif
+    const std::string path_str{path};
+    std::FILE* fp = std::fopen(path_str.c_str(), "rb");
     if (fp == nullptr) {
         return std::unexpected(Error::Io);
     }

@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Split `#ifdef _WIN32` blocks in `src/io/` and `src/cli/` into `#ifdef`-free per-platform source files (`platform_win32.cpp`/`platform_posix.cpp`, `prompt_win32.cpp`/`prompt_posix.cpp`), selected in CMake.
+- Hardened POSIX I/O adapter with `O_NOFOLLOW`, macOS `F_FULLFSYNC` fallback, and parent-directory `fsync`.
+
 ### Added
-- Optional atomic filesystem adapter (`FENC_BUILD_FS`, `include/fenc/io.hpp`, `src/io/file_io.cpp`, `cmake/io.cmake`) with Win32/POSIX non-overwriting publish (`Error::Exists`), temp-file cleanup on failure, and `test_io`.
-- Optional minimal desktop CLI (`FENC_BUILD_CLI`, `src/cli/main.cpp`, `src/cli/prompt.hpp/.cpp`, `cmake/cli.cmake`) supporting `--version`, `--help`, `selftest`, `info`, `encrypt`, `decrypt` with no-echo `SecretBuffer` password prompt and CTest CLI smoke checks.
+- Optional atomic filesystem adapter (`FENC_BUILD_FS`, `include/fenc/io.hpp`, `src/io/platform_{win32,posix}.cpp`, `cmake/io.cmake`) with Win32/POSIX non-overwriting publish (`Error::Exists`), temp-file cleanup on failure, and `test_io`.
+- Optional minimal desktop CLI (`FENC_BUILD_CLI`, `src/cli/main.cpp`, `src/cli/prompt.hpp`, `src/cli/prompt_{win32,posix}.cpp`, `cmake/cli.cmake`) supporting `--version`, `--help`, `selftest`, `info`, `encrypt`, `decrypt` with no-echo `SecretBuffer` password prompt and CTest CLI smoke checks.
 
 ## [0.2.0] - 2026-12-20
 

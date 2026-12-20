@@ -1,13 +1,19 @@
 # cmake/cli.cmake
-# Optional minimal desktop CLI (outside src/core/).
+# Optional minimal desktop CLI (outside src/core/), selected per platform.
 
 if(NOT FENC_BUILD_FS)
     message(FATAL_ERROR "FENC_BUILD_CLI=ON requires FENC_BUILD_FS=ON (and FENC_WITH_SODIUM=ON)")
 endif()
 
+if(WIN32)
+    set(_fenc_cli_prompt "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/prompt_win32.cpp")
+else()
+    set(_fenc_cli_prompt "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/prompt_posix.cpp")
+endif()
+
 add_executable(fenc_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/main.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/cli/prompt.cpp"
+    "${_fenc_cli_prompt}"
 )
 set_target_properties(fenc_cli PROPERTIES OUTPUT_NAME "fenc")
 

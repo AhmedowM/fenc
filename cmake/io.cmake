@@ -1,12 +1,18 @@
 # cmake/io.cmake
-# Optional atomic filesystem adapter (outside src/core/).
+# Optional atomic filesystem adapter (outside src/core/), selected per platform.
 
 if(NOT FENC_WITH_SODIUM)
     message(FATAL_ERROR "FENC_BUILD_FS=ON requires FENC_WITH_SODIUM=ON")
 endif()
 
+if(WIN32)
+    set(_fenc_io_platform "${CMAKE_CURRENT_SOURCE_DIR}/src/io/platform_win32.cpp")
+else()
+    set(_fenc_io_platform "${CMAKE_CURRENT_SOURCE_DIR}/src/io/platform_posix.cpp")
+endif()
+
 add_library(fenc_io STATIC
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/io/file_io.cpp"
+    "${_fenc_io_platform}"
 )
 add_library(fenc::io ALIAS fenc_io)
 
