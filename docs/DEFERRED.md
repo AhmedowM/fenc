@@ -6,8 +6,8 @@ This document tracks every feature and design choice intentionally deferred out 
 |---|---|---|---|
 | **Secondary C ABI (`include/fenc/fenc.h`)** | v1 (implemented behind `FENC_BUILD_C_API`) | `src/api/` + `cmake/c_api.cmake` | Thin `extern "C"` wrapper over C++23 API, verified by pure C11 `test_c_api`. |
 | **libsodium backend (`CryptoPort`)** | v1 (implemented behind `FENC_WITH_SODIUM`) | `src/crypto_sodium/` | Verified live against `libsodium 1.0.22-3` (`test_sodium` green). |
-| **Optional FS adapter (`src/io/`)** | v1 | `FENC_BUILD_FS` option | Atomic temp + fsync + rename / `ReplaceFileW`, POSIX & Win32 backends. |
-| **Minimal desktop CLI (`src/cli/`)** | v1 | `FENC_BUILD_CLI` option | `encrypt`, `decrypt`, `info`, `verify`, `selftest`; no password in argv/env. |
+| **Optional FS adapter (`src/io/`)** | v1 (implemented behind `FENC_BUILD_FS`) | `src/io/` + `cmake/io.cmake` | Atomic temp + fsync + no-replace publish (`Error::Exists`), POSIX & Win32 backends. |
+| **Minimal desktop CLI (`src/cli/`)** | v1 (implemented behind `FENC_BUILD_CLI`) | `src/cli/` + `cmake/cli.cmake` | `--version`, `--help`, `selftest`, `info`, `encrypt`, `decrypt`; no-echo prompt, never argv/env. |
 | **Fuzz targets (`fuzz/`)** | v1 (M2) | `fuzz_header`, `fuzz_framing`, `fuzz_stream` | Continuous fuzzing of untrusted byte parsers. |
 | **Hybrid PQ public-key recipients (`X-Wing`: `X25519 + ML-KEM-768`)** | v2 | `key_mode = 0x03` | `libsodium` supports X-Wing; defer key management until base engine is complete. |
 | **Digital signatures (`ML-DSA-65`, optional `SLH-DSA`)** | v2 | `sig_id = 0x01` | Keeps v1 focused on confidentiality + integrity. |

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Optional atomic filesystem adapter (`FENC_BUILD_FS`, `include/fenc/io.hpp`, `src/io/file_io.cpp`, `cmake/io.cmake`) with Win32/POSIX non-overwriting publish (`Error::Exists`), temp-file cleanup on failure, and `test_io`.
+- Optional minimal desktop CLI (`FENC_BUILD_CLI`, `src/cli/main.cpp`, `src/cli/prompt.hpp/.cpp`, `cmake/cli.cmake`) supporting `--version`, `--help`, `selftest`, `info`, `encrypt`, `decrypt` with no-echo `SecretBuffer` password prompt and CTest CLI smoke checks.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

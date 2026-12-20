@@ -72,3 +72,22 @@ if(FENC_BUILD_C_API)
     endif()
     add_test(NAME test_c_api COMMAND test_c_api)
 endif()
+
+# 8. Optional atomic filesystem adapter tests
+if(FENC_BUILD_FS)
+    add_executable(test_io
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_io.cpp"
+    )
+    target_link_libraries(test_io PRIVATE fenc::io fenc::crypto_sodium)
+    fenc_apply_cxx_flags(test_io)
+    add_test(NAME test_io COMMAND test_io)
+endif()
+
+# 9. Optional desktop CLI smoke tests
+if(FENC_BUILD_CLI)
+    add_test(NAME cli_version COMMAND fenc_cli --version)
+    add_test(NAME cli_help COMMAND fenc_cli --help)
+    add_test(NAME cli_selftest COMMAND fenc_cli selftest)
+    add_test(NAME cli_unknown_arg COMMAND fenc_cli --nope)
+    set_tests_properties(cli_unknown_arg PROPERTIES WILL_FAIL TRUE)
+endif()
