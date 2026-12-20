@@ -1,8 +1,8 @@
 #include "prompt.hpp"
 
+#include <fenc/backend.hpp>
 #include <fenc/fenc.hpp>
 #include <fenc/io.hpp>
-#include <fenc/sodium_backend.hpp>
 
 #include <array>
 #include <charconv>
@@ -53,7 +53,7 @@ int cmd_selftest(fenc::CryptoPort& crypto, fenc::AllocatorPort alloc) noexcept {
     const std::array<std::uint8_t, 16> plain = {
         'f', 'e', 'n', 'c', '-', 's', 'e', 'l', 'f', 't', 'e', 's', 't', '-', 'o', 'k'
     };
-    auto max_ct = fenc::encrypt_max_size(plain.size(), fenc::limits::kMinChunkSize);
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::kMinChunkSize);
     if (!max_ct.has_value()) {
         crypto.secure_zero(key);
         return print_err("selftest size", max_ct.error());
@@ -64,7 +64,8 @@ int cmd_selftest(fenc::CryptoPort& crypto, fenc::AllocatorPort alloc) noexcept {
     eopts.chunk_size = fenc::limits::kMinChunkSize;
     eopts.secret = key;
 
-    auto ct_len = fenc::encrypt_buffer(crypto, alloc, eopts, plain, ct);
+    const fenc::Engine engine{crypto, alloc};
+    auto ct_len = engine.encrypt_buffer(eopts, plain, ct);
     if (!ct_len.has_value()) {
         crypto.secure_zero(key);
         return print_err("selftest encrypt", ct_len.error());
@@ -74,8 +75,8 @@ int cmd_selftest(fenc::CryptoPort& crypto, fenc::AllocatorPort alloc) noexcept {
     fenc::DecryptOptions dopts{};
     dopts.key_mode = fenc::KeyMode::RawKey256;
     dopts.secret = key;
-    auto pt_len = fenc::decrypt_buffer(
-        crypto, alloc, dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, out
+    auto pt_len = engine.decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, out
     );
     crypto.secure_zero(key);
     if (!pt_len.has_value() || *pt_len != plain.size() || !crypto.constant_time_equal(out, plain)) {
@@ -130,11 +131,11 @@ int main(int argc, char** argv) {
         return cmd_info(argv[2]);
     }
 
-    auto crypto = fenc::sodium::backend();
+    auto crypto = fenc::Backend::get_default();
     if (!crypto.has_value()) {
         return print_err("crypto init", crypto.error());
     }
-    const auto alloc = fenc::sodium::default_allocator();
+    const auto alloc = fenc::Allocator::system();
 
     if (cmd == "selftest") {
         if (argc != 2) {

@@ -1,8 +1,8 @@
-#include <fenc/stream.hpp>
+#include <fenc/engine.hpp>
 
-#include <fenc/codec.hpp>
-#include <fenc/framing.hpp>
-#include <fenc/header.hpp>
+#include "codec.hpp"
+#include "framing.hpp"
+#include "header.hpp"
 #include <fenc/secret.hpp>
 
 #include <algorithm>
@@ -78,7 +78,7 @@ struct WorkBuffers {
 
 } // namespace
 
-Result<HeaderInfo> inspect_header(Reader& reader) noexcept {
+Result<HeaderInfo> Engine::inspect_header(Reader& reader) noexcept {
     std::array<std::uint8_t, limits::kMetadataHeaderBytes> meta_buf{};
     if (auto st = codec::read_exact(reader, meta_buf); !st.has_value()) {
         return std::unexpected(st.error());
@@ -90,13 +90,13 @@ Result<HeaderInfo> inspect_header(Reader& reader) noexcept {
     return parsed->info;
 }
 
-Status encrypt_stream(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Engine::encrypt_stream(
     const EncryptOptions& opts,
     Reader& reader,
     Writer& writer
-) noexcept {
+) const noexcept {
+    CryptoPort& crypto = crypto_;
+    const AllocatorPort alloc = alloc_;
     HeaderInfo info{};
     info.version = limits::kFormatVersion;
     info.payload_mode = PayloadMode::RawBlob;
@@ -209,13 +209,13 @@ Status encrypt_stream(
     return write_record(writer, work->cipher.first(*tr_ct_len), info.chunk_size);
 }
 
-Status decrypt_stream(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Engine::decrypt_stream(
     const DecryptOptions& opts,
     Reader& reader,
     Writer& writer
-) noexcept {
+) const noexcept {
+    CryptoPort& crypto = crypto_;
+    const AllocatorPort alloc = alloc_;
     std::array<std::uint8_t, limits::kFullHeaderBytes> full_header{};
     if (auto st = codec::read_exact(reader, full_header); !st.has_value()) {
         return st;
@@ -319,6 +319,17 @@ Status decrypt_stream(
             return st;
         }
     }
+}
+
+Status Engine::verify_stream(
+    const DecryptOptions& opts,
+    Reader& reader
+) const noexcept {
+    class NullWriter final : public Writer {
+    public:
+        Status write(std::span<const std::uint8_t>) noexcept override { return {}; }
+    } sink;
+    return decrypt_stream(opts, reader, sink);
 }
 
 } // namespace fenc

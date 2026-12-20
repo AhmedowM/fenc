@@ -281,24 +281,25 @@ void test_round_trips_and_failures() noexcept {
             plain[i] = static_cast<std::uint8_t>((i * 31U) & 0xFFU);
         }
 
-        auto max_ct = fenc::encrypt_max_size(sz, kChunk);
+        auto max_ct = fenc::Engine::max_encrypted_size(sz, kChunk);
         check(max_ct.has_value());
         std::vector<std::uint8_t> cipher(*max_ct);
 
+        const fenc::Engine engine{crypto, alloc};
         fenc::EncryptOptions eopts{};
         eopts.key_mode = fenc::KeyMode::Password;
         eopts.chunk_size = kChunk;
         eopts.kdf = {.mem_kib = fenc::limits::kMinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
         eopts.secret = pw;
 
-        auto written = fenc::encrypt_buffer(crypto, alloc, eopts, plain, cipher);
+        auto written = engine.encrypt_buffer(eopts, plain, cipher);
         check(written.has_value());
         check(*written == *max_ct);
         check(live == 0U);
 
         // inspect_header matches without needing secret.
         fenc::SpanReader inspect_r{std::span<const std::uint8_t>{cipher.data(), *written}};
-        auto hdr = fenc::inspect_header(inspect_r);
+        auto hdr = fenc::Engine::inspect_header(inspect_r);
         check(hdr.has_value());
         check(hdr->chunk_size == kChunk);
         check(hdr->key_mode == fenc::KeyMode::Password);
@@ -310,8 +311,8 @@ void test_round_trips_and_failures() noexcept {
         dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB;
         dopts.secret = pw;
 
-        auto pt_len = fenc::decrypt_buffer(
-            crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+        auto pt_len = engine.decrypt_buffer(
+            dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
         );
         check(pt_len.has_value());
         check(*pt_len == sz);
@@ -321,8 +322,8 @@ void test_round_trips_and_failures() noexcept {
         // Wrong password rejected.
         const std::array<std::uint8_t, 8> bad_pw = {'w', 'r', 'o', 'n', 'g', '!', '!', '!'};
         dopts.secret = bad_pw;
-        auto wrong = fenc::decrypt_buffer(
-            crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+        auto wrong = engine.decrypt_buffer(
+            dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
         );
         check(!wrong.has_value() && wrong.error() == fenc::Error::Auth);
         check(live == 0U);
@@ -330,8 +331,8 @@ void test_round_trips_and_failures() noexcept {
         // max_mem_kib budget cap enforced before KDF.
         dopts.secret = pw;
         dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB - 1U;
-        auto capped = fenc::decrypt_buffer(
-            crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+        auto capped = engine.decrypt_buffer(
+            dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
         );
         check(!capped.has_value() && capped.error() == fenc::Error::NoMem);
         dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB;
@@ -339,20 +340,20 @@ void test_round_trips_and_failures() noexcept {
         // Tamper in stream header (AAD byte 70) rejected.
         auto tampered = cipher;
         tampered[70] ^= 0x01U;
-        auto bad_aad = fenc::decrypt_buffer(
-            crypto, alloc, dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
+        auto bad_aad = engine.decrypt_buffer(
+            dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
         );
         check(!bad_aad.has_value() && bad_aad.error() == fenc::Error::Auth);
 
         // Trailing garbage byte rejected.
         auto trailing = cipher;
         trailing.resize(*written + 1U, 0x00U);
-        auto bad_tail = fenc::decrypt_buffer(crypto, alloc, dopts, trailing, out);
+        auto bad_tail = engine.decrypt_buffer(dopts, trailing, out);
         check(!bad_tail.has_value() && bad_tail.error() == fenc::Error::Format);
 
         // Truncated ciphertext rejected.
-        auto bad_trunc = fenc::decrypt_buffer(
-            crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written - 1U}, out
+        auto bad_trunc = engine.decrypt_buffer(
+            dopts, std::span<const std::uint8_t>{cipher.data(), *written - 1U}, out
         );
         check(!bad_trunc.has_value());
     }
@@ -363,13 +364,14 @@ void test_raw_key_with_caller_scratch() noexcept {
     std::size_t live = 0;
     const fenc::AllocatorPort alloc{&std_alloc, &std_free, &live};
     FakeCrypto crypto;
+    const fenc::Engine engine{crypto, alloc};
 
     std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
     key.fill(0x2AU);
     const std::array<std::uint8_t, 5> plain = {'h', 'e', 'l', 'l', 'o'};
     std::vector<std::uint8_t> scratch((2U * kChunk) + fenc::limits::kAeadTagBytes);
 
-    auto max_ct = fenc::encrypt_max_size(plain.size(), kChunk);
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), kChunk);
     check(max_ct.has_value());
     std::vector<std::uint8_t> cipher(*max_ct);
 
@@ -379,7 +381,7 @@ void test_raw_key_with_caller_scratch() noexcept {
     eopts.secret = key;
     eopts.scratch = scratch;
 
-    auto written = fenc::encrypt_buffer(crypto, alloc, eopts, plain, cipher);
+    auto written = engine.encrypt_buffer(eopts, plain, cipher);
     check(written.has_value());
     check(live == 0U);
 
@@ -389,8 +391,8 @@ void test_raw_key_with_caller_scratch() noexcept {
     dopts.secret = key;
     dopts.scratch = scratch;
 
-    auto pt_len = fenc::decrypt_buffer(
-        crypto, alloc, dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    auto pt_len = engine.decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
     );
     check(pt_len.has_value());
     check(*pt_len == plain.size());
@@ -408,7 +410,7 @@ void test_engine_facade() noexcept {
     std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
     key.fill(0x5AU);
     const std::array<std::uint8_t, 6> plain = {'e', 'n', 'g', 'i', 'n', 'e'};
-    auto max_ct = fenc::encrypt_max_size(plain.size(), kChunk);
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), kChunk);
     check(max_ct.has_value());
     std::vector<std::uint8_t> cipher(*max_ct);
 

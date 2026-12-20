@@ -201,7 +201,8 @@ Status encrypt_file(
     if (auto st = writer.open(crypto, dst_path); !st.has_value()) {
         return st;
     }
-    if (auto st = encrypt_stream(crypto, alloc, opts, reader, writer); !st.has_value()) {
+    const Engine engine{crypto, alloc};
+    if (auto st = engine.encrypt_stream(opts, reader, writer); !st.has_value()) {
         writer.abort();
         return st;
     }
@@ -223,7 +224,8 @@ Status decrypt_file(
     if (auto st = writer.open(crypto, dst_path); !st.has_value()) {
         return st;
     }
-    if (auto st = decrypt_stream(crypto, alloc, opts, reader, writer); !st.has_value()) {
+    const Engine engine{crypto, alloc};
+    if (auto st = engine.decrypt_stream(opts, reader, writer); !st.has_value()) {
         writer.abort();
         return st;
     }
@@ -235,7 +237,7 @@ Result<HeaderInfo> inspect_file(std::string_view path) noexcept {
     if (auto st = reader.open(path); !st.has_value()) {
         return std::unexpected(st.error());
     }
-    return inspect_header(reader);
+    return Engine::inspect_header(reader);
 }
 
 Status verify_file(
@@ -248,11 +250,8 @@ Status verify_file(
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
     }
-    class NullWriter final : public Writer {
-    public:
-        Status write(std::span<const std::uint8_t>) noexcept override { return {}; }
-    } sink;
-    return decrypt_stream(crypto, alloc, opts, reader, sink);
+    const Engine engine{crypto, alloc};
+    return engine.verify_stream(opts, reader);
 }
 
 } // namespace fenc::io

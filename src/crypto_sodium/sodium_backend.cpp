@@ -1,4 +1,4 @@
-#include <fenc/sodium_backend.hpp>
+#include <fenc/backend.hpp>
 
 #include <sodium.h>
 
@@ -9,7 +9,7 @@
 #include <limits>
 #include <new>
 
-namespace fenc::sodium {
+namespace fenc {
 
 namespace {
 
@@ -305,7 +305,7 @@ public:
 
 } // namespace
 
-Result<CryptoPort*> backend() noexcept {
+Result<CryptoPort*> Backend::get_default(const BackendConfig&) noexcept {
     if (sodium_init() < 0) {
         return std::unexpected(Error::Internal);
     }
@@ -313,7 +313,7 @@ Result<CryptoPort*> backend() noexcept {
     return &instance;
 }
 
-AllocatorPort default_allocator() noexcept {
+AllocatorPort Allocator::system() noexcept {
     return AllocatorPort{
         .alloc = &std_alloc,
         .free = &std_free,
@@ -321,4 +321,4 @@ AllocatorPort default_allocator() noexcept {
     };
 }
 
-} // namespace fenc::sodium
+} // namespace fenc

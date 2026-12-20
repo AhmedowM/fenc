@@ -1,6 +1,7 @@
 #include <fenc/buffer.hpp>
+#include <fenc/engine.hpp>
 
-#include <fenc/codec.hpp>
+#include "codec.hpp"
 
 #include <algorithm>
 
@@ -26,7 +27,7 @@ Status SpanWriter::write(std::span<const std::uint8_t> src) noexcept {
     return {};
 }
 
-Result<std::size_t> encrypt_max_size(
+Result<std::size_t> Engine::max_encrypted_size(
     std::size_t plain_len,
     std::uint32_t chunk_size
 ) noexcept {
@@ -53,31 +54,27 @@ Result<std::size_t> encrypt_max_size(
     return total;
 }
 
-Result<std::size_t> encrypt_buffer(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Result<std::size_t> Engine::encrypt_buffer(
     const EncryptOptions& opts,
     std::span<const std::uint8_t> plain,
     std::span<std::uint8_t> out_cipher
-) noexcept {
+) const noexcept {
     SpanReader reader{plain};
     SpanWriter writer{out_cipher};
-    if (auto st = encrypt_stream(crypto, alloc, opts, reader, writer); !st.has_value()) {
+    if (auto st = encrypt_stream(opts, reader, writer); !st.has_value()) {
         return std::unexpected(st.error());
     }
     return writer.bytes_written();
 }
 
-Result<std::size_t> decrypt_buffer(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Result<std::size_t> Engine::decrypt_buffer(
     const DecryptOptions& opts,
     std::span<const std::uint8_t> cipher,
     std::span<std::uint8_t> out_plain
-) noexcept {
+) const noexcept {
     SpanReader reader{cipher};
     SpanWriter writer{out_plain};
-    if (auto st = decrypt_stream(crypto, alloc, opts, reader, writer); !st.has_value()) {
+    if (auto st = decrypt_stream(opts, reader, writer); !st.has_value()) {
         return std::unexpected(st.error());
     }
     return writer.bytes_written();

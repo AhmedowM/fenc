@@ -27,10 +27,11 @@ target_link_libraries(test_core PRIVATE fenc::core)
 fenc_apply_cxx_flags(test_core)
 add_test(NAME test_core COMMAND test_core)
 
-# 4. Codec, header, and framing tests
+# 4. Codec, header, and framing tests (uses private src/core/ headers)
 add_executable(test_codec
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_codec.cpp"
 )
+target_include_directories(test_codec PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
 target_link_libraries(test_codec PRIVATE fenc::core)
 fenc_apply_cxx_flags(test_codec)
 add_test(NAME test_codec COMMAND test_codec)

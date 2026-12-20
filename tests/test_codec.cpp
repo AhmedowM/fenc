@@ -1,5 +1,9 @@
 #include <fenc/fenc.hpp>
 
+#include "codec.hpp"
+#include "framing.hpp"
+#include "header.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>

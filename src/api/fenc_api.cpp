@@ -1,7 +1,7 @@
 #include <fenc/fenc.h>
 
+#include <fenc/backend.hpp>
 #include <fenc/fenc.hpp>
-#include <fenc/sodium_backend.hpp>
 
 #include <new>
 
@@ -190,13 +190,13 @@ fenc_error fenc_ctx_create(const fenc_allocator* alloc, fenc_ctx** out_ctx) {
     }
     *out_ctx = nullptr;
 
-    auto backend = fenc::sodium::backend();
+    auto backend = fenc::Backend::get_default();
     if (!backend.has_value()) {
         return to_c_error(backend.error());
     }
 
     if (alloc == nullptr) {
-        const fenc::AllocatorPort port = fenc::sodium::default_allocator();
+        const fenc::AllocatorPort port = fenc::Allocator::system();
         void* mem = port.alloc(port.ctx, sizeof(fenc_ctx));
         if (mem == nullptr) {
             return FENC_E_NOMEM;
@@ -257,7 +257,7 @@ fenc_error fenc_inspect_header(
         return record_error(ctx, fenc::Error::Usage);
     }
     CReaderAdapter r{reader};
-    auto info = fenc::inspect_header(r);
+    auto info = fenc::Engine::inspect_header(r);
     if (!info.has_value()) {
         return record_error(ctx, info.error());
     }
@@ -286,7 +286,8 @@ fenc_error fenc_encrypt_stream(
     CReaderAdapter r{reader};
     CWriterAdapter w{writer};
     const auto cpp_opts = to_cpp_encrypt_opts(*opts);
-    auto st = fenc::encrypt_stream(*ctx->crypto, ctx->alloc, cpp_opts, r, w);
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto st = engine.encrypt_stream(cpp_opts, r, w);
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
@@ -302,14 +303,15 @@ fenc_error fenc_decrypt_stream(
     CReaderAdapter r{reader};
     CWriterAdapter w{writer};
     const auto cpp_opts = to_cpp_decrypt_opts(*opts);
-    auto st = fenc::decrypt_stream(*ctx->crypto, ctx->alloc, cpp_opts, r, w);
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto st = engine.decrypt_stream(cpp_opts, r, w);
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
 size_t fenc_encrypt_max_size(size_t plain_len, uint32_t chunk_size) {
     const uint32_t effective_chunk =
         chunk_size == 0U ? fenc::limits::kDefaultChunkSize : chunk_size;
-    auto sz = fenc::encrypt_max_size(plain_len, effective_chunk);
+    auto sz = fenc::Engine::max_encrypted_size(plain_len, effective_chunk);
     return sz.has_value() ? *sz : 0U;
 }
 
@@ -327,8 +329,9 @@ fenc_error fenc_encrypt_buffer(
         return record_error(ctx, fenc::Error::Usage);
     }
     const auto cpp_opts = to_cpp_encrypt_opts(*opts);
-    auto written = fenc::encrypt_buffer(
-        *ctx->crypto, ctx->alloc, cpp_opts,
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto written = engine.encrypt_buffer(
+        cpp_opts,
         std::span<const std::uint8_t>{plain, plain_len},
         std::span<std::uint8_t>{out_buf, out_cap}
     );
@@ -354,8 +357,9 @@ fenc_error fenc_decrypt_buffer(
         return record_error(ctx, fenc::Error::Usage);
     }
     const auto cpp_opts = to_cpp_decrypt_opts(*opts);
-    auto written = fenc::decrypt_buffer(
-        *ctx->crypto, ctx->alloc, cpp_opts,
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto written = engine.decrypt_buffer(
+        cpp_opts,
         std::span<const std::uint8_t>{cipher, cipher_len},
         std::span<std::uint8_t>{out_buf, out_cap}
     );
@@ -371,7 +375,7 @@ void fenc_memzero(void* ptr, size_t len) {
     if (ptr == nullptr || len == 0U) {
         return;
     }
-    auto backend = fenc::sodium::backend();
+    auto backend = fenc::Backend::get_default();
     const std::span<std::uint8_t> view{static_cast<std::uint8_t*>(ptr), len};
     if (backend.has_value()) {
         (*backend)->secure_zero(view);

@@ -1,6 +1,6 @@
+#include <fenc/backend.hpp>
 #include <fenc/fenc.hpp>
 #include <fenc/io.hpp>
-#include <fenc/sodium_backend.hpp>
 
 #include <array>
 #include <cstdint>
@@ -37,9 +37,9 @@ std::vector<std::uint8_t> read_bytes(const std::filesystem::path& p) {
 } // namespace
 
 int main() {
-    auto crypto = fenc::sodium::backend();
+    auto crypto = fenc::Backend::get_default();
     check(crypto.has_value());
-    const auto alloc = fenc::sodium::default_allocator();
+    const auto alloc = fenc::Allocator::system();
 
     std::error_code ec;
     const auto dir = std::filesystem::temp_directory_path(ec) / "fenc_test_io";

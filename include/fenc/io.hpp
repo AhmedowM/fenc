@@ -1,9 +1,9 @@
 #ifndef FENC_IO_HPP
 #define FENC_IO_HPP
 
+#include <fenc/engine.hpp>
 #include <fenc/error.hpp>
 #include <fenc/ports.hpp>
-#include <fenc/stream.hpp>
 
 #include <cstdint>
 #include <string_view>

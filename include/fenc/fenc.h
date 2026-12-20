@@ -8,6 +8,23 @@
 extern "C" {
 #endif
 
+/* Symbol visibility for optional shared library builds (FENC_BUILD_SHARED_C_API). */
+#if defined(FENC_SHARED_LIB)
+#  if defined(_WIN32) || defined(__CYGWIN__)
+#    if defined(FENC_EXPORTS)
+#      define FENC_API __declspec(dllexport)
+#    else
+#      define FENC_API __declspec(dllimport)
+#    endif
+#  elif defined(__GNUC__) || defined(__clang__)
+#    define FENC_API __attribute__((visibility("default")))
+#  else
+#    define FENC_API
+#  endif
+#else
+#  define FENC_API
+#endif
+
 /* Secondary C ABI wrapper over the first-class C++23 fenc API. */
 
 typedef enum fenc_error {
@@ -23,10 +40,10 @@ typedef enum fenc_error {
     FENC_E_INTERNAL
 } fenc_error;
 
-const char* fenc_strerror(fenc_error err);
+FENC_API const char* fenc_strerror(fenc_error err);
 
-uint32_t    fenc_version_number(void);
-const char* fenc_version_string(void);
+FENC_API uint32_t    fenc_version_number(void);
+FENC_API const char* fenc_version_string(void);
 
 typedef enum fenc_payload_mode {
     FENC_PAYLOAD_RAW_BLOB = 1
@@ -106,25 +123,25 @@ typedef struct fenc_header_info {
 } fenc_header_info;
 
 /* Lifecycle (requires FENC_WITH_SODIUM backend). */
-fenc_error  fenc_ctx_create(const fenc_allocator* alloc, fenc_ctx** out_ctx);
-void        fenc_ctx_destroy(fenc_ctx* ctx);
-const char* fenc_ctx_last_error(const fenc_ctx* ctx);
+FENC_API fenc_error  fenc_ctx_create(const fenc_allocator* alloc, fenc_ctx** out_ctx);
+FENC_API void        fenc_ctx_destroy(fenc_ctx* ctx);
+FENC_API const char* fenc_ctx_last_error(const fenc_ctx* ctx);
 
 /* Streaming API */
-fenc_error fenc_inspect_header(
+FENC_API fenc_error fenc_inspect_header(
     fenc_ctx* ctx,
     fenc_reader reader,
     fenc_header_info* out_info
 );
 
-fenc_error fenc_encrypt_stream(
+FENC_API fenc_error fenc_encrypt_stream(
     fenc_ctx* ctx,
     const fenc_encrypt_opts* opts,
     fenc_reader reader,
     fenc_writer writer
 );
 
-fenc_error fenc_decrypt_stream(
+FENC_API fenc_error fenc_decrypt_stream(
     fenc_ctx* ctx,
     const fenc_decrypt_opts* opts,
     fenc_reader reader,
@@ -132,9 +149,9 @@ fenc_error fenc_decrypt_stream(
 );
 
 /* In-memory convenience helpers */
-size_t fenc_encrypt_max_size(size_t plain_len, uint32_t chunk_size);
+FENC_API size_t fenc_encrypt_max_size(size_t plain_len, uint32_t chunk_size);
 
-fenc_error fenc_encrypt_buffer(
+FENC_API fenc_error fenc_encrypt_buffer(
     fenc_ctx* ctx,
     const fenc_encrypt_opts* opts,
     const uint8_t* plain,
@@ -144,7 +161,7 @@ fenc_error fenc_encrypt_buffer(
     size_t* out_written
 );
 
-fenc_error fenc_decrypt_buffer(
+FENC_API fenc_error fenc_decrypt_buffer(
     fenc_ctx* ctx,
     const fenc_decrypt_opts* opts,
     const uint8_t* cipher,
@@ -154,7 +171,7 @@ fenc_error fenc_decrypt_buffer(
     size_t* out_written
 );
 
-void fenc_memzero(void* ptr, size_t len);
+FENC_API void fenc_memzero(void* ptr, size_t len);
 
 #ifdef __cplusplus
 }

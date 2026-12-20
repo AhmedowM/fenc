@@ -8,11 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Moved internal wire-format headers (`codec.hpp`, `header.hpp`, `framing.hpp`) from `include/fenc/` to private `src/core/`.
+- Made `fenc::Engine` the single public C++23 stream/buffer API (removed duplicate free functions and `include/fenc/stream.hpp`).
+- Replaced public `include/fenc/sodium_backend.hpp` with backend-agnostic `include/fenc/backend.hpp` (`fenc::Backend::get_default()`, `fenc::Allocator::system()`, `fenc::EngineFactory::make_default()`, `BackendConfig`).
 - Split `#ifdef _WIN32` blocks in `src/io/` and `src/cli/` into `#ifdef`-free per-platform source files (`platform_win32.cpp`/`platform_posix.cpp`, `prompt_win32.cpp`/`prompt_posix.cpp`), selected in CMake.
 - Hardened POSIX I/O adapter with `O_NOFOLLOW`, macOS `F_FULLFSYNC` fallback, and parent-directory `fsync`.
 
 ### Added
-- Ergonomic C++23 `fenc::Engine` facade (`include/fenc/engine.hpp`) wrapping `CryptoPort` + `AllocatorPort` (with `verify_stream`) alongside the stateless free functions.
+- Optional shared-library build support for the secondary C ABI (`FENC_BUILD_SHARED_C_API`, `FENC_API` visibility/export macro in `include/fenc/fenc.h`).
+- Ergonomic C++23 `fenc::Engine` facade (`include/fenc/engine.hpp`) wrapping `CryptoPort` + `AllocatorPort` (with `verify_stream`).
 - CLI `verify <archive>` command, `fenc::io::verify_file`, and portable end-to-end CTest suite (`tests/test_cli_e2e.cmake`).
 - CMake `install()` and `fencConfig.cmake` package export rules (`cmake/install.cmake`, `cmake/fencConfig.cmake.in`).
 - Optional atomic filesystem adapter (`FENC_BUILD_FS`, `include/fenc/io.hpp`, `src/io/platform_{win32,posix}.cpp`, `cmake/io.cmake`) with Win32/POSIX non-overwriting publish (`Error::Exists`), temp-file cleanup on failure, and `test_io`.

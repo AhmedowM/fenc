@@ -10,6 +10,7 @@ project(fenc
 option(FENC_BUILD_TESTS "Build fenc unit and boundary tests" ON)
 option(FENC_WITH_SODIUM "Build libsodium CryptoPort backend" OFF)
 option(FENC_BUILD_C_API "Build secondary C ABI wrapper" OFF)
+option(FENC_BUILD_SHARED_C_API "Build secondary C ABI wrapper as a shared library" OFF)
 option(FENC_BUILD_FS "Build optional filesystem adapter" OFF)
 option(FENC_BUILD_CLI "Build optional desktop CLI" OFF)
 
