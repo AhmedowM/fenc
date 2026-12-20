@@ -238,4 +238,21 @@ Result<HeaderInfo> inspect_file(std::string_view path) noexcept {
     return inspect_header(reader);
 }
 
+Status verify_file(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const DecryptOptions& opts,
+    std::string_view src_path
+) noexcept {
+    WinFileReader reader;
+    if (auto st = reader.open(src_path); !st.has_value()) {
+        return st;
+    }
+    class NullWriter final : public Writer {
+    public:
+        Status write(std::span<const std::uint8_t>) noexcept override { return {}; }
+    } sink;
+    return decrypt_stream(crypto, alloc, opts, reader, sink);
+}
+
 } // namespace fenc::io

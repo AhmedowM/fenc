@@ -398,10 +398,48 @@ void test_raw_key_with_caller_scratch() noexcept {
     check(live == 0U);
 }
 
+void test_engine_facade() noexcept {
+    constexpr std::uint32_t kChunk = fenc::limits::kMinChunkSize;
+    std::size_t live = 0;
+    const fenc::AllocatorPort alloc{&std_alloc, &std_free, &live};
+    FakeCrypto crypto;
+    const fenc::Engine engine{crypto, alloc};
+
+    std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
+    key.fill(0x5AU);
+    const std::array<std::uint8_t, 6> plain = {'e', 'n', 'g', 'i', 'n', 'e'};
+    auto max_ct = fenc::encrypt_max_size(plain.size(), kChunk);
+    check(max_ct.has_value());
+    std::vector<std::uint8_t> cipher(*max_ct);
+
+    fenc::EncryptOptions eopts{};
+    eopts.key_mode = fenc::KeyMode::RawKey256;
+    eopts.chunk_size = kChunk;
+    eopts.secret = key;
+
+    auto ct_len = engine.encrypt_buffer(eopts, plain, cipher);
+    check(ct_len.has_value());
+
+    fenc::DecryptOptions dopts{};
+    dopts.key_mode = fenc::KeyMode::RawKey256;
+    dopts.secret = key;
+
+    fenc::SpanReader vr{std::span<const std::uint8_t>{cipher.data(), *ct_len}};
+    check(engine.verify_stream(dopts, vr).has_value());
+
+    std::array<std::uint8_t, 6> out{};
+    auto pt_len = engine.decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *ct_len}, out
+    );
+    check(pt_len.has_value() && *pt_len == plain.size() && out == plain);
+    check(live == 0U);
+}
+
 } // namespace
 
 int main() {
     test_round_trips_and_failures();
     test_raw_key_with_caller_scratch();
+    test_engine_facade();
     return g_failures == 0 ? 0 : 1;
 }

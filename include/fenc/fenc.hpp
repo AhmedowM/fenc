@@ -4,6 +4,7 @@
 // First-class C++23 umbrella header for fenc.
 #include <fenc/buffer.hpp>
 #include <fenc/codec.hpp>
+#include <fenc/engine.hpp>
 #include <fenc/error.hpp>
 #include <fenc/framing.hpp>
 #include <fenc/header.hpp>

@@ -10,10 +10,13 @@ add_library(fenc_core STATIC
 )
 add_library(fenc::core ALIAS fenc_core)
 
+include(GNUInstallDirs)
+
 target_include_directories(fenc_core
     PUBLIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-        "${CMAKE_CURRENT_BINARY_DIR}/generated"
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 fenc_apply_cxx_flags(fenc_core)

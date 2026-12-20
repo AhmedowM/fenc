@@ -33,6 +33,15 @@ namespace fenc::io {
 // Reads and validates only the 64-byte metadata header from a file.
 [[nodiscard]] Result<HeaderInfo> inspect_file(std::string_view path) noexcept;
 
+// Authenticates an encrypted file end-to-end (AAD, TAG_FINAL, BLAKE2b-256 digest,
+// total plaintext length, and no trailing garbage) without writing plaintext to disk.
+[[nodiscard]] Status verify_file(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const DecryptOptions& opts,
+    std::string_view src_path
+) noexcept;
+
 } // namespace fenc::io
 
 #endif // FENC_IO_HPP

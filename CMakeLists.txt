@@ -50,3 +50,5 @@ endif()
 if(FENC_BUILD_TESTS)
     include(tests)
 endif()
+
+include(install)

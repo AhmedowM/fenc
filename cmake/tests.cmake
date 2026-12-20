@@ -90,4 +90,11 @@ if(FENC_BUILD_CLI)
     add_test(NAME cli_selftest COMMAND fenc_cli selftest)
     add_test(NAME cli_unknown_arg COMMAND fenc_cli --nope)
     set_tests_properties(cli_unknown_arg PROPERTIES WILL_FAIL TRUE)
+    add_test(
+        NAME cli_e2e
+        COMMAND "${CMAKE_COMMAND}"
+            "-DFENC_EXE=$<TARGET_FILE:fenc_cli>"
+            "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli_e2e_tmp"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli_e2e.cmake"
+    )
 endif()

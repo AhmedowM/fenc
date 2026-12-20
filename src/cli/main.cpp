@@ -20,6 +20,7 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc --help | -h\n"
         "  fenc selftest\n"
         "  fenc info <archive>\n"
+        "  fenc verify <archive> [--key-file <path>] [--max-mem-kib <n>]\n"
         "  fenc encrypt <input> <output> [--key-file <path>]\n"
         "  fenc decrypt <input> <output> [--key-file <path>] [--max-mem-kib <n>]\n"
         "\n"
@@ -141,6 +142,65 @@ int main(int argc, char** argv) {
             return 2;
         }
         return cmd_selftest(**crypto, alloc);
+    }
+
+    if (cmd == "verify") {
+        if (argc < 3) {
+            print_usage(stderr);
+            return 2;
+        }
+        const std::string_view src_path{argv[2]};
+        std::string_view key_file{};
+        std::uint32_t max_mem_kib = 0U;
+
+        for (int i = 3; i < argc; ++i) {
+            const std::string_view flag{argv[i]};
+            if (flag == "--key-file" && i + 1 < argc) {
+                key_file = argv[++i];
+            } else if (flag == "--max-mem-kib" && i + 1 < argc) {
+                if (!parse_u32(argv[++i], max_mem_kib)) {
+                    return print_err("invalid --max-mem-kib", fenc::Error::Usage);
+                }
+            } else {
+                print_usage(stderr);
+                return 2;
+            }
+        }
+
+        std::size_t secret_len = 0;
+        fenc::SecretBuffer secret_buf{};
+        fenc::KeyMode key_mode = fenc::KeyMode::Password;
+
+        if (!key_file.empty()) {
+            auto kf = fenc::cli::read_key_file(
+                key_file, fenc::limits::kKeyBytes, **crypto, alloc, secret_len
+            );
+            if (!kf.has_value()) {
+                return print_err("key-file", kf.error());
+            }
+            if (secret_len != fenc::limits::kKeyBytes) {
+                return print_err("key-file must be 32 bytes", fenc::Error::Usage);
+            }
+            secret_buf = std::move(*kf);
+            key_mode = fenc::KeyMode::RawKey256;
+        } else {
+            auto pw = fenc::cli::read_password("Passphrase: ", **crypto, alloc, secret_len);
+            if (!pw.has_value()) {
+                return print_err("passphrase", pw.error());
+            }
+            secret_buf = std::move(*pw);
+        }
+
+        fenc::DecryptOptions opts{};
+        opts.key_mode = key_mode;
+        opts.max_mem_kib = max_mem_kib;
+        opts.secret = secret_buf.span().first(secret_len);
+        auto st = fenc::io::verify_file(**crypto, alloc, opts, src_path);
+        if (!st.has_value()) {
+            return print_err("verify", st.error());
+        }
+        std::puts("verify: ok");
+        return 0;
     }
 
     if (cmd == "encrypt" || cmd == "decrypt") {
