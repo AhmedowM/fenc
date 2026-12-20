@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(fenc
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Misuse-resistant, PQ-ready C++23 streaming encryption library"
     LANGUAGES CXX
 )
@@ -13,6 +13,8 @@ option(FENC_BUILD_C_API "Build secondary C ABI wrapper" OFF)
 option(FENC_BUILD_SHARED_C_API "Build secondary C ABI wrapper as a shared library" OFF)
 option(FENC_BUILD_FS "Build optional filesystem adapter" OFF)
 option(FENC_BUILD_CLI "Build optional desktop CLI" OFF)
+option(FENC_BUILD_FUZZ "Build fuzz targets (header, framing, stream)" OFF)
+option(FENC_USE_LIBFUZZER "Link fuzz targets with libFuzzer + ASan/UBSan (Linux/Clang)" OFF)
 
 # Modular CMake helpers & components
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -50,6 +52,10 @@ endif()
 
 if(FENC_BUILD_TESTS)
     include(tests)
+endif()
+
+if(FENC_BUILD_FUZZ)
+    include(fuzz)
 endif()
 
 include(install)

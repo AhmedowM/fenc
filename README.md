@@ -2,7 +2,7 @@
 
 A fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C ABI** for bindings and distribution.
 
-> **Status:** Complete v1 vertical slice (Core + `libsodium` + C ABI + optional atomic FS adapter + minimal desktop CLI). See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md) for the v2 roadmap.
+> **Status:** `v0.3.0` — Complete v1 vertical slice (Core + `libsodium` + static/shared C ABI + atomic FS adapter + desktop CLI + fuzz targets + GitHub Actions CI). See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md) for the v2 roadmap.
 
 ## Design Goals
 - **Security & reliability first:** AEAD streaming (`XChaCha20-Poly1305` via `secretstream`), full header authentication as AAD, `Argon2id` password KDF, `BLAKE2b-256` tail commitment, RAII secret wiping, zero-downgrade policy.

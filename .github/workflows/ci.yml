@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-clang-asan-fuzz:
+    name: Linux (Clang + ASan/UBSan + libFuzzer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config libsodium-dev clang
+      - name: Configure & build (Clang + full v1 + fuzzers)
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON \
+            -DFENC_BUILD_FUZZ=ON -DFENC_USE_LIBFUZZER=ON
+          cmake --build build
+      - name: Run CTest
+        run: ctest --test-dir build --output-on-failure
+      - name: Smoke-fuzz all targets
+        run: |
+          ./build/fuzz_header  -runs=10000 -max_len=128
+          ./build/fuzz_framing -runs=10000 -max_len=4096
+          ./build/fuzz_stream  -runs=10000 -max_len=4096
+
+  linux-gcc-shared:
+    name: Linux (GCC + shared C ABI + install)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config libsodium-dev
+      - name: Configure, build, test & install
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          cmake --install build --prefix "${{ runner.temp }}/fenc-install"
+
+  macos-clang:
+    name: macOS (Clang + F_FULLFSYNC)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install dependencies
+        run: brew install ninja pkg-config libsodium
+      - name: Configure, build & test
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+  windows-msvc:
+    name: Windows (MSVC + vcpkg)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Configure, build & test
+        shell: pwsh
+        run: |
+          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          cmake -B build -A x64 -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
+            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON `
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+          cmake --build build --config Release
+          ctest --test-dir build -C Release --output-on-failure
+
+  android-arm64-core:
+    name: Android arm64-v8a (core cross-compile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build fenc_core for Android API 26
+        run: |
+          cmake -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF
+          cmake --build build-android
+
+  wasm-core:
+    name: WebAssembly (Emscripten core cross-compile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Build fenc_core for WASM
+        run: |
+          emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF
+          cmake --build build-wasm
