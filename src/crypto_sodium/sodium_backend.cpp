@@ -66,6 +66,10 @@ template <typename T, typename Base, typename... Args>
     return OwnedHandle<Base>(obj, &destroy_with_alloc<T, Base>, del_ctx);
 }
 
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4324) // crypto_generichash_blake2b_state is intentionally 64-byte aligned
+#endif
 class SodiumHashState final : public HashState {
 public:
     SodiumHashState() noexcept {
@@ -94,6 +98,9 @@ public:
 private:
     crypto_generichash_blake2b_state state_{};
 };
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 class SodiumStreamEncryptor final : public StreamEncryptor {
 public:
