@@ -42,4 +42,8 @@ target_link_libraries(fenc_crypto_sodium
         ${_fenc_sodium_target}
 )
 
+set_target_properties(fenc_crypto_sodium PROPERTIES
+    POSITION_INDEPENDENT_CODE "${FENC_BUILD_SHARED_C_API}"
+)
+
 fenc_apply_cxx_flags(fenc_crypto_sodium)

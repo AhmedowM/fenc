@@ -23,4 +23,5 @@ fenc_apply_cxx_flags(fenc_core)
 
 set_target_properties(fenc_core PROPERTIES
     EXPORT_COMPILE_COMMANDS ON
+    POSITION_INDEPENDENT_CODE "${FENC_BUILD_SHARED_C_API}"
 )

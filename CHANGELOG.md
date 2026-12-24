@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions release workflow (`.github/workflows/release.yml`) and matching dry-run workflow (`.github/workflows/release-dry-run.yml`) packaging Linux, macOS, Windows, Android `arm64-v8a` core, and WebAssembly core with `SHA256SUMS.txt`.
 
 ### Fixed
+- Enabled `POSITION_INDEPENDENT_CODE` (`-fPIC`) on `fenc_core` and `fenc_crypto_sodium` when `FENC_BUILD_SHARED_C_API=ON` so Linux ELF `libfenc.so` links cleanly.
 - Guarded `tampered` index bounds in `tests/test_sodium.cpp` and `tests/test_stream.cpp` to fix GCC `-O3 -Werror=null-dereference` CI failure.
 
 ## [0.3.0] - 2026-12-20
