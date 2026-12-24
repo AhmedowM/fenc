@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Full Doxygen API documentation across all public headers under `include/fenc/`.
+- Repository `.clang-tidy` configuration and updated `.clang-format` for C++23.
+- Mandatory public API documentation, formatting, and static-analysis rules in `AGENTS.md` and `CONTRIBUTING.md`.
+
 ## [0.3.1] - 2026-12-24
 
 ### Added

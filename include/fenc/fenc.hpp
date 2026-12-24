@@ -1,7 +1,14 @@
+/**
+ * @file fenc.hpp
+ * @brief Primary umbrella header for the first-class C++23 `fenc` API.
+ *
+ * Includes core types, ports, RAII secret buffers, streaming/buffer @ref fenc::Engine,
+ * and version metadata. For the built-in default backend factory, include
+ * `<fenc/backend.hpp>`. For optional atomic file helpers, include `<fenc/io.hpp>`.
+ */
 #ifndef FENC_HPP
 #define FENC_HPP
 
-// First-class C++23 umbrella header for fenc.
 #include <fenc/buffer.hpp>
 #include <fenc/engine.hpp>
 #include <fenc/error.hpp>

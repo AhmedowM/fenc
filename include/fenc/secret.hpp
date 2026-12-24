@@ -1,3 +1,7 @@
+/**
+ * @file secret.hpp
+ * @brief RAII memory buffer that zeroes sensitive bytes automatically on drop.
+ */
 #ifndef FENC_SECRET_HPP
 #define FENC_SECRET_HPP
 
@@ -11,7 +15,10 @@
 
 namespace fenc {
 
-// Volatile fallback wipe used only when no CryptoPort wipe callback is supplied.
+/**
+ * @brief Volatile byte-wise memory wipe used when no backend `secure_zero` callback is supplied.
+ * @param buf Buffer to overwrite with zeroes.
+ */
 inline void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept {
     volatile std::uint8_t* p = buf.data();
     for (std::size_t i = 0; i < buf.size(); ++i) {
@@ -19,18 +26,21 @@ inline void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept {
     }
 }
 
-// Non-copyable, movable RAII byte buffer that zeroes memory on destruction.
-// Uses an explicit AllocatorPort (no raw new/delete, no exceptions).
+/**
+ * @brief Non-copyable, movable RAII byte buffer that securely wipes memory on destruction.
+ *
+ * Allocates exclusively through an @ref AllocatorPort (no raw `new`/`delete`, no exceptions).
+ * Use this instead of `std::string` or `std::vector` for passwords, keys, and scratch plaintext.
+ */
 class SecretBuffer {
-public:
+  public:
     SecretBuffer() noexcept = default;
 
     SecretBuffer(const SecretBuffer&) = delete;
     SecretBuffer& operator=(const SecretBuffer&) = delete;
 
     SecretBuffer(SecretBuffer&& other) noexcept
-        : data_(std::exchange(other.data_, nullptr)),
-          size_(std::exchange(other.size_, 0U)),
+        : data_(std::exchange(other.data_, nullptr)), size_(std::exchange(other.size_, 0U)),
           alloc_(std::exchange(other.alloc_, AllocatorPort{})),
           zero_fn_(std::exchange(other.zero_fn_, nullptr)) {}
 
@@ -47,11 +57,17 @@ public:
 
     ~SecretBuffer() noexcept { release(); }
 
-    [[nodiscard]] static Result<SecretBuffer> create(
-        std::size_t size,
-        AllocatorPort alloc,
-        void (*zero_fn)(std::span<std::uint8_t>) noexcept = nullptr
-    ) noexcept {
+    /**
+     * @brief Allocates a zero-initialized @ref SecretBuffer of @p size bytes.
+     * @param size Number of bytes to allocate (`0` returns an empty buffer with no allocation).
+     * @param alloc Allocator callbacks to use for allocation and release.
+     * @param zero_fn Optional backend wipe callback (defaults to @ref fallback_secure_zero).
+     * @return Allocated @ref SecretBuffer, @ref Error::Usage if @p alloc is invalid,
+     *         or @ref Error::NoMem if allocation fails.
+     */
+    [[nodiscard]] static Result<SecretBuffer>
+    create(std::size_t size, AllocatorPort alloc,
+           void (*zero_fn)(std::span<std::uint8_t>) noexcept = nullptr) noexcept {
         if (size == 0U) {
             return SecretBuffer{};
         }
@@ -72,6 +88,7 @@ public:
         return buf;
     }
 
+    /** @brief Overwrites the buffer contents with zeroes without releasing the allocation. */
     void wipe() noexcept {
         if (data_ == nullptr || size_ == 0U) {
             return;
@@ -84,6 +101,7 @@ public:
         }
     }
 
+    /** @brief Wipes and frees the owned buffer, resetting this object to empty. */
     void release() noexcept {
         if (data_ != nullptr) {
             wipe();
@@ -104,7 +122,7 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
     [[nodiscard]] bool empty() const noexcept { return size_ == 0U; }
 
-private:
+  private:
     std::uint8_t* data_ = nullptr;
     std::size_t size_ = 0U;
     AllocatorPort alloc_{};

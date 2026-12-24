@@ -18,6 +18,11 @@ Thank you for contributing to `fenc`!
 3. Follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `build:`, `chore:`).
 4. **Release tags:** Whenever creating a Git release tag `vX.Y.Z`, update `PROJECT_VERSION` in `CMakeLists.txt` to match `X.Y.Z`.
 
+## Code Style & Documentation
+- **Public API doc comments (required):** Every public header, class, struct, enum, enumerator, constant, method, and free function under `include/fenc/` **must** have Doxygen doc comments (`/** ... */` with `@file`, `@brief`, `@param`, `@return`, and `@note`/`@warning` for security invariants).
+- **Formatting:** Format C/C++ changes with `clang-format` using the repository [`.clang-format`](.clang-format).
+- **Static analysis:** Run `clang-tidy` against your changes using [`.clang-tidy`](.clang-tidy) (tuned for our `-fno-exceptions -fno-rtti` C++23 subset).
+
 ## Mandatory Documentation Sync
 Any contributor (human or AI agent) **must** update all relevant documentation files in the same change/PR when modifying code, APIs, build options, versions, or scope:
 - `README.md` — features, layout, build/test instructions

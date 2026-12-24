@@ -1,3 +1,7 @@
+/**
+ * @file types.hpp
+ * @brief Strongly typed container header identifiers and KDF configuration structs.
+ */
 #ifndef FENC_TYPES_HPP
 #define FENC_TYPES_HPP
 
@@ -7,42 +11,67 @@
 
 namespace fenc {
 
+/**
+ * @brief Identifies the container payload framing mode recorded in the authenticated header.
+ */
 enum class PayloadMode : std::uint8_t {
-    RawBlob = 1,
-    // EntryStream = 2, // Reserved for v2 directory archiving layer
+    RawBlob = 1, ///< Unstructured byte stream (v1 default).
+    // EntryStream = 2, // Reserved for v2 directory archiving layer.
 };
 
+/**
+ * @brief Identifies how the 256-bit data encryption key is derived or supplied.
+ */
 enum class KeyMode : std::uint8_t {
-    Password = 1,
-    RawKey256 = 2,
-    // HybridXWing = 3, // Reserved for v2 X25519 + ML-KEM-768
+    Password = 1,  ///< Derived from passphrase bytes via Argon2id.
+    RawKey256 = 2, ///< Caller-supplied 32-byte symmetric key.
+    // HybridXWing = 3, // Reserved for v2 X25519 + ML-KEM-768 hybrid KEM.
 };
 
+/**
+ * @brief Identifies the authenticated streaming cipher recorded in the header.
+ */
 enum class AeadId : std::uint8_t {
-    XChaCha20Poly1305 = 1,
-    // Aes256Gcm = 2, // Reserved for optional hardware-accel backend
+    XChaCha20Poly1305 = 1, ///< `secretstream_xchacha20poly1305` (256-bit key, 192-bit nonce).
+    // Aes256Gcm = 2, // Reserved for optional hardware-accelerated backend.
 };
 
+/**
+ * @brief Identifies the external compression layer applied before encryption.
+ * @note Compression is performed outside `fenc_core`; this tag prevents silent mismatch.
+ */
 enum class CompressionId : std::uint8_t {
-    None = 0,
-    // Zstd = 1, // Reserved for optional external compression layer
+    None = 0, ///< No compression applied.
+    // Zstd = 1, // Reserved for optional external zstd compression layer.
 };
 
+/**
+ * @brief Identifies the digital signature algorithm associated with an archive.
+ */
 enum class SignatureId : std::uint8_t {
-    None = 0,
-    // MlDsa65 = 1, // Reserved for v2 FIPS 204 signatures
+    None = 0, ///< Unsigned container.
+    // MlDsa65 = 1, // Reserved for v2 FIPS 204 ML-DSA-65 signatures.
 };
 
+/**
+ * @brief Argon2id key-derivation parameters stored in the authenticated metadata header.
+ */
 struct KdfParams {
-    std::uint32_t mem_kib = limits::kDefaultKdfMemKiB;
-    std::uint32_t iterations = limits::kDefaultKdfIterations;
-    std::uint32_t parallelism = limits::kDefaultKdfParallelism;
+    std::uint32_t mem_kib = limits::kDefaultKdfMemKiB; ///< Memory cost in KiB (must be >=
+                                                       ///< `kMinKdfMemKiB` in Password mode).
+    std::uint32_t iterations = limits::kDefaultKdfIterations;   ///< Time cost (number of passes).
+    std::uint32_t parallelism = limits::kDefaultKdfParallelism; ///< Degree of parallelism (must be
+                                                                ///< `1` with libsodium backend).
 
+    /** @brief Returns the desktop default Argon2id parameters. */
     [[nodiscard]] static constexpr KdfParams defaults() noexcept { return {}; }
+
+    /** @brief Returns all-zero parameters required for @ref KeyMode::RawKey256. */
     [[nodiscard]] static constexpr KdfParams none() noexcept {
         return {.mem_kib = 0U, .iterations = 0U, .parallelism = 0U};
     }
 
+    /** @brief Returns true if all parameter fields are zero. */
     [[nodiscard]] constexpr bool is_zero() const noexcept {
         return mem_kib == 0U && iterations == 0U && parallelism == 0U;
     }
@@ -50,15 +79,20 @@ struct KdfParams {
     constexpr bool operator==(const KdfParams&) const noexcept = default;
 };
 
+/**
+ * @brief Decoded public metadata from a container's 64-byte authenticated header.
+ *
+ * Inspecting this struct requires neither a secret nor large memory allocations.
+ */
 struct HeaderInfo {
-    std::uint8_t version = limits::kFormatVersion;
-    PayloadMode payload_mode = PayloadMode::RawBlob;
-    KeyMode key_mode = KeyMode::Password;
-    AeadId aead_id = AeadId::XChaCha20Poly1305;
-    CompressionId compression_id = CompressionId::None;
-    SignatureId signature_id = SignatureId::None;
-    std::uint32_t chunk_size = limits::kDefaultChunkSize;
-    KdfParams kdf{};
+    std::uint8_t version = limits::kFormatVersion;      ///< Container format version.
+    PayloadMode payload_mode = PayloadMode::RawBlob;    ///< Payload framing mode.
+    KeyMode key_mode = KeyMode::Password;               ///< Key derivation or supply mode.
+    AeadId aead_id = AeadId::XChaCha20Poly1305;         ///< Streaming AEAD identifier.
+    CompressionId compression_id = CompressionId::None; ///< Pre-encryption compression identifier.
+    SignatureId signature_id = SignatureId::None;       ///< Signature algorithm identifier.
+    std::uint32_t chunk_size = limits::kDefaultChunkSize; ///< Plaintext record size in bytes.
+    KdfParams kdf{}; ///< Argon2id parameters (zero in RawKey256 mode).
 
     constexpr bool operator==(const HeaderInfo&) const noexcept = default;
 };

@@ -1,3 +1,8 @@
+/**
+ * @file ports.hpp
+ * @brief Abstract Dependency-Inversion ports for memory allocation, streaming I/O, and crypto
+ * backends.
+ */
 #ifndef FENC_PORTS_HPP
 #define FENC_PORTS_HPP
 
@@ -12,72 +17,131 @@
 
 namespace fenc {
 
-// Optional allocator port. Embedded/WASM callers may plug custom arenas.
+/**
+ * @brief Caller-provided allocator callbacks used by `fenc_core` and @ref SecretBuffer.
+ *
+ * Allows desktop, mobile, WASM, and embedded callers to plug custom arenas or
+ * bounded heaps without global state.
+ */
 struct AllocatorPort {
-    void* (*alloc)(void* ctx, std::size_t size) noexcept = nullptr;
-    void (*free)(void* ctx, void* ptr, std::size_t size) noexcept = nullptr;
-    void* ctx = nullptr;
+    void* (*alloc)(void* ctx, std::size_t size) noexcept =
+        nullptr; ///< Allocates @p size bytes, or returns `nullptr` on failure.
+    void (*free)(void* ctx, void* ptr, std::size_t size) noexcept =
+        nullptr;         ///< Releases @p ptr previously allocated with @p size.
+    void* ctx = nullptr; ///< Opaque caller-owned context passed to @ref alloc and @ref free.
 
+    /** @brief Returns true if both @ref alloc and @ref free callbacks are non-null. */
     [[nodiscard]] constexpr bool is_valid() const noexcept {
         return alloc != nullptr && free != nullptr;
     }
 };
 
-// Pull-based byte stream reader (constant memory across desktop/mobile/WASM).
+/**
+ * @brief Pull-based sequential byte stream reader.
+ */
 class Reader {
-public:
+  public:
     virtual ~Reader() = default;
+
+    /**
+     * @brief Reads up to `dst.size()` bytes into @p dst.
+     * @param dst Destination buffer.
+     * @return Number of bytes read (`0` signals EOF), or an error on I/O failure.
+     */
     [[nodiscard]] virtual Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept = 0;
 };
 
-// Push-based byte stream writer.
+/**
+ * @brief Push-based sequential byte stream writer.
+ */
 class Writer {
-public:
+  public:
     virtual ~Writer() = default;
+
+    /**
+     * @brief Writes all bytes in @p src to the destination stream.
+     * @param src Bytes to emit.
+     * @return Empty @ref Status on success, or an error on failure.
+     */
     [[nodiscard]] virtual Status write(std::span<const std::uint8_t> src) noexcept = 0;
 };
 
-// Incremental BLAKE2b-256 hash state.
+/**
+ * @brief Incremental BLAKE2b-256 hash state created by @ref CryptoPort::create_blake2b_256.
+ */
 class HashState {
-public:
+  public:
     virtual ~HashState() = default;
+
+    /**
+     * @brief Feeds additional plaintext bytes into the running digest.
+     * @param data Input bytes to hash.
+     */
     [[nodiscard]] virtual Status update(std::span<const std::uint8_t> data) noexcept = 0;
-    [[nodiscard]] virtual Status finalize(
-        std::span<std::uint8_t, limits::kDigestBytes> out_digest
-    ) noexcept = 0;
+
+    /**
+     * @brief Finalizes the hash and writes the 32-byte digest to @p out_digest.
+     * @param out_digest Output span receiving the BLAKE2b-256 digest.
+     */
+    [[nodiscard]] virtual Status
+    finalize(std::span<std::uint8_t, limits::kDigestBytes> out_digest) noexcept = 0;
 };
 
-// Sequential AEAD streaming encryptor (e.g. secretstream_xchacha20poly1305).
+/**
+ * @brief Sequential AEAD streaming encryptor created by @ref CryptoPort::create_stream_encryptor.
+ */
 class StreamEncryptor {
-public:
+  public:
     virtual ~StreamEncryptor() = default;
-    [[nodiscard]] virtual Result<std::size_t> push(
-        std::span<const std::uint8_t> plaintext,
-        std::span<const std::uint8_t> aad,
-        bool is_final,
-        std::span<std::uint8_t> out_ciphertext
-    ) noexcept = 0;
+
+    /**
+     * @brief Encrypts one plaintext record and authenticates @p aad.
+     * @param plaintext Input plaintext chunk.
+     * @param aad Associated data bound to this record (full 88-byte container header).
+     * @param is_final When true, tags this record with `TAG_FINAL`.
+     * @param out_ciphertext Destination buffer (must hold `plaintext.size() + kAeadTagBytes`).
+     * @return Number of ciphertext bytes written.
+     */
+    [[nodiscard]] virtual Result<std::size_t>
+    push(std::span<const std::uint8_t> plaintext, std::span<const std::uint8_t> aad, bool is_final,
+         std::span<std::uint8_t> out_ciphertext) noexcept = 0;
 };
 
-// Sequential AEAD streaming decryptor.
+/**
+ * @brief Sequential AEAD streaming decryptor created by @ref CryptoPort::create_stream_decryptor.
+ */
 class StreamDecryptor {
-public:
+  public:
     virtual ~StreamDecryptor() = default;
-    [[nodiscard]] virtual Result<std::size_t> pull(
-        std::span<const std::uint8_t> ciphertext,
-        std::span<const std::uint8_t> aad,
-        std::span<std::uint8_t> out_plaintext,
-        bool& out_is_final
-    ) noexcept = 0;
+
+    /**
+     * @brief Decrypts and authenticates one ciphertext record against @p aad.
+     * @param ciphertext Input ciphertext record (including AEAD tag).
+     * @param aad Associated data bound to this record (full 88-byte container header).
+     * @param out_plaintext Destination buffer (must hold `ciphertext.size() - kAeadTagBytes`).
+     * @param[out] out_is_final Set to true if this record carried `TAG_FINAL`.
+     * @return Number of plaintext bytes written, or @ref Error::Auth on authentication failure.
+     */
+    [[nodiscard]] virtual Result<std::size_t> pull(std::span<const std::uint8_t> ciphertext,
+                                                   std::span<const std::uint8_t> aad,
+                                                   std::span<std::uint8_t> out_plaintext,
+                                                   bool& out_is_final) noexcept = 0;
 };
 
-// Non-copyable RAII handle for objects created via CryptoPort factories.
-template <typename T>
-class OwnedHandle {
-public:
+/**
+ * @brief Non-copyable, movable RAII handle for objects created via @ref CryptoPort factories.
+ * @tparam T Managed interface type.
+ */
+template <typename T> class OwnedHandle {
+  public:
+    /** @brief Custom destruction callback invoked when the handle is reset or destroyed. */
     using DestroyFn = void (*)(void* ctx, T* obj) noexcept;
 
     OwnedHandle() noexcept = default;
+
+    /**
+     * @brief Takes ownership of @p ptr using @p destroy and @p ctx.
+     */
     OwnedHandle(T* ptr, DestroyFn destroy, void* ctx) noexcept
         : ptr_(ptr), destroy_(destroy), ctx_(ctx) {}
 
@@ -101,6 +165,7 @@ public:
 
     ~OwnedHandle() noexcept { reset(); }
 
+    /** @brief Destroys the managed object (if any) and leaves the handle empty. */
     void reset() noexcept {
         if (ptr_ != nullptr && destroy_ != nullptr) {
             destroy_(ctx_, ptr_);
@@ -116,59 +181,71 @@ public:
     [[nodiscard]] const T* operator->() const noexcept { return ptr_; }
     [[nodiscard]] explicit operator bool() const noexcept { return ptr_ != nullptr; }
 
-private:
+  private:
     T* ptr_ = nullptr;
     DestroyFn destroy_ = nullptr;
     void* ctx_ = nullptr;
 };
 
-// Abstract cryptographic backend port (implemented by src/crypto_sodium in v1).
-// Stateless & reentrant; keeps third-party crypto headers out of public API and src/core/.
+/**
+ * @brief Stateless, reentrant cryptographic backend port.
+ *
+ * Implementations isolate third-party crypto libraries strictly outside
+ * `include/fenc/` and `src/core/`.
+ */
 class CryptoPort {
-public:
+  public:
     virtual ~CryptoPort() = default;
 
-    // Guaranteed non-elidable memory wipe.
+    /**
+     * @brief Securely zeroes @p buf in a way the compiler cannot optimize away.
+     */
     virtual void secure_zero(std::span<std::uint8_t> buf) noexcept = 0;
 
-    // CSPRNG bytes.
+    /**
+     * @brief Fills @p out with cryptographically secure random bytes.
+     */
     [[nodiscard]] virtual Status random_bytes(std::span<std::uint8_t> out) noexcept = 0;
 
-    // Argon2id key derivation. Must reject mem_kib > max_mem_kib with Error::NoMem.
-    [[nodiscard]] virtual Status derive_key_argon2id(
-        std::span<const std::uint8_t> password,
-        std::span<const std::uint8_t> salt,
-        const KdfParams& params,
-        std::uint32_t max_mem_kib,
-        std::span<std::uint8_t> out_key
-    ) noexcept = 0;
+    /**
+     * @brief Derives a key from @p password and @p salt using Argon2id.
+     * @warning Must reject `params.mem_kib > max_mem_kib` (when `max_mem_kib > 0`)
+     *          with @ref Error::NoMem before allocating; never downgrade parameters.
+     */
+    [[nodiscard]] virtual Status derive_key_argon2id(std::span<const std::uint8_t> password,
+                                                     std::span<const std::uint8_t> salt,
+                                                     const KdfParams& params,
+                                                     std::uint32_t max_mem_kib,
+                                                     std::span<std::uint8_t> out_key) noexcept = 0;
 
-    // Constant-time byte comparison.
-    [[nodiscard]] virtual bool constant_time_equal(
-        std::span<const std::uint8_t> a,
-        std::span<const std::uint8_t> b
-    ) noexcept = 0;
+    /**
+     * @brief Compares @p a and @p b in constant time.
+     * @return True if both spans have equal length and identical contents.
+     */
+    [[nodiscard]] virtual bool constant_time_equal(std::span<const std::uint8_t> a,
+                                                   std::span<const std::uint8_t> b) noexcept = 0;
 
-    // Incremental BLAKE2b-256 factory.
-    [[nodiscard]] virtual Result<OwnedHandle<HashState>> create_blake2b_256(
-        AllocatorPort alloc
-    ) noexcept = 0;
+    /**
+     * @brief Creates an incremental BLAKE2b-256 hash state using @p alloc.
+     */
+    [[nodiscard]] virtual Result<OwnedHandle<HashState>>
+    create_blake2b_256(AllocatorPort alloc) noexcept = 0;
 
-    // Streaming AEAD encryptor factory (writes 24-byte stream header).
-    [[nodiscard]] virtual Result<OwnedHandle<StreamEncryptor>> create_stream_encryptor(
-        AeadId aead,
-        std::span<const std::uint8_t, limits::kKeyBytes> key,
-        std::span<std::uint8_t, limits::kStreamHeaderBytes> out_stream_header,
-        AllocatorPort alloc
-    ) noexcept = 0;
+    /**
+     * @brief Creates a streaming AEAD encryptor and writes the 24-byte stream header.
+     */
+    [[nodiscard]] virtual Result<OwnedHandle<StreamEncryptor>>
+    create_stream_encryptor(AeadId aead, std::span<const std::uint8_t, limits::kKeyBytes> key,
+                            std::span<std::uint8_t, limits::kStreamHeaderBytes> out_stream_header,
+                            AllocatorPort alloc) noexcept = 0;
 
-    // Streaming AEAD decryptor factory (reads 24-byte stream header).
-    [[nodiscard]] virtual Result<OwnedHandle<StreamDecryptor>> create_stream_decryptor(
-        AeadId aead,
-        std::span<const std::uint8_t, limits::kKeyBytes> key,
-        std::span<const std::uint8_t, limits::kStreamHeaderBytes> stream_header,
-        AllocatorPort alloc
-    ) noexcept = 0;
+    /**
+     * @brief Creates a streaming AEAD decryptor initialized from @p stream_header.
+     */
+    [[nodiscard]] virtual Result<OwnedHandle<StreamDecryptor>>
+    create_stream_decryptor(AeadId aead, std::span<const std::uint8_t, limits::kKeyBytes> key,
+                            std::span<const std::uint8_t, limits::kStreamHeaderBytes> stream_header,
+                            AllocatorPort alloc) noexcept = 0;
 };
 
 } // namespace fenc

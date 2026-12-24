@@ -30,10 +30,12 @@
 - At major milestones (e.g., core complete), **stop and ask the user** before creating a version tag.
 
 ## 5. Mandatory Documentation Sync
-Whenever a change alters public APIs, behavior, architecture, build options, versions, or deferred scope, **you MUST update all affected files in the same batch**:
-- `README.md` (overview, features, build/test commands, usage)
-- `CHANGELOG.md` (under `[Unreleased]` or the new version heading)
-- `CONTRIBUTING.md` (if build, tooling, or contribution rules change)
-- `docs/SPEC.md` (normative specification — edit before/with any deviation)
-- `docs/DEFERRED.md` (when a deferred item is implemented, changed, or newly deferred)
-- `AGENTS.md` (if architecture or agent rules change)
+- **Public API doc comments (required):** Every public header, class, struct, enum, enumerator, constant, method, and free function under `include/fenc/` **must** carry clear Doxygen doc comments (`/** ... */`, `@file`, `@brief`, `@param`, `@return`, `@note`/`@warning` for security invariants).
+- **Formatting & static analysis:** Keep code formatted with `.clang-format` and clean against `.clang-tidy` (C++23 `-fno-exceptions -fno-rtti` checks).
+- Whenever a change alters public APIs, behavior, architecture, build options, versions, or deferred scope, **you MUST update all affected files in the same batch**:
+  - `README.md` (overview, features, build/test commands, usage)
+  - `CHANGELOG.md` (under `[Unreleased]` or the new version heading)
+  - `CONTRIBUTING.md` (if build, tooling, or contribution rules change)
+  - `docs/SPEC.md` (normative specification — edit before/with any deviation)
+  - `docs/DEFERRED.md` (when a deferred item is implemented, changed, or newly deferred)
+  - `AGENTS.md` (if architecture or agent rules change)
