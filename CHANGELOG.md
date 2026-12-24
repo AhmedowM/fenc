@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-24
+
 ### Added
 - GitHub Actions release workflow (`.github/workflows/release.yml`) and matching dry-run workflow (`.github/workflows/release-dry-run.yml`) packaging Linux, macOS, Windows, Android `arm64-v8a` core, and WebAssembly core with `SHA256SUMS.txt`.
 
