@@ -99,7 +99,10 @@ void test_real_password_round_trip() noexcept {
         // Bit-flip in authenticated metadata header (salt byte 30) must fail Auth.
         dopts.secret = pw;
         auto tampered = cipher;
-        tampered[30] ^= 0x01U;
+        check(tampered.size() > 30U);
+        if (tampered.size() > 30U) {
+            tampered[30] ^= 0x01U;
+        }
         auto bad_hdr = engine->decrypt_buffer(
             dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
         );

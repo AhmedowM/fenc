@@ -339,7 +339,10 @@ void test_round_trips_and_failures() noexcept {
 
         // Tamper in stream header (AAD byte 70) rejected.
         auto tampered = cipher;
-        tampered[70] ^= 0x01U;
+        check(tampered.size() > 70U);
+        if (tampered.size() > 70U) {
+            tampered[70] ^= 0x01U;
+        }
         auto bad_aad = engine.decrypt_buffer(
             dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
         );
