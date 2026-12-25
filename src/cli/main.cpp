@@ -20,11 +20,11 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc --help | -h\n"
         "  fenc selftest\n"
         "  fenc info <archive>\n"
-        "  fenc verify <archive> [--key-file <path>] [--max-mem-kib <n>]\n"
-        "  fenc encrypt <input> <output> [--key-file <path>] [--chunk-size <bytes>]\n"
+        "  fenc verify <archive> [--key-file <path>] [--mfa] [--max-mem-kib <n>]\n"
+        "  fenc encrypt <input> <output> [--key-file <path>] [--mfa] [--chunk-size <bytes>]\n"
         "                                [--kdf-mem-kib <n>] [--kdf-iterations <n>]\n"
         "                                [--kdf-parallelism <n>]\n"
-        "  fenc decrypt <input> <output> [--key-file <path>] [--max-mem-kib <n>]\n"
+        "  fenc decrypt <input> <output> [--key-file <path>] [--mfa] [--max-mem-kib <n>]\n"
         "\n"
         "Passwords are never accepted on argv or via environment variables.\n",
         out
@@ -50,17 +50,23 @@ bool parse_u32(std::string_view s, std::uint32_t& out) noexcept {
 struct LoadedSecret {
     fenc::SecretBuffer buf{};
     std::size_t len = 0;
+    fenc::SecretBuffer keyfile_buf{};
+    std::size_t keyfile_len = 0;
     fenc::KeyMode key_mode = fenc::KeyMode::Password;
 };
 
 fenc::Result<LoadedSecret> load_secret(
     std::string_view key_file,
+    bool mfa,
     bool confirm_password,
     fenc::CryptoPort& crypto,
     fenc::AllocatorPort alloc
 ) noexcept {
     LoadedSecret out{};
-    if (!key_file.empty()) {
+    if (mfa && key_file.empty()) {
+        return std::unexpected(fenc::Error::Usage);
+    }
+    if (!key_file.empty() && !mfa) {
         auto kf = fenc::cli::read_key_file(
             key_file, fenc::limits::KeyBytes, crypto, alloc, out.len
         );
@@ -73,6 +79,20 @@ fenc::Result<LoadedSecret> load_secret(
         out.buf = std::move(*kf);
         out.key_mode = fenc::KeyMode::RawKey256;
         return out;
+    }
+
+    if (mfa) {
+        constexpr std::size_t MaxMfaKeyfileBytes = 64U * 1024U * 1024U;
+        auto kf = fenc::cli::read_key_file(
+            key_file, MaxMfaKeyfileBytes, crypto, alloc, out.keyfile_len
+        );
+        if (!kf.has_value()) {
+            return std::unexpected(kf.error());
+        }
+        if (out.keyfile_len == 0U) {
+            return std::unexpected(fenc::Error::Usage);
+        }
+        out.keyfile_buf = std::move(*kf);
     }
 
     auto pw = fenc::cli::read_password("Passphrase: ", crypto, alloc, out.len);
@@ -99,6 +119,7 @@ fenc::Result<LoadedSecret> load_secret(
 
 struct ParsedFlags {
     std::string_view key_file{};
+    bool mfa = false;
     std::uint32_t max_mem_kib = 0U;
     std::uint32_t chunk_size = fenc::limits::DefaultChunkSize;
     fenc::KdfParams kdf{};
@@ -117,6 +138,8 @@ bool parse_flags(
         const std::string_view flag{argv[i]};
         if (flag == "--key-file" && i + 1 < argc) {
             out.key_file = argv[++i];
+        } else if (flag == "--mfa") {
+            out.mfa = true;
         } else if (allow_decrypt_flags && flag == "--max-mem-kib" && i + 1 < argc) {
             if (!parse_u32(argv[++i], out.max_mem_kib)) {
                 err_label = "invalid --max-mem-kib";
@@ -270,12 +293,16 @@ int main(int argc, char** argv) {
             return 2;
         }
 
-        auto secret = load_secret(flags.key_file, is_encrypt, **crypto, alloc);
+        auto secret = load_secret(flags.key_file, flags.mfa, is_encrypt, **crypto, alloc);
         if (!secret.has_value()) {
             const std::string_view label =
                 !flags.key_file.empty() ? "key-file" : "passphrase";
             return print_err(label, secret.error());
         }
+
+        const auto keyfile_span = secret->keyfile_len > 0U
+                                      ? secret->keyfile_buf.span().first(secret->keyfile_len)
+                                      : std::span<const std::uint8_t>{};
 
         if (is_encrypt) {
             fenc::EncryptOptions opts{};
@@ -285,6 +312,7 @@ int main(int argc, char** argv) {
                            ? flags.kdf
                            : fenc::KdfParams::none();
             opts.secret = secret->buf.span().first(secret->len);
+            opts.keyfile = keyfile_span;
             auto st = fenc::io::encrypt_file(**crypto, alloc, opts, src_path, dst_path);
             if (!st.has_value()) {
                 return print_err("encrypt", st.error());
@@ -296,6 +324,7 @@ int main(int argc, char** argv) {
         opts.key_mode = secret->key_mode;
         opts.max_mem_kib = flags.max_mem_kib;
         opts.secret = secret->buf.span().first(secret->len);
+        opts.keyfile = keyfile_span;
 
         if (is_verify) {
             auto st = fenc::io::verify_file(**crypto, alloc, opts, src_path);

@@ -19,6 +19,6 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Mobile bindings (Android Kotlin/JNI, iOS Swift) + toolchains** | v2 | Built over secondary C ABI | Hardware keystore integration examples. |
 | **Embedded 32-bit ARM/RTOS toolchain verification** | v2+ | `FENC_BUILD_FS=OFF`, `FENC_BUILD_CLI=OFF` | Nice-to-have static/custom-allocator core build. |
 | **Seekable / random-access chunked AEAD** | v2+ | Separate format mode/version | Only if range-request / media playback use cases emerge. |
-| **Keyfile / password + keyfile MFA** | v2 | Outer KDF / HKDF combination | Easy extension over raw-key / password modes. |
+| **Keyfile / password + keyfile MFA** | v0.4.0 (implemented) | Domain-separated BLAKE2b-256 mixing | Optional `keyfile` span/ptr in Password mode + `--mfa` CLI flag. |
 | **Error correction (Reed-Solomon)** | Unscheduled | Outer archival layer | Inspired by Picocrypt; useful for noisy/long-term physical media. |
 | **GUI, Explorer integration, persistent config, threads, legacy 0.5.x reader** | Non-goal | — | Explicitly out of scope unless spec changes. |

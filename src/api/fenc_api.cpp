@@ -119,6 +119,9 @@ fenc::EncryptOptions to_cpp_encrypt_opts(const fenc_encrypt_opts& in) noexcept {
     if (in.secret != nullptr && in.secret_len > 0U) {
         out.secret = {in.secret, in.secret_len};
     }
+    if (in.keyfile != nullptr && in.keyfile_len > 0U) {
+        out.keyfile = {in.keyfile, in.keyfile_len};
+    }
     if (in.scratch != nullptr && in.scratch_len > 0U) {
         out.scratch = {in.scratch, in.scratch_len};
     }
@@ -131,6 +134,9 @@ fenc::DecryptOptions to_cpp_decrypt_opts(const fenc_decrypt_opts& in) noexcept {
     out.max_mem_kib = in.max_mem_kib;
     if (in.secret != nullptr && in.secret_len > 0U) {
         out.secret = {in.secret, in.secret_len};
+    }
+    if (in.keyfile != nullptr && in.keyfile_len > 0U) {
+        out.keyfile = {in.keyfile, in.keyfile_len};
     }
     if (in.scratch != nullptr && in.scratch_len > 0U) {
         out.scratch = {in.scratch, in.scratch_len};

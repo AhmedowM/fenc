@@ -380,6 +380,36 @@ static void test_password_mode_and_mem_cap(fenc_ctx* ctx) {
     capped.secret_len = sizeof(bad_pw) - 1U;
     CHECK(fenc_decrypt_buffer(ctx, &capped, cipher, ct_written, out, sizeof(out), &pt_written) ==
           FENC_E_AUTH);
+
+    /* Password + keyfile MFA round-trip */
+    const uint8_t kf[] = "arbitrary-mfa-keyfile-bytes";
+    const uint8_t bad_kf[] = "different-mfa-keyfile-bytes";
+    eopts.keyfile = kf;
+    eopts.keyfile_len = sizeof(kf) - 1U;
+    CHECK(fenc_encrypt_buffer(ctx, &eopts, plain, plain_len, cipher, ct_cap, &ct_written) ==
+          FENC_OK);
+
+    fenc_decrypt_opts mfa_dopts;
+    memset(&mfa_dopts, 0, sizeof(mfa_dopts));
+    mfa_dopts.key_mode = FENC_KEY_PASSWORD;
+    mfa_dopts.max_mem_kib = 8192U;
+    mfa_dopts.secret = pw;
+    mfa_dopts.secret_len = pw_len;
+    mfa_dopts.keyfile = kf;
+    mfa_dopts.keyfile_len = sizeof(kf) - 1U;
+    CHECK(fenc_decrypt_buffer(ctx, &mfa_dopts, cipher, ct_written, out, sizeof(out), &pt_written) ==
+          FENC_OK);
+    CHECK(pt_written == plain_len && memcmp(out, plain, plain_len) == 0);
+
+    mfa_dopts.keyfile = NULL;
+    mfa_dopts.keyfile_len = 0U;
+    CHECK(fenc_decrypt_buffer(ctx, &mfa_dopts, cipher, ct_written, out, sizeof(out), &pt_written) ==
+          FENC_E_AUTH);
+
+    mfa_dopts.keyfile = bad_kf;
+    mfa_dopts.keyfile_len = sizeof(bad_kf) - 1U;
+    CHECK(fenc_decrypt_buffer(ctx, &mfa_dopts, cipher, ct_written, out, sizeof(out), &pt_written) ==
+          FENC_E_AUTH);
 }
 
 static void test_custom_allocator(void) {

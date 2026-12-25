@@ -125,6 +125,8 @@ typedef struct fenc_encrypt_opts {
     uint32_t max_mem_kib;               /**< Optional KDF memory cap in KiB (`0` => unlimited). */
     const uint8_t* secret;              /**< Passphrase bytes or 32-byte raw key. */
     size_t secret_len;                  /**< Length of @ref secret in bytes. */
+    const uint8_t* keyfile;             /**< Optional keyfile bytes (Password mode MFA). */
+    size_t keyfile_len;                 /**< Length of @ref keyfile in bytes. */
     uint8_t* scratch;                   /**< Optional caller-owned scratch buffer. */
     size_t scratch_len;                 /**< Capacity of @ref scratch in bytes. */
 } fenc_encrypt_opts;
@@ -135,6 +137,8 @@ typedef struct fenc_decrypt_opts {
     uint32_t max_mem_kib;   /**< Hard KDF memory cap in KiB (`0` => unlimited). */
     const uint8_t* secret;  /**< Passphrase bytes or 32-byte raw key. */
     size_t secret_len;      /**< Length of @ref secret in bytes. */
+    const uint8_t* keyfile; /**< Optional keyfile bytes (Password mode MFA). */
+    size_t keyfile_len;     /**< Length of @ref keyfile in bytes. */
     uint8_t* scratch;       /**< Optional caller-owned scratch buffer. */
     size_t scratch_len;     /**< Capacity of @ref scratch in bytes. */
 } fenc_decrypt_opts;

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Password + keyfile MFA support (`KeyMode::Password` with optional `keyfile` span in `fenc::EncryptOptions` / `fenc::DecryptOptions`, `keyfile` / `keyfile_len` in `fenc_encrypt_opts` / `fenc_decrypt_opts`, and `--mfa` CLI flag).
+- Domain-separated BLAKE2b-256 keyfile mixing (`fenc-keyfile-v1\0` + `fenc-mfa-v1\0`) preserving full backwards compatibility with password-only containers.
+
 ## [0.3.3] - 2026-12-25
 
 ### Changed

@@ -31,6 +31,8 @@ struct EncryptOptions {
     std::uint32_t max_mem_kib =
         0U; ///< Optional hard cap on KDF memory in KiB (`0` = no extra cap).
     std::span<const std::uint8_t> secret{}; ///< Verbatim passphrase bytes or 32-byte raw key.
+    std::span<const std::uint8_t>
+        keyfile{}; ///< Optional keyfile bytes combined with passphrase (Password mode MFA).
     std::span<std::uint8_t>
         scratch{}; ///< Optional caller-owned scratch (`>= 2*chunk_size + AeadTagBytes`).
 };
@@ -43,6 +45,8 @@ struct DecryptOptions {
     KeyMode key_mode = KeyMode::Password; ///< Expected key mode (must match authenticated header).
     std::uint32_t max_mem_kib = 0U;       ///< Hard KDF allocation cap in KiB (`0` = unlimited).
     std::span<const std::uint8_t> secret{}; ///< Verbatim passphrase bytes or 32-byte raw key.
+    std::span<const std::uint8_t>
+        keyfile{}; ///< Optional keyfile bytes combined with passphrase (Password mode MFA).
     std::span<std::uint8_t>
         scratch{}; ///< Optional caller-owned scratch (`>= 2*chunk_size + AeadTagBytes`).
 };

@@ -16,14 +16,19 @@ namespace {
 
 [[nodiscard]] Status derive_or_copy_key(
     CryptoPort& crypto,
+    AllocatorPort alloc,
     KeyMode key_mode,
     std::span<const std::uint8_t> secret,
+    std::span<const std::uint8_t> keyfile,
     std::span<const std::uint8_t, limits::SaltBytes> salt,
     const KdfParams& kdf,
     std::uint32_t max_mem_kib,
     std::span<std::uint8_t, limits::KeyBytes> out_key
 ) noexcept {
     if (key_mode == KeyMode::RawKey256) {
+        if (!keyfile.empty()) {
+            return std::unexpected(Error::Usage);
+        }
         if (secret.size() != limits::KeyBytes) {
             return std::unexpected(Error::Usage);
         }
@@ -34,7 +39,66 @@ namespace {
         if (max_mem_kib > 0U && kdf.mem_kib > max_mem_kib) {
             return std::unexpected(Error::NoMem);
         }
-        return crypto.derive_key_argon2id(secret, salt, kdf, max_mem_kib, out_key);
+        if (auto st = crypto.derive_key_argon2id(secret, salt, kdf, max_mem_kib, out_key);
+            !st.has_value()) {
+            return st;
+        }
+        if (keyfile.empty()) {
+            return {};
+        }
+
+        // Domain-separated MFA key mixing:
+        //   kf_digest = BLAKE2b-256("fenc-keyfile-v1\0" || keyfile)
+        //   out_key   = BLAKE2b-256("fenc-mfa-v1\0" || kdf_key || kf_digest)
+        constexpr std::array<std::uint8_t, 16> KeyfileDomain = {
+            'f', 'e', 'n', 'c', '-', 'k', 'e', 'y', 'f', 'i', 'l', 'e', '-', 'v', '1', '\0'
+        };
+        constexpr std::array<std::uint8_t, 12> MfaDomain = {
+            'f', 'e', 'n', 'c', '-', 'm', 'f', 'a', '-', 'v', '1', '\0'
+        };
+
+        std::array<std::uint8_t, limits::DigestBytes> kf_digest{};
+        std::array<std::uint8_t, limits::KeyBytes> kdf_key{};
+        std::copy(out_key.begin(), out_key.end(), kdf_key.begin());
+
+        struct ScratchWiper {
+            CryptoPort& c;
+            std::span<std::uint8_t> a;
+            std::span<std::uint8_t> b;
+            ~ScratchWiper() noexcept {
+                c.secure_zero(a);
+                c.secure_zero(b);
+            }
+        } wiper{crypto, kf_digest, kdf_key};
+
+        auto kf_hasher = crypto.create_blake2b_256(alloc);
+        if (!kf_hasher.has_value()) {
+            return std::unexpected(kf_hasher.error());
+        }
+        if (auto st = (*kf_hasher)->update(KeyfileDomain); !st.has_value()) {
+            return st;
+        }
+        if (auto st = (*kf_hasher)->update(keyfile); !st.has_value()) {
+            return st;
+        }
+        if (auto st = (*kf_hasher)->finalize(kf_digest); !st.has_value()) {
+            return st;
+        }
+
+        auto mix_hasher = crypto.create_blake2b_256(alloc);
+        if (!mix_hasher.has_value()) {
+            return std::unexpected(mix_hasher.error());
+        }
+        if (auto st = (*mix_hasher)->update(MfaDomain); !st.has_value()) {
+            return st;
+        }
+        if (auto st = (*mix_hasher)->update(kdf_key); !st.has_value()) {
+            return st;
+        }
+        if (auto st = (*mix_hasher)->update(kf_digest); !st.has_value()) {
+            return st;
+        }
+        return (*mix_hasher)->finalize(out_key);
     }
     return std::unexpected(Error::Unsupported);
 }
@@ -138,7 +202,8 @@ Status Engine::encrypt_stream(
     } key_wiper{crypto, key};
 
     if (auto st = derive_or_copy_key(
-            crypto, opts.key_mode, opts.secret, salt, info.kdf, opts.max_mem_kib, key
+            crypto, alloc, opts.key_mode, opts.secret, opts.keyfile, salt, info.kdf,
+            opts.max_mem_kib, key
         );
         !st.has_value()) {
         return st;
@@ -243,8 +308,8 @@ Status Engine::decrypt_stream(
     } key_wiper{crypto, key};
 
     if (auto st = derive_or_copy_key(
-            crypto, parsed->info.key_mode, opts.secret, parsed->salt, parsed->info.kdf,
-            opts.max_mem_kib, key
+            crypto, alloc, parsed->info.key_mode, opts.secret, opts.keyfile, parsed->salt,
+            parsed->info.kdf, opts.max_mem_kib, key
         );
         !st.has_value()) {
         return st;

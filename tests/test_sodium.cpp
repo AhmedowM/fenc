@@ -148,11 +148,69 @@ void test_real_raw_key_round_trip() noexcept {
     check(out == plain);
 }
 
+void test_password_keyfile_mfa() noexcept {
+    auto engine = fenc::EngineFactory::make_default();
+    check(engine.has_value());
+
+    const std::array<std::uint8_t, 12> pw = {
+        'm', 'f', 'a', '-', 'p', 'a', 's', 's', 'w', 'o', 'r', 'd'
+    };
+    const std::array<std::uint8_t, 10> kf = {
+        0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB
+    };
+    const std::array<std::uint8_t, 10> wrong_kf = {
+        0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAC
+    };
+    const std::array<std::uint8_t, 13> plain = {
+        'm', 'f', 'a', '-', 'p', 'r', 'o', 't', 'e', 'c', 't', 'e', 'd'
+    };
+
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize);
+    check(max_ct.has_value());
+    std::vector<std::uint8_t> cipher(*max_ct);
+
+    fenc::EncryptOptions eopts{};
+    eopts.key_mode = fenc::KeyMode::Password;
+    eopts.chunk_size = fenc::limits::MinChunkSize;
+    eopts.kdf = {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
+    eopts.secret = pw;
+    eopts.keyfile = kf;
+
+    auto written = engine->encrypt_buffer(eopts, plain, cipher);
+    check(written.has_value());
+
+    std::array<std::uint8_t, 13> out{};
+    fenc::DecryptOptions dopts{};
+    dopts.key_mode = fenc::KeyMode::Password;
+    dopts.max_mem_kib = fenc::limits::MinKdfMemKiB;
+    dopts.secret = pw;
+    dopts.keyfile = kf;
+    auto ok = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(ok.has_value() && *ok == plain.size() && out == plain);
+
+    // Password alone must fail Auth.
+    dopts.keyfile = {};
+    auto no_kf = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(!no_kf.has_value() && no_kf.error() == fenc::Error::Auth);
+
+    // Wrong keyfile must fail Auth.
+    dopts.keyfile = wrong_kf;
+    auto bad_kf = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(!bad_kf.has_value() && bad_kf.error() == fenc::Error::Auth);
+}
+
 } // namespace
 
 int main() {
     test_blake2b_empty_kat();
     test_real_password_round_trip();
+    test_password_keyfile_mfa();
     test_real_raw_key_round_trip();
     return g_failures == 0 ? 0 : 1;
 }
