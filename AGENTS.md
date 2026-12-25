@@ -10,6 +10,8 @@
   - Optional filesystem adapter (`src/io/`) and desktop CLI (`src/cli/`) sit strictly outside `src/core/`.
 
 ## 2. Security Rules (Non-Negotiable)
+- **Post-quantum-only cryptography:** Never add, enable, or propose standalone non-PQ-resistant public-key algorithms (e.g., standalone `Ed25519`, `X25519`, RSA, ECDSA, ECDH). Classical curves may only appear inside standardized hybrid PQ constructions such as `X-Wing` (`X25519 + ML-KEM-768`).
+- **Production-grade crypto libraries only:** Do not depend on `liboqs` or `oqs-provider` (explicitly discouraged for production by OQS). Prefer `libsodium` and native **OpenSSL 3.5+** implementations for PQ algorithms (`ML-DSA-65`, `SLH-DSA`, `ML-KEM`).
 - Authenticate the full metadata header + stream header as AAD on every record.
 - Never silently downgrade or retry weaker KDF parameters; enforce `max_mem_kib` before allocation.
 - Wipe every secret buffer on drop (`fenc_memzero` / `sodium_memzero`). Never store passwords or keys in `std::string`.

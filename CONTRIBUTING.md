@@ -7,6 +7,10 @@ Thank you for contributing to `fenc`!
 - **CMake 3.25+** and **Ninja** (or Visual Studio generator on Windows)
 - Follow the strict library subset: `-fno-exceptions -fno-rtti` (`/EHs-c- /GR-`), no raw `new`/`delete`, no C-style casts, warnings-as-errors.
 
+## Cryptography Policy
+- **No standalone non-PQ algorithms:** Contributions must not add or propose standalone quantum-vulnerable public-key algorithms (e.g., standalone `Ed25519`, `X25519`, RSA, ECDSA, ECDH). Classical curves are permitted only inside standardized hybrid PQ constructions such as `X-Wing` (`X25519 + ML-KEM-768`).
+- **Production-grade libraries only:** Do not add `liboqs` or `oqs-provider` as dependencies; prefer `libsodium` and native **OpenSSL 3.5+** for PQ algorithms (`ML-DSA-65`, `SLH-DSA`, `ML-KEM`).
+
 ## Architecture Rules
 - `src/core/` must remain free of OS, filesystem, console, and `stdio.h` headers. Run CTest to verify the `check_core_boundary` and `core_no_io` gates pass.
 - C++23 headers (`include/fenc/*.hpp`) are the primary public API. The C ABI (`include/fenc/fenc.h`) is a thin secondary wrapper over the C++23 API.
