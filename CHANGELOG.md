@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Added
 - Optional Entry-Stream directory/archive framing layer (`FENC_BUILD_ARCHIVE=ON`, `include/fenc/archive.hpp`, `src/archive/archive.cpp`, `cmake/archive.cmake`) with `ArchiveWriter` / `ArchiveReader`, strict relative path validation (`validate_entry_path`), entry/size safety caps, and `test_archive`.
 - Gated `include/fenc/archive.hpp` installation on `if(TARGET fenc_archive)`.
