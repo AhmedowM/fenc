@@ -48,9 +48,10 @@ class VecReader final : public fenc::Reader {
 };
 
 void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
-    auto crypto = fenc::Backend::get_default({.backend = fenc::BackendKind::Sodium});
-    check(crypto.has_value());
-    const auto alloc = fenc::Allocator::system();
+    auto engine = fenc::EngineFactory::make_default({.backend = fenc::BackendKind::Sodium});
+    check(engine.has_value());
+    const auto alloc = engine->allocator();
+    const fenc::sign::Signer signer{alg, *engine};
 
     const std::size_t pk_sz = fenc::sign::public_key_bytes(alg);
     const std::size_t sk_sz = fenc::sign::secret_key_bytes(alg);
@@ -63,8 +64,8 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
     std::vector<std::uint8_t> wrong_pk(pk_sz);
     auto wrong_sk = fenc::SecretBuffer::create(sk_sz, alloc);
     check(sk.has_value() && wrong_sk.has_value());
-    check(fenc::sign::generate_keypair(alg, pk, sk->span()).has_value());
-    check(fenc::sign::generate_keypair(alg, wrong_pk, wrong_sk->span()).has_value());
+    check(signer.generate_keypair(pk, sk->span()).has_value());
+    check(signer.generate_keypair(wrong_pk, wrong_sk->span()).has_value());
 
     std::vector<std::uint8_t> payload(33333U);
     for (std::size_t i = 0; i < payload.size(); ++i) {
@@ -74,18 +75,18 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
     // Detached sign & verify.
     VecReader r_in{payload};
     VecWriter sig_out{};
-    check(fenc::sign::sign_stream(alg, **crypto, alloc, sk->span(), r_in, sig_out).has_value());
+    check(signer.sign(sk->span(), r_in, sig_out).has_value());
     check(sig_out.data.size() == det_sz);
 
     {
         VecReader r_data{payload};
         VecReader r_sig{sig_out.data};
-        check(fenc::sign::verify_stream(alg, **crypto, alloc, pk, r_data, r_sig).has_value());
+        check(signer.verify(pk, r_data, r_sig).has_value());
     }
     {
         VecReader r_data{payload};
         VecReader r_sig{sig_out.data};
-        auto st = fenc::sign::verify_stream(alg, **crypto, alloc, wrong_pk, r_data, r_sig);
+        auto st = signer.verify(wrong_pk, r_data, r_sig);
         check(!st.has_value() && st.error() == fenc::Error::Auth);
     }
     {
@@ -93,7 +94,7 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
         bad_data[123] ^= 0x01U;
         VecReader r_data{bad_data};
         VecReader r_sig{sig_out.data};
-        auto st = fenc::sign::verify_stream(alg, **crypto, alloc, pk, r_data, r_sig);
+        auto st = signer.verify(pk, r_data, r_sig);
         check(!st.has_value() && st.error() == fenc::Error::Auth);
     }
     {
@@ -101,7 +102,7 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
         bad_sig[10] ^= 0xFFU;
         VecReader r_data{payload};
         VecReader r_sig{bad_sig};
-        auto st = fenc::sign::verify_stream(alg, **crypto, alloc, pk, r_data, r_sig);
+        auto st = signer.verify(pk, r_data, r_sig);
         check(!st.has_value() && st.error() == fenc::Error::Auth);
     }
     {
@@ -109,30 +110,26 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
         bad_magic[0] ^= 0xFFU;
         VecReader r_data{payload};
         VecReader r_sig{bad_magic};
-        auto st = fenc::sign::verify_stream(alg, **crypto, alloc, pk, r_data, r_sig);
+        auto st = signer.verify(pk, r_data, r_sig);
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
 
-    // Embedded "FSGE" wrap & verify (pinned expected_alg).
+    // Embedded "FSGE" wrap & verify (pinned algorithm).
     VecReader r_w{payload};
     VecWriter wrapped{};
-    check(fenc::sign::wrap_signed_stream(
-              alg, **crypto, alloc, sk->span(), payload.size(), r_w, wrapped
-          )
-              .has_value());
+    check(signer.wrap(sk->span(), payload.size(), r_w, wrapped).has_value());
     check(wrapped.data.size() == fenc::sign::EmbeddedHeaderBytes + payload.size() + sig_sz);
 
     {
         VecReader r_s{wrapped.data};
         VecWriter out{};
-        check(fenc::sign::verify_and_unwrap_signed_stream(alg, **crypto, alloc, pk, r_s, out)
-                  .has_value());
+        check(signer.unwrap(pk, r_s, out).has_value());
         check(out.data == payload);
     }
     {
         VecReader r_s{wrapped.data};
         VecWriter out{};
-        auto st = fenc::sign::verify_and_unwrap_signed_stream(alg, **crypto, alloc, wrong_pk, r_s, out);
+        auto st = signer.unwrap(wrong_pk, r_s, out);
         check(!st.has_value() && st.error() == fenc::Error::Auth);
     }
     {
@@ -140,7 +137,7 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
         bad.push_back(0xAAU);
         VecReader r_s{bad};
         VecWriter out{};
-        auto st = fenc::sign::verify_and_unwrap_signed_stream(alg, **crypto, alloc, pk, r_s, out);
+        auto st = signer.unwrap(pk, r_s, out);
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
 
@@ -149,10 +146,11 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
                                         ? fenc::SignatureId::SlhDsaSha2_128f
                                         : fenc::SignatureId::MlDsa65;
     {
+        const fenc::sign::Signer other_signer{other, *engine};
         std::vector<std::uint8_t> other_pk(fenc::sign::public_key_bytes(other));
         VecReader r_s{wrapped.data};
         VecWriter out{};
-        auto st = fenc::sign::verify_and_unwrap_signed_stream(other, **crypto, alloc, other_pk, r_s, out);
+        auto st = other_signer.unwrap(other_pk, r_s, out);
         check(!st.has_value() && st.error() == fenc::Error::Unsupported);
     }
 
@@ -161,12 +159,12 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
         const std::span<const std::uint8_t> empty{};
         VecReader r_empty{empty};
         VecWriter dsig{};
-        check(fenc::sign::sign_stream(alg, **crypto, alloc, sk->span(), r_empty, dsig).has_value());
+        check(signer.sign(sk->span(), r_empty, dsig).has_value());
         auto trunc = dsig.data;
         trunc.pop_back();
         VecReader r_ev{empty};
         VecReader r_ts{trunc};
-        auto st_t = fenc::sign::verify_stream(alg, **crypto, alloc, pk, r_ev, r_ts);
+        auto st_t = signer.verify(pk, r_ev, r_ts);
         check(!st_t.has_value() && st_t.error() == fenc::Error::Format);
     }
 }

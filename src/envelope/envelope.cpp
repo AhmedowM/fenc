@@ -42,14 +42,14 @@ void build_wrap_aad(
 
 } // namespace
 
-Status encrypt_multi_recipient(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Envelope::encrypt(
     const EncryptOptions& opts,
     std::span<const PublicKey> recipients,
     Reader& reader,
     Writer& writer
-) noexcept {
+) const noexcept {
+    auto& crypto = engine_.crypto();
+    const auto alloc = engine_.allocator();
     if (recipients.empty() || recipients.size() > MaxRecipients) {
         return std::unexpected(Error::Usage);
     }
@@ -118,14 +118,14 @@ Status encrypt_multi_recipient(
     return engine.encrypt_stream(stream_opts, reader, writer);
 }
 
-Status decrypt_multi_recipient(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Envelope::decrypt(
     const DecryptOptions& opts,
     const SecretKey& recipient_sk,
     Reader& reader,
     Writer& writer
-) noexcept {
+) const noexcept {
+    auto& crypto = engine_.crypto();
+    const auto alloc = engine_.allocator();
     std::array<std::uint8_t, PreambleBytes> preamble{};
     if (auto st = read_exact(reader, preamble); !st.has_value()) {
         return st;
@@ -199,8 +199,7 @@ Status decrypt_multi_recipient(
     stream_opts.secret = dek;
     stream_opts.scratch = opts.scratch;
 
-    const Engine engine{crypto, alloc};
-    return engine.decrypt_stream(stream_opts, reader, writer);
+    return engine_.decrypt_stream(stream_opts, reader, writer);
 }
 
 } // namespace fenc::envelope

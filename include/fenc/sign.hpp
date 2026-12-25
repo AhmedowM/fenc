@@ -1,14 +1,15 @@
 /**
  * @file sign.hpp
- * @brief Optional post-quantum signature layer (`FENC_WITH_OPENSSL=ON`).
+ * @brief Optional post-quantum signature facade (`FENC_WITH_OPENSSL=ON`, target `fenc::sign`).
  *
- * Supports FIPS 204 `ML-DSA-65` and FIPS 205 `SLH-DSA-SHA2-128f` behind a single
- * enum-dispatched API using @ref fenc::SignatureId. Backed strictly by native
- * OpenSSL 3.5+ (never `liboqs` or `oqs-provider`). Strictly outside `fenc_core`.
+ * Supports FIPS 204 `ML-DSA-65` and FIPS 205 `SLH-DSA-SHA2-128f` behind @ref fenc::sign::Signer,
+ * pinning @ref fenc::SignatureId once at construction. Backed strictly by native OpenSSL 3.5+
+ * (never `liboqs` or `oqs-provider`). Strictly outside `fenc_core`.
  */
 #ifndef FENC_SIGN_HPP
 #define FENC_SIGN_HPP
 
+#include <fenc/engine.hpp>
 #include <fenc/error.hpp>
 #include <fenc/ports.hpp>
 #include <fenc/secret.hpp>
@@ -99,64 +100,43 @@ using SlhDsa128fSecretKey = SecretArray<SlhDsa128fSecretKeyBytes>;
 }
 
 /**
- * @brief Generates a fresh post-quantum signing keypair for @p alg using native OpenSSL 3.5+.
+ * @brief Post-quantum signing/verification facade pinning @ref SignatureId and @ref Engine.
  */
-[[nodiscard]] Status generate_keypair(SignatureId alg, std::span<std::uint8_t> out_pk,
-                                      std::span<std::uint8_t> out_sk) noexcept;
+class Signer {
+  public:
+    /** @brief Constructs a signer pinned to @p alg and referencing @p engine. */
+    Signer(SignatureId alg, const Engine& engine) noexcept : alg_(alg), engine_(engine) {}
 
-/**
- * @brief Signs all bytes from @p reader using @p alg and emits a detached signature file.
- */
-[[nodiscard]] Status sign_stream(
-    SignatureId alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::span<const std::uint8_t> sk,
-    Reader& reader,
-    Writer& sig_writer
-) noexcept;
+    /** @brief Returns the pinned @ref SignatureId. */
+    [[nodiscard]] SignatureId algorithm() const noexcept { return alg_; }
 
-/**
- * @brief Verifies a detached signature stream for @p alg against @p data_reader.
- * @return Empty @ref Status if valid, @ref Error::Auth on signature/key mismatch,
- *         or @ref Error::Format / @ref Error::Unsupported on malformed input.
- */
-[[nodiscard]] Status verify_stream(
-    SignatureId alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::span<const std::uint8_t> pk,
-    Reader& data_reader,
-    Reader& sig_reader
-) noexcept;
+    /** @brief Generates a fresh post-quantum signing keypair via native OpenSSL 3.5+. */
+    [[nodiscard]] Status generate_keypair(std::span<std::uint8_t> out_pk,
+                                          std::span<std::uint8_t> out_sk) const noexcept;
 
-/**
- * @brief Wraps @p payload_len bytes in a single-file signed container (`"FSGE"` v1) using @p alg.
- */
-[[nodiscard]] Status wrap_signed_stream(
-    SignatureId alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::span<const std::uint8_t> sk,
-    std::uint64_t payload_len,
-    Reader& payload_reader,
-    Writer& out_writer
-) noexcept;
+    /** @brief Signs all bytes from @p reader and emits a detached signature file. */
+    [[nodiscard]] Status sign(std::span<const std::uint8_t> sk, Reader& reader,
+                              Writer& sig_writer) const noexcept;
 
-/**
- * @brief Verifies an embedded signed container (`"FSGE"` v1) against pinned @p expected_alg
- *        and streams the authenticated payload to @p out_writer.
- * @warning Callers consuming sensitive output should verify into a staging buffer/temp file
- *          and discard it if this function returns @ref Error::Auth.
- */
-[[nodiscard]] Status verify_and_unwrap_signed_stream(
-    SignatureId expected_alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::span<const std::uint8_t> pk,
-    Reader& signed_reader,
-    Writer& out_writer
-) noexcept;
+    /** @brief Verifies a detached signature stream against @p data_reader. */
+    [[nodiscard]] Status verify(std::span<const std::uint8_t> pk, Reader& data_reader,
+                                Reader& sig_reader) const noexcept;
+
+    /** @brief Wraps @p payload_len bytes in a single-file signed container (`"FSGE"` v1). */
+    [[nodiscard]] Status wrap(std::span<const std::uint8_t> sk, std::uint64_t payload_len,
+                              Reader& payload_reader, Writer& out_writer) const noexcept;
+
+    /**
+     * @brief Verifies an embedded signed container (`"FSGE"` v1) against the pinned algorithm
+     *        and streams the authenticated payload to @p out_writer.
+     */
+    [[nodiscard]] Status unwrap(std::span<const std::uint8_t> pk, Reader& signed_reader,
+                                Writer& out_writer) const noexcept;
+
+  private:
+    SignatureId alg_;
+    const Engine& engine_;
+};
 
 } // namespace fenc::sign
 

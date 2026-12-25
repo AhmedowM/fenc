@@ -172,53 +172,47 @@ private:
 
 } // namespace
 
-Status encrypt_file(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status FileEngine::encrypt(
     const EncryptOptions& opts,
     std::string_view src_path,
     std::string_view dst_path
-) noexcept {
+) const noexcept {
     PosixFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
     }
     PosixAtomicFileWriter writer;
-    if (auto st = writer.open(crypto, dst_path); !st.has_value()) {
+    if (auto st = writer.open(engine_.crypto(), dst_path); !st.has_value()) {
         return st;
     }
-    const Engine engine{crypto, alloc};
-    if (auto st = engine.encrypt_stream(opts, reader, writer); !st.has_value()) {
+    if (auto st = engine_.encrypt_stream(opts, reader, writer); !st.has_value()) {
         writer.abort();
         return st;
     }
     return writer.commit();
 }
 
-Status decrypt_file(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status FileEngine::decrypt(
     const DecryptOptions& opts,
     std::string_view src_path,
     std::string_view dst_path
-) noexcept {
+) const noexcept {
     PosixFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
     }
     PosixAtomicFileWriter writer;
-    if (auto st = writer.open(crypto, dst_path); !st.has_value()) {
+    if (auto st = writer.open(engine_.crypto(), dst_path); !st.has_value()) {
         return st;
     }
-    const Engine engine{crypto, alloc};
-    if (auto st = engine.decrypt_stream(opts, reader, writer); !st.has_value()) {
+    if (auto st = engine_.decrypt_stream(opts, reader, writer); !st.has_value()) {
         writer.abort();
         return st;
     }
     return writer.commit();
 }
 
-Result<HeaderInfo> inspect_file(std::string_view path) noexcept {
+Result<HeaderInfo> FileEngine::inspect(std::string_view path) noexcept {
     PosixFileReader reader;
     if (auto st = reader.open(path); !st.has_value()) {
         return std::unexpected(st.error());
@@ -226,18 +220,15 @@ Result<HeaderInfo> inspect_file(std::string_view path) noexcept {
     return Engine::inspect_header(reader);
 }
 
-Status verify_file(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status FileEngine::verify(
     const DecryptOptions& opts,
     std::string_view src_path
-) noexcept {
+) const noexcept {
     PosixFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
     }
-    const Engine engine{crypto, alloc};
-    return engine.verify_stream(opts, reader);
+    return engine_.verify_stream(opts, reader);
 }
 
 } // namespace fenc::io

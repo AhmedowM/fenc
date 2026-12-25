@@ -66,16 +66,19 @@ int main() {
     eopts.chunk_size = fenc::limits::MinChunkSize;
     eopts.secret = key;
 
+    const fenc::Engine engine{**crypto, alloc};
+    const fenc::io::FileEngine files{engine};
+
     // 1. Encrypt round-trip succeeds.
-    check(fenc::io::encrypt_file(**crypto, alloc, eopts, plain_path.string(), enc_path.string()).has_value());
+    check(files.encrypt(eopts, plain_path.string(), enc_path.string()).has_value());
     check(std::filesystem::exists(enc_path, ec));
 
     // 2. No-overwrite: encrypting onto an existing destination fails with Error::Exists.
-    auto overwrite = fenc::io::encrypt_file(**crypto, alloc, eopts, plain_path.string(), enc_path.string());
+    auto overwrite = files.encrypt(eopts, plain_path.string(), enc_path.string());
     check(!overwrite.has_value() && overwrite.error() == fenc::Error::Exists);
 
     // 3. Header-only inspection works without secret.
-    auto info = fenc::io::inspect_file(enc_path.string());
+    auto info = fenc::io::FileEngine::inspect(enc_path.string());
     check(info.has_value());
     check(info->key_mode == fenc::KeyMode::RawKey256);
     check(info->chunk_size == fenc::limits::MinChunkSize);
@@ -84,19 +87,19 @@ int main() {
     fenc::DecryptOptions dopts{};
     dopts.key_mode = fenc::KeyMode::RawKey256;
     dopts.secret = key;
-    check(fenc::io::decrypt_file(**crypto, alloc, dopts, enc_path.string(), dec_path.string()).has_value());
+    check(files.decrypt(dopts, enc_path.string(), dec_path.string()).has_value());
     check(read_bytes(dec_path) == payload);
 
     // 5. Wrong key leaves NO partial destination file.
     auto wrong_key = key;
     wrong_key[0] ^= 0xFFU;
     dopts.secret = wrong_key;
-    auto bad = fenc::io::decrypt_file(**crypto, alloc, dopts, enc_path.string(), bad_dec_path.string());
+    auto bad = files.decrypt(dopts, enc_path.string(), bad_dec_path.string());
     check(!bad.has_value() && bad.error() == fenc::Error::Auth);
     check(!std::filesystem::exists(bad_dec_path, ec));
 
     // 6. Missing source file fails with Error::Io.
-    auto missing = fenc::io::inspect_file((dir / "nope.fenc").string());
+    auto missing = fenc::io::FileEngine::inspect((dir / "nope.fenc").string());
     check(!missing.has_value() && missing.error() == fenc::Error::Io);
 
     // 7. Empty (0-byte) file round-trip.
@@ -106,10 +109,8 @@ int main() {
     write_bytes(empty_plain, {});
     eopts.secret = key;
     dopts.secret = key;
-    check(fenc::io::encrypt_file(**crypto, alloc, eopts, empty_plain.string(), empty_enc.string())
-              .has_value());
-    check(fenc::io::decrypt_file(**crypto, alloc, dopts, empty_enc.string(), empty_dec.string())
-              .has_value());
+    check(files.encrypt(eopts, empty_plain.string(), empty_enc.string()).has_value());
+    check(files.decrypt(dopts, empty_enc.string(), empty_dec.string()).has_value());
     check(read_bytes(empty_dec).empty());
 
     // 8. Multi-chunk (>2 * MinChunkSize) file round-trip.
@@ -121,10 +122,8 @@ int main() {
         big_payload[i] = static_cast<std::uint8_t>((i * 131U + 17U) & 0xFFU);
     }
     write_bytes(big_plain, big_payload);
-    check(fenc::io::encrypt_file(**crypto, alloc, eopts, big_plain.string(), big_enc.string())
-              .has_value());
-    check(fenc::io::decrypt_file(**crypto, alloc, dopts, big_enc.string(), big_dec.string())
-              .has_value());
+    check(files.encrypt(eopts, big_plain.string(), big_enc.string()).has_value());
+    check(files.decrypt(dopts, big_enc.string(), big_dec.string()).has_value());
     check(read_bytes(big_dec) == big_payload);
 
     std::filesystem::remove_all(dir, ec);

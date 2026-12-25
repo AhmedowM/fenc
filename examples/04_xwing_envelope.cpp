@@ -37,15 +37,14 @@ int main() {
         reinterpret_cast<const std::uint8_t*>(message.data()), message.size()};
 
     // Encrypt once for both recipients.
+    const fenc::envelope::Envelope envelope{*engine};
     std::vector<std::uint8_t> envelope_buf(4096);
     fenc::SpanReader pt_reader{plain};
     fenc::SpanWriter env_writer{envelope_buf};
     fenc::envelope::EncryptOptions enc_opts{};
     enc_opts.chunk_size = fenc::limits::MinChunkSize;
-    if (const auto st = fenc::envelope::encrypt_multi_recipient(
-            engine->crypto(), engine->allocator(), enc_opts, recipients, pt_reader, env_writer);
-        !st) {
-        std::cerr << "encrypt_multi_recipient failed: " << fenc::error_message(st.error()) << '\n';
+    if (const auto st = envelope.encrypt(enc_opts, recipients, pt_reader, env_writer); !st) {
+        std::cerr << "envelope.encrypt failed: " << fenc::error_message(st.error()) << '\n';
         return 1;
     }
     envelope_buf.resize(env_writer.bytes_written());
@@ -54,9 +53,7 @@ int main() {
     std::vector<std::uint8_t> bob_out(plain.size());
     fenc::SpanReader bob_in{envelope_buf};
     fenc::SpanWriter bob_writer{bob_out};
-    if (const auto st = fenc::envelope::decrypt_multi_recipient(
-            engine->crypto(), engine->allocator(), {}, bob_sk, bob_in, bob_writer);
-        !st) {
+    if (const auto st = envelope.decrypt({}, bob_sk, bob_in, bob_writer); !st) {
         std::cerr << "Bob failed to decrypt: " << fenc::error_message(st.error()) << '\n';
         return 1;
     }
@@ -65,8 +62,7 @@ int main() {
     std::vector<std::uint8_t> eve_out(plain.size());
     fenc::SpanReader eve_in{envelope_buf};
     fenc::SpanWriter eve_writer{eve_out};
-    const auto eve_st = fenc::envelope::decrypt_multi_recipient(
-        engine->crypto(), engine->allocator(), {}, eve_sk, eve_in, eve_writer);
+    const auto eve_st = envelope.decrypt({}, eve_sk, eve_in, eve_writer);
     if (eve_st || eve_st.error() != fenc::Error::Auth) {
         std::cerr << "expected Error::Auth for Eve\n";
         return 1;

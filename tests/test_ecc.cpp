@@ -41,9 +41,10 @@ void test_rs_round_trip_and_erasures() noexcept {
         original[i] = static_cast<std::uint8_t>((i * 73U + 29U) & 0xFFU);
     }
 
+    const fenc::ecc::ReedSolomon rs{K, M, alloc};
     const std::span<const std::uint8_t> data_in{original.data(), K * ShardSize};
     std::span<std::uint8_t> parity_out{original.data() + K * ShardSize, M * ShardSize};
-    check(fenc::ecc::encode_shards(K, M, ShardSize, data_in, parity_out).has_value());
+    check(rs.encode(ShardSize, data_in, parity_out).has_value());
 
     // 1. Erase 2 data shards (maximum recoverable).
     {
@@ -51,7 +52,7 @@ void test_rs_round_trip_and_erasures() noexcept {
         std::array<bool, Total> present = {false, true, false, true, true, true};
         std::fill_n(shards.begin() + 0 * ShardSize, ShardSize, std::uint8_t{0});
         std::fill_n(shards.begin() + 2 * ShardSize, ShardSize, std::uint8_t{0});
-        check(fenc::ecc::reconstruct_shards(K, M, ShardSize, shards, present, alloc).has_value());
+        check(rs.reconstruct(ShardSize, shards, present).has_value());
         check(shards == original);
     }
 
@@ -61,7 +62,7 @@ void test_rs_round_trip_and_erasures() noexcept {
         std::array<bool, Total> present = {true, false, true, true, true, false};
         std::fill_n(shards.begin() + 1 * ShardSize, ShardSize, std::uint8_t{0});
         std::fill_n(shards.begin() + 5 * ShardSize, ShardSize, std::uint8_t{0});
-        check(fenc::ecc::reconstruct_shards(K, M, ShardSize, shards, present, alloc).has_value());
+        check(rs.reconstruct(ShardSize, shards, present).has_value());
         check(shards == original);
     }
 
@@ -69,14 +70,15 @@ void test_rs_round_trip_and_erasures() noexcept {
     {
         auto shards = original;
         std::array<bool, Total> present = {false, false, false, true, true, true};
-        auto st = fenc::ecc::reconstruct_shards(K, M, ShardSize, shards, present, alloc);
+        auto st = rs.reconstruct(ShardSize, shards, present);
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
 
     // 4. Invalid dimensions rejected with Error::Usage.
     {
+        const fenc::ecc::ReedSolomon bad_rs{0U, 1U, alloc};
         std::vector<std::uint8_t> small(16U);
-        auto st = fenc::ecc::encode_shards(0U, 1U, 16U, small, small);
+        auto st = bad_rs.encode(16U, small, small);
         check(!st.has_value() && st.error() == fenc::Error::Usage);
     }
 }

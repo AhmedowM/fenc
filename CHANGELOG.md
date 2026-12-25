@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-26
+
+### Changed (Breaking — pre-1.0, no deprecation shims)
+- Replaced dependency-taking free functions with lightweight domain classes matching `fenc::Engine`:
+  - `fenc::io::FileEngine(const Engine&)` (`encrypt`, `decrypt`, `verify`, static `inspect`)
+  - `fenc::envelope::Envelope(const Engine&)` (`encrypt`, `decrypt`)
+  - `fenc::sign::Signer(SignatureId, const Engine&)` (`generate_keypair`, `sign`, `verify`, `wrap`, `unwrap`)
+  - `fenc::ecc::ReedSolomon(data_shards, parity_shards, AllocatorPort)` (`encode`, `reconstruct`)
+- Kept stateless transforms (`fenc::mlkem`, `fenc::compress`, `fenc::archive::validate_entry_path`, `fenc::sign::*_bytes`) as free functions.
+
 ## [0.14.0] - 2026-12-26
 
 ### Changed (Breaking — pre-1.0, no deprecation shims)

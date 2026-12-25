@@ -53,6 +53,7 @@ void test_multi_recipient_round_trip() noexcept {
     check(crypto.has_value());
     const auto alloc = fenc::Allocator::system();
     const fenc::Engine engine{**crypto, alloc};
+    const fenc::envelope::Envelope envelope{engine};
 
     std::array<fenc::envelope::PublicKey, 3> pks{};
     std::array<fenc::envelope::SecretKey, 3> sks{};
@@ -72,19 +73,14 @@ void test_multi_recipient_round_trip() noexcept {
     VecWriter env{};
     fenc::envelope::EncryptOptions eopts{};
     eopts.chunk_size = fenc::limits::MinChunkSize;
-    check(fenc::envelope::encrypt_multi_recipient(
-              **crypto, alloc, eopts, pks, in, env
-          )
-              .has_value());
+    check(envelope.encrypt(eopts, pks, in, env).has_value());
 
     // Every legitimate recipient must decrypt the exact payload.
     fenc::envelope::DecryptOptions dopts{};
     for (std::size_t i = 0; i < 3U; ++i) {
         VecReader r{env.data};
         VecWriter out{};
-        auto st = fenc::envelope::decrypt_multi_recipient(
-            **crypto, alloc, dopts, sks[i], r, out
-        );
+        auto st = envelope.decrypt(dopts, sks[i], r, out);
         check(st.has_value());
         check(out.data == plain);
     }
@@ -93,9 +89,7 @@ void test_multi_recipient_round_trip() noexcept {
     {
         VecReader r{env.data};
         VecWriter out{};
-        auto st = fenc::envelope::decrypt_multi_recipient(
-            **crypto, alloc, dopts, outsider_sk, r, out
-        );
+        auto st = envelope.decrypt(dopts, outsider_sk, r, out);
         check(!st.has_value() && st.error() == fenc::Error::Auth);
     }
 
@@ -108,9 +102,7 @@ void test_multi_recipient_round_trip() noexcept {
         }
         VecReader r{bad};
         VecWriter out{};
-        auto st = fenc::envelope::decrypt_multi_recipient(
-            **crypto, alloc, dopts, sks[0], r, out
-        );
+        auto st = envelope.decrypt(dopts, sks[0], r, out);
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
 
@@ -118,9 +110,7 @@ void test_multi_recipient_round_trip() noexcept {
     {
         VecReader empty_in{plain};
         VecWriter empty_out{};
-        auto st = fenc::envelope::encrypt_multi_recipient(
-            **crypto, alloc, eopts, {}, empty_in, empty_out
-        );
+        auto st = envelope.encrypt(eopts, {}, empty_in, empty_out);
         check(!st.has_value() && st.error() == fenc::Error::Usage);
     }
 
@@ -129,9 +119,7 @@ void test_multi_recipient_round_trip() noexcept {
         std::vector<fenc::envelope::PublicKey> too_many(fenc::envelope::MaxRecipients + 1U);
         VecReader r_in{plain};
         VecWriter r_out{};
-        auto st = fenc::envelope::encrypt_multi_recipient(
-            **crypto, alloc, eopts, too_many, r_in, r_out
-        );
+        auto st = envelope.encrypt(eopts, too_many, r_in, r_out);
         check(!st.has_value() && st.error() == fenc::Error::Usage);
     }
 
@@ -153,24 +141,15 @@ void test_multi_recipient_round_trip() noexcept {
         const std::vector<std::uint8_t> msg = {1, 2, 3, 4, 5, 6, 7};
         VecReader r_in{msg};
         VecWriter max_env{};
-        check(fenc::envelope::encrypt_multi_recipient(
-                  **crypto, alloc, eopts, max_pks, r_in, max_env
-              )
-                  .has_value());
+        check(envelope.encrypt(eopts, max_pks, r_in, max_env).has_value());
         VecReader r_first{max_env.data};
         VecWriter out_first{};
-        check(fenc::envelope::decrypt_multi_recipient(
-                  **crypto, alloc, dopts, first_sk, r_first, out_first
-              )
-                  .has_value());
+        check(envelope.decrypt(dopts, first_sk, r_first, out_first).has_value());
         check(out_first.data == msg);
 
         VecReader r_last{max_env.data};
         VecWriter out_last{};
-        check(fenc::envelope::decrypt_multi_recipient(
-                  **crypto, alloc, dopts, last_sk, r_last, out_last
-              )
-                  .has_value());
+        check(envelope.decrypt(dopts, last_sk, r_last, out_last).has_value());
         check(out_last.data == msg);
     }
 
@@ -179,7 +158,7 @@ void test_multi_recipient_round_trip() noexcept {
         std::vector<std::uint8_t> trunc = {'F', 'E', 'N', 'V', 1};
         VecReader r{trunc};
         VecWriter out{};
-        auto st = fenc::envelope::decrypt_multi_recipient(**crypto, alloc, dopts, sks[0], r, out);
+        auto st = envelope.decrypt(dopts, sks[0], r, out);
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
 }

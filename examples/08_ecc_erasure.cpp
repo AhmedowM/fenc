@@ -34,13 +34,14 @@ int main() {
         shards[i] = static_cast<std::uint8_t>((i * 37U + 13U) & 0xFFU);
     }
 
+    const fenc::AllocatorPort alloc{&std_alloc, &std_free, nullptr};
+    const fenc::ecc::ReedSolomon rs{data_shards, parity_shards, alloc};
+
     const std::span<const std::uint8_t> data_in{shards.data(), data_shards * shard_size};
     std::span<std::uint8_t> parity_out{shards.data() + data_shards * shard_size,
                                        parity_shards * shard_size};
-    if (const auto st = fenc::ecc::encode_shards(data_shards, parity_shards, shard_size,
-                                                 data_in, parity_out);
-        !st) {
-        std::cerr << "encode_shards failed: " << fenc::error_message(st.error()) << '\n';
+    if (const auto st = rs.encode(shard_size, data_in, parity_out); !st) {
+        std::cerr << "encode failed: " << fenc::error_message(st.error()) << '\n';
         return 1;
     }
 
@@ -51,11 +52,8 @@ int main() {
     std::fill_n(shards.begin() + 2 * shard_size, shard_size, std::uint8_t{0});
     const std::array<bool, total_shards> present = {false, true, false, true, true, true};
 
-    const fenc::AllocatorPort alloc{&std_alloc, &std_free, nullptr};
-    if (const auto st = fenc::ecc::reconstruct_shards(data_shards, parity_shards, shard_size,
-                                                      shards, present, alloc);
-        !st) {
-        std::cerr << "reconstruct_shards failed: " << fenc::error_message(st.error()) << '\n';
+    if (const auto st = rs.reconstruct(shard_size, shards, present); !st) {
+        std::cerr << "reconstruct failed: " << fenc::error_message(st.error()) << '\n';
         return 1;
     }
     if (shards != original) {

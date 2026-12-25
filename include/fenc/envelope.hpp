@@ -1,6 +1,6 @@
 /**
  * @file envelope.hpp
- * @brief Optional multi-recipient hybrid PQ `X-Wing` envelope layer (`FENC_BUILD_ENVELOPE=ON`).
+ * @brief Optional multi-recipient hybrid PQ `X-Wing` envelope facade (`FENC_BUILD_ENVELOPE=ON`).
  *
  * Strictly outside `fenc_core`: generates a random 256-bit data encryption key (DEK),
  * wraps it once per recipient using `X-Wing` (`X25519 + ML-KEM-768`) + AEAD, and encrypts
@@ -46,48 +46,50 @@ struct RecipientSlot {
         wrapped_dek{}; ///< Encrypted 256-bit DEK + AEAD tag.
 };
 
-/** @brief Options for @ref encrypt_multi_recipient. */
+/** @brief Options for @ref Envelope::encrypt. */
 struct EncryptOptions {
     std::uint32_t chunk_size = limits::DefaultChunkSize; ///< Payload chunk size in bytes.
     CompressionId compression_id = CompressionId::None;  ///< Pre-encryption compression tag.
     std::span<std::uint8_t> scratch{}; ///< Optional caller-owned scratch buffer.
 };
 
-/** @brief Options for @ref decrypt_multi_recipient. */
+/** @brief Options for @ref Envelope::decrypt. */
 struct DecryptOptions {
     std::span<std::uint8_t> scratch{}; ///< Optional caller-owned scratch buffer.
 };
 
 /**
- * @brief Encrypts @p reader once for 1..@ref MaxRecipients `X-Wing` recipients into @p writer.
- *
- * Each recipient slot derives an independent wrapping key via `X-Wing` encapsulation and
- * authenticates `Magic || FormatVersion || recipient_count || recipient_index` as AAD.
+ * @brief Multi-recipient hybrid PQ `X-Wing` envelope facade bound to a @ref fenc::Engine.
  */
-[[nodiscard]] Status encrypt_multi_recipient(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    const EncryptOptions& opts,
-    std::span<const PublicKey> recipients,
-    Reader& reader,
-    Writer& writer
-) noexcept;
+class Envelope {
+  public:
+    /** @brief Constructs an envelope facade referencing @p engine (must outlive this object). */
+    explicit Envelope(const Engine& engine) noexcept : engine_(engine) {}
 
-/**
- * @brief Decrypts a multi-recipient envelope using a matching recipient secret key.
- *
- * Attempts each slot in order until one decapsulates and authenticates the DEK, then
- * decrypts and verifies the embedded `fenc` payload stream. Returns @ref Error::Auth
- * if no recipient slot matches @p recipient_sk.
- */
-[[nodiscard]] Status decrypt_multi_recipient(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    const DecryptOptions& opts,
-    const SecretKey& recipient_sk,
-    Reader& reader,
-    Writer& writer
-) noexcept;
+    /**
+     * @brief Encrypts @p reader once for 1..@ref MaxRecipients `X-Wing` recipients into @p writer.
+     */
+    [[nodiscard]] Status encrypt(
+        const EncryptOptions& opts,
+        std::span<const PublicKey> recipients,
+        Reader& reader,
+        Writer& writer
+    ) const noexcept;
+
+    /**
+     * @brief Decrypts a multi-recipient envelope using a matching recipient secret key.
+     * @return Empty @ref Status on success, or @ref Error::Auth if no slot matches.
+     */
+    [[nodiscard]] Status decrypt(
+        const DecryptOptions& opts,
+        const SecretKey& recipient_sk,
+        Reader& reader,
+        Writer& writer
+    ) const noexcept;
+
+  private:
+    const Engine& engine_;
+};
 
 } // namespace fenc::envelope
 

@@ -180,9 +180,9 @@ constexpr std::array<std::uint8_t, 29> SlhDsaEmbeddedDomain = {
 
 } // namespace
 
-Status generate_keypair(SignatureId alg, std::span<std::uint8_t> out_pk,
-                        std::span<std::uint8_t> out_sk) noexcept {
-    auto spec = lookup_alg(alg);
+Status Signer::generate_keypair(std::span<std::uint8_t> out_pk,
+                                std::span<std::uint8_t> out_sk) const noexcept {
+    auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
         return std::unexpected(spec.error());
     }
@@ -218,15 +218,14 @@ Status generate_keypair(SignatureId alg, std::span<std::uint8_t> out_pk,
     return {};
 }
 
-Status sign_stream(
-    SignatureId alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Signer::sign(
     std::span<const std::uint8_t> sk,
     Reader& reader,
     Writer& sig_writer
-) noexcept {
-    auto spec = lookup_alg(alg);
+) const noexcept {
+    auto& crypto = engine_.crypto();
+    const auto alloc = engine_.allocator();
+    auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
         return std::unexpected(spec.error());
     }
@@ -254,15 +253,14 @@ Status sign_stream(
     return sig_writer.write(out);
 }
 
-Status verify_stream(
-    SignatureId alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Signer::verify(
     std::span<const std::uint8_t> pk,
     Reader& data_reader,
     Reader& sig_reader
-) noexcept {
-    auto spec = lookup_alg(alg);
+) const noexcept {
+    auto& crypto = engine_.crypto();
+    const auto alloc = engine_.allocator();
+    auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
         return std::unexpected(spec.error());
     }
@@ -302,16 +300,15 @@ Status verify_stream(
     return verify_digest(*spec, pk, digest, sig_file.subspan(5U, spec->sig_bytes));
 }
 
-Status wrap_signed_stream(
-    SignatureId alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Signer::wrap(
     std::span<const std::uint8_t> sk,
     std::uint64_t payload_len,
     Reader& payload_reader,
     Writer& out_writer
-) noexcept {
-    auto spec = lookup_alg(alg);
+) const noexcept {
+    auto& crypto = engine_.crypto();
+    const auto alloc = engine_.allocator();
+    auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
         return std::unexpected(spec.error());
     }
@@ -322,7 +319,7 @@ Status wrap_signed_stream(
     std::array<std::uint8_t, EmbeddedHeaderBytes> hdr{};
     std::copy(EmbeddedMagic.begin(), EmbeddedMagic.end(), hdr.begin());
     hdr[4] = FormatVersion;
-    hdr[5] = static_cast<std::uint8_t>(alg);
+    hdr[5] = static_cast<std::uint8_t>(alg_);
     put_u64_le(std::span<std::uint8_t, 8>{hdr.data() + 6U, 8U}, payload_len);
 
     auto hasher = crypto.create_blake2b_256(alloc);
@@ -376,15 +373,14 @@ Status wrap_signed_stream(
     return out_writer.write(sig_buf->span());
 }
 
-Status verify_and_unwrap_signed_stream(
-    SignatureId expected_alg,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
+Status Signer::unwrap(
     std::span<const std::uint8_t> pk,
     Reader& signed_reader,
     Writer& out_writer
-) noexcept {
-    auto spec = lookup_alg(expected_alg);
+) const noexcept {
+    auto& crypto = engine_.crypto();
+    const auto alloc = engine_.allocator();
+    auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
         return std::unexpected(spec.error());
     }
@@ -399,7 +395,7 @@ Status verify_and_unwrap_signed_stream(
     if (!std::equal(EmbeddedMagic.begin(), EmbeddedMagic.end(), hdr.begin())) {
         return std::unexpected(Error::Format);
     }
-    if (hdr[4] != FormatVersion || hdr[5] != static_cast<std::uint8_t>(expected_alg)) {
+    if (hdr[4] != FormatVersion || hdr[5] != static_cast<std::uint8_t>(alg_)) {
         return std::unexpected(Error::Unsupported);
     }
     const std::uint64_t payload_len =

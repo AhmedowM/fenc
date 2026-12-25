@@ -214,7 +214,7 @@ int cmd_selftest(fenc::CryptoPort& crypto, fenc::AllocatorPort alloc) noexcept {
 }
 
 int cmd_info(std::string_view path) noexcept {
-    auto info = fenc::io::inspect_file(path);
+    auto info = fenc::io::FileEngine::inspect(path);
     if (!info.has_value()) {
         return print_err("info", info.error());
     }
@@ -313,7 +313,9 @@ int main(int argc, char** argv) {
                            : fenc::KdfParams::none();
             opts.secret = secret->buf.span().first(secret->len);
             opts.keyfile = keyfile_span;
-            auto st = fenc::io::encrypt_file(**crypto, alloc, opts, src_path, dst_path);
+            const fenc::Engine engine{**crypto, alloc};
+            const fenc::io::FileEngine files{engine};
+            auto st = files.encrypt(opts, src_path, dst_path);
             if (!st.has_value()) {
                 return print_err("encrypt", st.error());
             }
@@ -326,8 +328,11 @@ int main(int argc, char** argv) {
         opts.secret = secret->buf.span().first(secret->len);
         opts.keyfile = keyfile_span;
 
+        const fenc::Engine engine{**crypto, alloc};
+        const fenc::io::FileEngine files{engine};
+
         if (is_verify) {
-            auto st = fenc::io::verify_file(**crypto, alloc, opts, src_path);
+            auto st = files.verify(opts, src_path);
             if (!st.has_value()) {
                 return print_err("verify", st.error());
             }
@@ -335,7 +340,7 @@ int main(int argc, char** argv) {
             return 0;
         }
 
-        auto st = fenc::io::decrypt_file(**crypto, alloc, opts, src_path, dst_path);
+        auto st = files.decrypt(opts, src_path, dst_path);
         if (!st.has_value()) {
             return print_err("decrypt", st.error());
         }

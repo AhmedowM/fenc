@@ -123,13 +123,13 @@ constexpr Gf256Tables Gf{};
 
 } // namespace
 
-Status encode_shards(
-    std::size_t data_shards,
-    std::size_t parity_shards,
+Status ReedSolomon::encode(
     std::size_t shard_size,
     std::span<const std::uint8_t> data,
     std::span<std::uint8_t> out_parity
-) noexcept {
+) const noexcept {
+    const std::size_t data_shards = data_shards_;
+    const std::size_t parity_shards = parity_shards_;
     if (!validate_params(data_shards, parity_shards, shard_size)) {
         return std::unexpected(Error::Usage);
     }
@@ -157,14 +157,14 @@ Status encode_shards(
     return {};
 }
 
-Status reconstruct_shards(
-    std::size_t data_shards,
-    std::size_t parity_shards,
+Status ReedSolomon::reconstruct(
     std::size_t shard_size,
     std::span<std::uint8_t> shards,
-    std::span<const bool> present,
-    AllocatorPort alloc
-) noexcept {
+    std::span<const bool> present
+) const noexcept {
+    const std::size_t data_shards = data_shards_;
+    const std::size_t parity_shards = parity_shards_;
+    const AllocatorPort alloc = alloc_;
     if (!validate_params(data_shards, parity_shards, shard_size) || !alloc.is_valid()) {
         return std::unexpected(Error::Usage);
     }
