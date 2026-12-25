@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  LIBSODIUM_VERSION: "1.0.22"
+  LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz"
+
 jobs:
   linux-clang-asan-fuzz:
     name: Linux (Clang + ASan/UBSan + libFuzzer)
@@ -126,35 +130,82 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  android-core:
-    name: Android ${{ matrix.abi }} (core cross-compile)
+  android:
+    name: Android ${{ matrix.abi }} (core + libsodium + shared C ABI)
     strategy:
       fail-fast: false
       matrix:
-        abi: [arm64-v8a, armeabi-v7a, x86, x86_64]
+        include:
+          - abi: arm64-v8a
+            host: aarch64-linux-android
+            cc_prefix: aarch64-linux-android26
+          - abi: armeabi-v7a
+            host: armv7a-linux-androideabi
+            cc_prefix: armv7a-linux-androideabi26
+          - abi: x86
+            host: i686-linux-android
+            cc_prefix: i686-linux-android26
+          - abi: x86_64
+            host: x86_64-linux-android
+            cc_prefix: x86_64-linux-android26
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Build fenc_core for Android API 26 (${{ matrix.abi }})
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make
+      - name: Build libsodium for Android (${{ matrix.abi }})
+        run: |
+          TOOLCHAIN="${ANDROID_NDK_LATEST_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
+          export PATH="${TOOLCHAIN}/bin:${PATH}"
+          export CC="${{ matrix.cc_prefix }}-clang"
+          export AR="llvm-ar"
+          export RANLIB="llvm-ranlib"
+          export STRIP="llvm-strip"
+          export CFLAGS="-O3 -fPIC"
+          curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
+          tar -xzf libsodium.tar.gz
+          cd "libsodium-${LIBSODIUM_VERSION}"
+          ./configure --host="${{ matrix.host }}" --prefix="${GITHUB_WORKSPACE}/sodium-prefix" \
+            --disable-shared --enable-static --disable-soname-versions
+          make -j"$(nproc)"
+          make install
+      - name: Build fenc for Android API 26 (${{ matrix.abi }})
+        env:
+          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/sodium-prefix/lib/pkgconfig
         run: |
           cmake -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_LATEST_HOME}/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF
+            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON \
+            -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON
           cmake --build build-android
 
-  wasm-core:
-    name: WebAssembly (Emscripten core cross-compile)
+  wasm:
+    name: WebAssembly (core + libsodium + C ABI)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: mymindstorm/setup-emsdk@v14
-      - name: Build fenc_core for WASM
+      - name: Install pkg-config
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make
+      - name: Build libsodium for Emscripten
+        run: |
+          curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
+          tar -xzf libsodium.tar.gz
+          cd "libsodium-${LIBSODIUM_VERSION}"
+          emconfigure ./configure --host=wasm32-unknown-emscripten \
+            --prefix="${GITHUB_WORKSPACE}/sodium-prefix" \
+            --disable-shared --enable-static --disable-asm --disable-ssp --disable-pie
+          emmake make -j"$(nproc)"
+          emmake make install
+      - name: Build fenc for WASM
+        env:
+          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/sodium-prefix/lib/pkgconfig
         run: |
           emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF
+            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON
           cmake --build build-wasm
