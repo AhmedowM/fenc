@@ -160,7 +160,7 @@ jobs:
           tar -xzf libsodium.tar.gz
           cd "libsodium-${LIBSODIUM_VERSION}"
           ./configure --host="${{ matrix.host }}" --prefix="${GITHUB_WORKSPACE}/sodium-prefix" \
-            --disable-shared --enable-static --disable-soname-versions
+            --disable-shared --enable-static --with-pic --disable-soname-versions
           make -j"$(nproc)"
           make install
       - name: Build & package (CPack)
