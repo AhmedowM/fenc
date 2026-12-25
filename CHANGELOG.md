@@ -7,15 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-25
+
 ### Added
 - Cross-platform `CPack` packaging module (`cmake/packaging.cmake`) used by both release workflows.
 - Expanded CI and release matrices to include Linux `arm64`, Windows `arm64`, and all 4 Android ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
+- Wired `libsodium` backend and C ABI into Android and WebAssembly cross-builds via `FENC_SODIUM_ROOT`.
 - Full Doxygen API documentation across all public headers under `include/fenc/`.
 - Repository `.clang-tidy` configuration and updated `.clang-format` for C++23.
 - Mandatory public API documentation, formatting, and static-analysis rules in `AGENTS.md` and `CONTRIBUTING.md`.
 
 ### Fixed
 - Windows CI/Release workflows now fetch the `vcpkg` registry baseline on shallow clones and fail fast on non-zero `$LASTEXITCODE`.
+- Passed `NO_CMAKE_FIND_ROOT_PATH` for `FENC_SODIUM_ROOT` discovery in cross-builds and `--with-pic` to `libsodium` `configure` for Android `x86`.
 - Windows release packages now build the shared C ABI (`fenc.dll`) and install runtime DLLs (including `libsodium.dll`) into `bin/`.
 - WASM release packages now bundle `libsodium.a` into `lib/` when using `FENC_SODIUM_ROOT`.
 - Gated installation of `include/fenc/io.hpp` on `if(TARGET fenc_io)` so Android and WASM packages omit the unbuilt header.
