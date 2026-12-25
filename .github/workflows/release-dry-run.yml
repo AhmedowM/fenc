@@ -46,13 +46,11 @@ jobs:
         run: |
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-linux-${{ matrix.arch }}"
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON \
-            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
-          cmake --build build
-          ctest --test-dir build --output-on-failure
-          cpack --config build/CPackConfig.cmake -G TGZ -B dist
+          cmake --preset release -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF \
+            -DFENC_BUILD_TESTS=ON -DCPACK_PACKAGE_FILE_NAME="${PKG}"
+          cmake --build --preset release
+          ctest --test-dir build/release --output-on-failure
+          cpack --config build/release/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v7
         with:
           name: dist-linux-${{ matrix.arch }}
@@ -71,13 +69,11 @@ jobs:
         run: |
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-macos-arm64"
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON \
-            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
-          cmake --build build
-          ctest --test-dir build --output-on-failure
-          cpack --config build/CPackConfig.cmake -G TGZ -B dist
+          cmake --preset release -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF \
+            -DFENC_BUILD_TESTS=ON -DCPACK_PACKAGE_FILE_NAME="${PKG}"
+          cmake --build --preset release
+          ctest --test-dir build/release --output-on-failure
+          cpack --config build/release/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v7
         with:
           name: dist-macos-arm64
@@ -177,18 +173,15 @@ jobs:
           make -j"$(nproc)"
           make install
       - name: Build & package (CPack)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+          FENC_SODIUM_ROOT: ${{ github.workspace }}/sodium-prefix
         run: |
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-android-${{ matrix.abi }}"
-          cmake -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_LATEST_HOME}/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON \
-            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix" \
-            -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
-            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
-          cmake --build build-android
-          cpack --config build-android/CPackConfig.cmake -G TGZ -B dist
+          cmake --preset android-${{ matrix.abi }} -DCPACK_PACKAGE_FILE_NAME="${PKG}"
+          cmake --build --preset android-${{ matrix.abi }}
+          cpack --config build/android-${{ matrix.abi }}/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v7
         with:
           name: dist-android-${{ matrix.abi }}
@@ -215,15 +208,14 @@ jobs:
           emmake make -j"$(nproc)"
           emmake make install
       - name: Build & package (CPack)
+        env:
+          FENC_SODIUM_ROOT: ${{ github.workspace }}/sodium-prefix
         run: |
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-wasm32"
-          emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
-            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix" \
-            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
-          cmake --build build-wasm
-          cpack --config build-wasm/CPackConfig.cmake -G TGZ -B dist
+          cmake --preset wasm -DCPACK_PACKAGE_FILE_NAME="${PKG}"
+          cmake --build --preset wasm
+          cpack --config build/wasm/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v7
         with:
           name: dist-wasm32

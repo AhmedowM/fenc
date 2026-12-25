@@ -1,0 +1,76 @@
+name: Sanitizers & Fuzz
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1" # Weekly on Monday 03:00 UTC
+
+permissions:
+  contents: read
+
+env:
+  LIBSODIUM_VERSION: "1.0.22"
+  LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz"
+
+jobs:
+  sanitizers:
+    name: Linux Clang (${{ matrix.preset }})
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [asan, ubsan, tsan]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make clang
+      - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
+        run: |
+          curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
+          tar -xzf libsodium.tar.gz
+          cd "libsodium-${LIBSODIUM_VERSION}"
+          ./configure --prefix=/usr/local --disable-soname-versions
+          make -j"$(nproc)"
+          sudo make install
+          sudo ldconfig
+      - name: Configure, build & test (${{ matrix.preset }})
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake --preset ${{ matrix.preset }} -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
+          cmake --build --preset ${{ matrix.preset }}
+          ctest --preset ${{ matrix.preset }} --output-on-failure
+
+  fuzz:
+    name: Linux Clang (libFuzzer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make clang
+      - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
+        run: |
+          curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
+          tar -xzf libsodium.tar.gz
+          cd "libsodium-${LIBSODIUM_VERSION}"
+          ./configure --prefix=/usr/local --disable-soname-versions
+          make -j"$(nproc)"
+          sudo make install
+          sudo ldconfig
+      - name: Configure & build (fuzz preset)
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake --preset fuzz -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
+          cmake --build --preset fuzz
+      - name: Run libFuzzer targets
+        run: |
+          ./build/fuzz/fuzz_header  -runs=50000 -max_len=128
+          ./build/fuzz/fuzz_framing -runs=50000 -max_len=4096
+          ./build/fuzz/fuzz_stream  -runs=50000 -max_len=4096

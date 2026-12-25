@@ -15,46 +15,8 @@ env:
   LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz"
 
 jobs:
-  linux-clang-asan-fuzz:
-    name: Linux (Clang + ASan/UBSan + libFuzzer)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make clang
-      - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
-        run: |
-          curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
-          tar -xzf libsodium.tar.gz
-          cd "libsodium-${LIBSODIUM_VERSION}"
-          ./configure --prefix=/usr/local --disable-soname-versions
-          make -j"$(nproc)"
-          sudo make install
-          sudo ldconfig
-      - name: Configure & build (Clang + full v1 + fuzzers)
-        env:
-          CC: clang
-          CXX: clang++
-        run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
-            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON \
-            -DFENC_BUILD_FUZZ=ON -DFENC_USE_LIBFUZZER=ON
-          cmake --build build
-      - name: Run CTest
-        run: ctest --test-dir build --output-on-failure
-      - name: Smoke-fuzz all targets
-        run: |
-          ./build/fuzz_header  -runs=10000 -max_len=128
-          ./build/fuzz_framing -runs=10000 -max_len=4096
-          ./build/fuzz_stream  -runs=10000 -max_len=4096
-
   linux-gcc-shared:
-    name: Linux ${{ matrix.arch }} (GCC + shared C ABI + install)
+    name: Linux ${{ matrix.arch }} (GCC + dev preset + install)
     strategy:
       fail-fast: false
       matrix:
@@ -81,12 +43,11 @@ jobs:
           sudo ldconfig
       - name: Configure, build, test & install
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
-          cmake --build build
-          ctest --test-dir build --output-on-failure
-          cmake --install build --prefix "${{ runner.temp }}/fenc-install"
+          cmake --preset dev -DCMAKE_BUILD_TYPE=Release \
+            -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
+          cmake --build --preset dev
+          ctest --preset dev --output-on-failure
+          cmake --install build/dev --prefix "${{ runner.temp }}/fenc-install"
 
   macos-clang:
     name: macOS arm64 (Clang + F_FULLFSYNC)
@@ -99,11 +60,10 @@ jobs:
         run: brew install ninja pkg-config libsodium
       - name: Configure, build & test
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
-          cmake --build build
-          ctest --test-dir build --output-on-failure
+          cmake --preset dev -DCMAKE_BUILD_TYPE=Release \
+            -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
+          cmake --build --preset dev
+          ctest --preset dev --output-on-failure
 
   windows-msvc:
     name: Windows ${{ matrix.arch }} (MSVC + vcpkg)
@@ -149,7 +109,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   android:
-    name: Android ${{ matrix.abi }} (core + libsodium + shared C ABI)
+    name: Android ${{ matrix.abi }} (android-${{ matrix.abi }} preset)
     strategy:
       fail-fast: false
       matrix:
@@ -190,17 +150,15 @@ jobs:
           make -j"$(nproc)"
           make install
       - name: Build fenc for Android API 26 (${{ matrix.abi }})
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+          FENC_SODIUM_ROOT: ${{ github.workspace }}/sodium-prefix
         run: |
-          cmake -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_LATEST_HOME}/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON \
-            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix" \
-            -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON
-          cmake --build build-android
+          cmake --preset android-${{ matrix.abi }}
+          cmake --build --preset android-${{ matrix.abi }}
 
   wasm:
-    name: WebAssembly (core + libsodium + C ABI)
+    name: WebAssembly (wasm preset)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -220,8 +178,8 @@ jobs:
           emmake make -j"$(nproc)"
           emmake make install
       - name: Build fenc for WASM
+        env:
+          FENC_SODIUM_ROOT: ${{ github.workspace }}/sodium-prefix
         run: |
-          emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
-            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix"
-          cmake --build build-wasm
+          cmake --preset wasm
+          cmake --build --preset wasm
