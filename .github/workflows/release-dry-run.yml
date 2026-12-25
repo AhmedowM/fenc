@@ -87,15 +87,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Ensure vcpkg registry contains pinned baseline
+      - name: Ensure vcpkg registry matches pinned baseline
         shell: pwsh
         run: |
           $root = $env:VCPKG_INSTALLATION_ROOT
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           if ((git -C $root rev-parse --is-shallow-repository) -eq 'true') {
             git -C $root fetch --unshallow origin
           } else {
             git -C $root fetch origin
           }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $root checkout --force $baseline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build, test & package (CPack)
         shell: pwsh
