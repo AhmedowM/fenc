@@ -1,45 +1,225 @@
 # fenc
 
-A fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C ABI** for bindings and distribution.
+Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
-> **Status:** `v0.3.0` — Complete v1 vertical slice (Core + `libsodium` + static/shared C ABI + atomic FS adapter + desktop CLI + fuzz targets + GitHub Actions CI). See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md) for the v2 roadmap.
+> **Status:** `v0.3.2` — Complete v1 vertical slice (pure core, `libsodium` backend, static/shared C ABI, atomic filesystem adapter, desktop CLI, fuzz targets, and 10-target release packaging). See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md) for the wire format and v2 roadmap.
 
-## Design Goals
-- **Security & reliability first:** AEAD streaming (`XChaCha20-Poly1305` via `secretstream`), full header authentication as AAD, `Argon2id` password KDF, `BLAKE2b-256` tail commitment, RAII secret wiping, zero-downgrade policy.
-- **C++23 first-class API:** Strict `-fno-exceptions -fno-rtti` subset with `std::expected`, `std::span`, and concepts. Installed headers live under `include/fenc/`.
-- **C ABI for bindings:** Secondary `extern "C"` wrapper (`include/fenc/fenc.h`) for mobile, WASM, and foreign-language callers.
-- **Portable core:** Pure `src/core` with zero OS/filesystem dependencies, supporting desktop (Linux, macOS, Windows, FreeBSD), mobile (Android, iOS), WASM, and embedded targets.
-- **PQ-ready header:** Symmetric 256-bit primitives are already quantum-resistant; header fields reserve explicit IDs for future hybrid PQ public keys (`X-Wing`: `X25519 + ML-KEM-768`) and `ML-DSA-65` signatures.
+## Contents
 
-## Repository Layout
-```text
-include/fenc/   # First-class C++23 public headers (umbrella: fenc.hpp) + C ABI (fenc.h)
-src/core/       # Pure C++23 engine (no OS/IO/exceptions/RTTI)
-cmake/          # Modular CMake build definitions & helpers
-tools/          # Automated checks (e.g. core boundary gate)
-tests/          # CTest unit and boundary tests
-docs/           # SPEC.md, DEFERRED.md
-```
+- [Highlights](#highlights)
+- [Support status](#support-status)
+- [Prerequisites](#prerequisites)
+- [Quick start](#quick-start)
+- [CLI usage](#cli-usage)
+- [Use as a library](#use-as-a-library)
+- [CMake options](#cmake-options)
+- [Development & testing](#development--testing)
+- [Packaging & releases](#packaging--releases)
+- [Troubleshooting](#troubleshooting)
+- [Contributing & documentation](#contributing--documentation)
 
-## Build & Test
-Requires CMake 3.25+, Ninja (or Visual Studio generator for MSVC), and a C++23 compiler (GCC, Clang, or MSVC).
+## Highlights
+
+- **Authenticated streaming AEAD:** `XChaCha20-Poly1305` (`secretstream`) with the full 88-byte header authenticated as AAD on every record and a 40-byte `TAG_FINAL` integrity trailer (`BLAKE2b-256 || u64 length`).
+- **Hardened password KDF:** `Argon2id` with explicit `max_mem_kib` caps enforced before allocation and zero silent parameter downgrades.
+- **Strict C++23 first-class API:** `-fno-exceptions -fno-rtti` (MSVC `/EHs-c- /GR-`), `std::expected`, `std::span`, RAII `SecretBuffer` wiping, and zero OS/IO dependencies inside `src/core/`.
+- **Secondary C11 ABI:** Thin `extern "C"` wrapper (`include/fenc/fenc.h`) for static or shared (`fenc.dll` / `libfenc.so` / `libfenc.dylib`) distribution and language bindings.
+- **Atomic, non-overwriting file I/O:** Optional `fenc_io` adapter using sibling temp files, durable sync (`FlushFileBuffers` / `fsync` + `F_FULLFSYNC` on macOS), `O_NOFOLLOW`, and no-replace publication (`Error::Exists`).
+- **PQ-ready header:** Symmetric 256-bit primitives are quantum-resistant today; header fields reserve explicit IDs for future hybrid PQ public keys (`X-Wing`: `X25519 + ML-KEM-768`) and `ML-DSA-65` signatures.
+
+## Support status
+
+The targets below are built and packaged continuously in GitHub Actions CI and Release workflows:
+
+| Platform | Architectures / ABIs | Output |
+| --- | --- | --- |
+| Linux | `x86_64`, `arm64` | `fenc` CLI, `libfenc.so`, static libs, headers, CMake config |
+| macOS | `arm64` | `fenc` CLI, `libfenc.dylib`, static libs, headers, CMake config |
+| Windows | `x64`, `arm64` | `fenc.exe`, `fenc.dll`, `libsodium.dll`, import/static libs, headers, CMake config |
+| Android (API 26+) | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` | `libfenc.so` (statically links `libsodium.a`), static libs, headers (no `io.hpp`) |
+| WebAssembly (Emscripten) | `wasm32` | Static libs (incl. `libsodium.a`), headers (no `io.hpp`) |
+
+## Prerequisites
+
+- **CMake 3.25+** and **Ninja** (recommended) or Visual Studio generator for MSVC.
+- **C++23 compiler:** GCC, Clang, or MSVC.
+- **`libsodium`** (only when `FENC_WITH_SODIUM=ON`):
+  - **Linux (Debian/Ubuntu):** `sudo apt-get install -y ninja-build pkg-config libsodium-dev`
+  - **macOS:** `brew install ninja pkg-config libsodium`
+  - **Windows:** vcpkg manifest (`vcpkg.json`, pinned `builtin-baseline`) or MSYS2 `libsodium`.
+  - **Cross-builds (Android / WASM):** Pass `-DFENC_SODIUM_ROOT=<prefix>` pointing at a prefix with `include/sodium.h` and `lib/libsodium.a`.
+
+## Quick start
 
 ```sh
-# Configure, build, and test (default Ninja/GCC or Clang)
+git clone https://github.com/AhmedowM/fenc.git
+cd fenc
+
+# Pure core only (zero external dependencies)
 cmake --preset dev
 cmake --build --preset dev
 ctest --preset dev --output-on-failure
-
-# Release build
-cmake --preset release
-cmake --build --preset release
-ctest --preset release --output-on-failure
-
-# MSVC build (Visual Studio generator auto-detects MSVC via vswhere)
-cmake --preset dev-msvc
-cmake --build --preset dev-msvc --config Debug
-ctest --preset dev-msvc -C Debug --output-on-failure
 ```
 
-## Contributing & Documentation
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Keep `README.md`, `CHANGELOG.md`, `docs/SPEC.md`, and `docs/DEFERRED.md` updated whenever relevant code changes land.
+Expected result: all core unit tests and the `check_core_boundary` / `core_no_io` gates pass.
+
+To build the full desktop suite (crypto backend, C ABI, atomic I/O, CLI, and fuzz smoke tests):
+
+```sh
+cmake -B build/full -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
+  -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+cmake --build build/full
+ctest --test-dir build/full --output-on-failure
+```
+
+On Windows with MSVC and vcpkg:
+
+```powershell
+$vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake -B build/msvc -A x64 -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
+  -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON `
+  -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+cmake --build build/msvc --config Release
+ctest --test-dir build/msvc -C Release --output-on-failure
+```
+
+## CLI usage
+
+Passwords are **never** accepted on `argv` or from environment variables. Interactive prompts read directly into a wiped `SecretBuffer` with terminal echo disabled.
+
+```sh
+fenc --version
+fenc selftest
+# -> selftest: ok
+
+# Encrypt / inspect / verify / decrypt with a 32-byte raw key file
+fenc encrypt input.txt input.fenc --key-file key.bin
+fenc info input.fenc
+fenc verify input.fenc --key-file key.bin
+# -> verify: ok
+fenc decrypt input.fenc output.txt --key-file key.bin
+
+# Interactive passphrase mode (with optional Argon2id memory cap)
+fenc encrypt input.txt input.fenc
+fenc decrypt input.fenc output.txt --max-mem-kib 262144
+```
+
+Existing destination files are never overwritten (`Error::Exists`), and failed decryptions remove their temporary file without creating the output file.
+
+## Use as a library
+
+### CMake consumer
+
+```cmake
+find_package(fenc CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE fenc::crypto_sodium)
+# Optional: fenc::io, fenc::c_api (C11 ABI)
+```
+
+### C++23 API
+
+```cpp
+#include <fenc/backend.hpp>
+#include <fenc/fenc.hpp>
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+int example(std::span<const std::uint8_t> key32,
+            std::span<const std::uint8_t> plaintext) {
+    auto engine = fenc::EngineFactory::make_default();
+    if (!engine.has_value()) {
+        return 1;
+    }
+
+    auto max_ct = fenc::Engine::max_encrypted_size(plaintext.size());
+    if (!max_ct.has_value()) {
+        return 1;
+    }
+    std::vector<std::uint8_t> cipher(*max_ct);
+
+    fenc::EncryptOptions opts{};
+    opts.key_mode = fenc::KeyMode::RawKey256;
+    opts.secret = key32;
+
+    auto ct_len = engine->encrypt_buffer(opts, plaintext, cipher);
+    return ct_len.has_value() ? 0 : 1;
+}
+```
+
+### C11 ABI
+
+```c
+#include <fenc/fenc.h>
+
+fenc_ctx* ctx = NULL;
+if (fenc_ctx_create(NULL, &ctx) == FENC_OK) {
+    /* fenc_encrypt_buffer / fenc_decrypt_buffer / fenc_encrypt_stream / ... */
+    fenc_ctx_destroy(ctx);
+}
+```
+
+See [include/fenc/fenc.hpp](include/fenc/fenc.hpp), [include/fenc/engine.hpp](include/fenc/engine.hpp), [include/fenc/backend.hpp](include/fenc/backend.hpp), and [include/fenc/fenc.h](include/fenc/fenc.h) for full Doxygen documentation.
+
+## CMake options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `FENC_BUILD_TESTS` | `ON` | Build unit tests, boundary gates, and CLI E2E checks |
+| `FENC_WITH_SODIUM` | `OFF` | Build the `libsodium` `CryptoPort` backend (`fenc::crypto_sodium`) |
+| `FENC_BUILD_C_API` | `OFF` | Build the secondary C11 ABI (`fenc::c_api`; requires `FENC_WITH_SODIUM=ON`) |
+| `FENC_BUILD_SHARED_C_API` | `OFF` | Build `fenc::c_api` as a shared library (`fenc.dll` / `libfenc.so` / `libfenc.dylib`) |
+| `FENC_BUILD_FS` | `OFF` | Build the optional atomic filesystem adapter (`fenc::io`) |
+| `FENC_BUILD_CLI` | `OFF` | Build the optional desktop CLI executable (`fenc`) |
+| `FENC_BUILD_FUZZ` | `OFF` | Build fuzz targets (`fuzz_header`, `fuzz_framing`, `fuzz_stream`) |
+| `FENC_USE_LIBFUZZER` | `OFF` | Link fuzz targets with `libFuzzer` + ASan/UBSan (Linux/Clang) |
+| `FENC_SODIUM_ROOT` | — | Explicit `libsodium` prefix for Android/WASM cross-compiles |
+
+## Repository layout
+
+```text
+include/fenc/   # Public C++23 headers (umbrella: fenc.hpp) + C11 ABI (fenc.h)
+src/core/       # Pure C++23 engine (zero OS/IO/exceptions/RTTI)
+src/crypto_sodium/ # libsodium implementation of CryptoPort
+src/api/        # Thin extern "C" wrapper implementing include/fenc/fenc.h
+src/io/         # Optional atomic Win32/POSIX filesystem adapter
+src/cli/        # Optional minimal desktop CLI + no-echo password prompt
+cmake/          # Modular CMake definitions, install, and CPack packaging
+tools/          # Core boundary gate (check_core.cmake) & changelog extractor
+tests/          # CTest unit, C11 ABI, I/O, and CLI E2E suites
+fuzz/           # Header, framing, and stream fuzz targets
+docs/           # SPEC.md and DEFERRED.md
+```
+
+## Development & testing
+
+- **Presets:** `dev` (Ninja Debug), `release` (Ninja Release), `dev-clang`, and `dev-msvc`.
+- **Architecture gate:** `check_core_boundary` and `core_no_io` verify that `src/core/` stays free of OS, filesystem, console, and third-party dependencies.
+- **Formatting & lint:** Keep changes formatted with `.clang-format` and clean against `.clang-tidy`.
+- **Fuzzing:** On Linux/Clang, configure with `-DFENC_BUILD_FUZZ=ON -DFENC_USE_LIBFUZZER=ON` and `-fsanitize=address,undefined` to run `libFuzzer` directly.
+
+## Packaging & releases
+
+Release archives are built with CPack (`cmake/packaging.cmake`) and published on `v*` tag pushes via [release.yml](.github/workflows/release.yml) with `SHA256SUMS.txt`. Release notes are extracted automatically from [CHANGELOG.md](CHANGELOG.md) using [tools/extract-changelog.py](tools/extract-changelog.py).
+
+```sh
+cmake --install build/full --prefix stage
+cpack --config build/full/CPackConfig.cmake -G TGZ -B dist
+```
+
+## Troubleshooting
+
+- **`libsodium was not found`:** Install `libsodium` via your package manager, enable the vcpkg toolchain on Windows, pass `-DFENC_SODIUM_ROOT=<prefix>`, or configure with `-DFENC_WITH_SODIUM=OFF` for a core-only build.
+- **Windows vcpkg shallow clone missing baseline commit:** Fetch the repository history and check out the `builtin-baseline` commit listed in [vcpkg.json](vcpkg.json).
+- **`Error::Exists` on `encrypt` / `decrypt`:** Intentional safeguard — choose a new destination path or remove the existing file first.
+- **`Error::NoMem` on `decrypt` / `verify`:** The archive's Argon2id memory parameter exceeded `--max-mem-kib` (or allocation failed). Increase the cap only if you trust the archive.
+
+## Contributing & documentation
+
+- [docs/SPEC.md](docs/SPEC.md) — Normative wire format and security specification
+- [docs/DEFERRED.md](docs/DEFERRED.md) — v2 roadmap (hybrid PQ `X-Wing`, `ML-DSA-65`, `fenc_archive`, `zstd`, bindings)
+- [CHANGELOG.md](CHANGELOG.md) — Release history
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Build rules, style, and PR checklist
+- [AGENTS.md](AGENTS.md) — Architecture and governance rules

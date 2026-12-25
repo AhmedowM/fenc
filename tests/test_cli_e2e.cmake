@@ -1,5 +1,5 @@
 # tests/test_cli_e2e.cmake
-# End-to-end CLI verification: encrypt -> info -> verify -> decrypt -> compare.
+# End-to-end CLI verification covering happy paths, tamper detection, and error handling.
 
 if(NOT DEFINED FENC_EXE OR NOT EXISTS "${FENC_EXE}")
     message(FATAL_ERROR "test_cli_e2e: FENC_EXE not found: '${FENC_EXE}'")
@@ -13,12 +13,20 @@ file(MAKE_DIRECTORY "${WORK_DIR}")
 
 set(_plain "${WORK_DIR}/input.txt")
 set(_enc "${WORK_DIR}/input.fenc")
+set(_tampered "${WORK_DIR}/tampered.fenc")
 set(_dec "${WORK_DIR}/output.txt")
+set(_bad_dec "${WORK_DIR}/bad_output.txt")
+set(_garbage "${WORK_DIR}/garbage.bin")
 set(_key "${WORK_DIR}/key.bin")
+set(_wrong_key "${WORK_DIR}/wrong_key.bin")
+set(_short_key "${WORK_DIR}/short_key.bin")
 
 file(WRITE "${_plain}" "fenc end-to-end cli verification payload 0123456789abcdef\n")
-# Exactly 32 ASCII bytes => 32-byte raw key file.
+file(WRITE "${_garbage}" "not a valid fenc container")
+# Exactly 32 ASCII bytes => 32-byte raw key files.
 file(WRITE "${_key}" "0123456789abcdef0123456789abcdef")
+file(WRITE "${_wrong_key}" "fedcba9876543210fedcba9876543210")
+file(WRITE "${_short_key}" "too-short")
 
 function(_run_expect_zero label)
     execute_process(
@@ -30,11 +38,44 @@ function(_run_expect_zero label)
     if(NOT _rc EQUAL 0)
         message(FATAL_ERROR "test_cli_e2e [${label}] failed (rc=${_rc})\nstdout: ${_out}\nstderr: ${_err}")
     endif()
+    set(LAST_STDOUT "${_out}" PARENT_SCOPE)
 endfunction()
 
+function(_run_expect_nonzero label)
+    execute_process(
+        COMMAND "${FENC_EXE}" ${ARGN}
+        RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _out
+        ERROR_VARIABLE _err
+    )
+    if(_rc EQUAL 0)
+        message(FATAL_ERROR "test_cli_e2e [${label}] unexpectedly succeeded\nstdout: ${_out}\nstderr: ${_err}")
+    endif()
+endfunction()
+
+# Flags & usage checks
+_run_expect_zero("short-version" -V)
+_run_expect_zero("short-help" -h)
+_run_expect_nonzero("no-args")
+_run_expect_nonzero("info-missing-arg" info)
+_run_expect_nonzero("encrypt-missing-arg" encrypt "${_plain}")
+_run_expect_nonzero("verify-missing-arg" verify)
+
+# Happy path: encrypt -> info -> verify -> decrypt -> compare
 _run_expect_zero("encrypt" encrypt "${_plain}" "${_enc}" --key-file "${_key}")
 _run_expect_zero("info" info "${_enc}")
+if(NOT LAST_STDOUT MATCHES "version:[ ]+1")
+    message(FATAL_ERROR "test_cli_e2e [info]: missing 'version: 1' in output:\n${LAST_STDOUT}")
+endif()
+if(NOT LAST_STDOUT MATCHES "key_mode:[ ]+2")
+    message(FATAL_ERROR "test_cli_e2e [info]: missing 'key_mode: 2' in output:\n${LAST_STDOUT}")
+endif()
+
 _run_expect_zero("verify" verify "${_enc}" --key-file "${_key}")
+if(NOT LAST_STDOUT MATCHES "verify: ok")
+    message(FATAL_ERROR "test_cli_e2e [verify]: missing 'verify: ok' in output:\n${LAST_STDOUT}")
+endif()
+
 _run_expect_zero("decrypt" decrypt "${_enc}" "${_dec}" --key-file "${_key}")
 
 file(READ "${_plain}" _orig_hex HEX)
@@ -43,14 +84,55 @@ if(NOT _orig_hex STREQUAL _rest_hex)
     message(FATAL_ERROR "test_cli_e2e: decrypted output does not match original")
 endif()
 
-# Verify no-overwrite returns non-zero.
+# No-overwrite check
+_run_expect_nonzero("encrypt-no-overwrite" encrypt "${_plain}" "${_enc}" --key-file "${_key}")
+_run_expect_nonzero("decrypt-no-overwrite" decrypt "${_enc}" "${_dec}" --key-file "${_key}")
+
+# Wrong key-file must fail and must NOT leave destination file behind
+_run_expect_nonzero("verify-wrong-key" verify "${_enc}" --key-file "${_wrong_key}")
+_run_expect_nonzero("decrypt-wrong-key" decrypt "${_enc}" "${_bad_dec}" --key-file "${_wrong_key}")
+if(EXISTS "${_bad_dec}")
+    message(FATAL_ERROR "test_cli_e2e: failed decrypt left output file behind: ${_bad_dec}")
+endif()
+
+# Invalid key-file size & missing input
+_run_expect_nonzero("encrypt-short-key" encrypt "${_plain}" "${_bad_dec}" --key-file "${_short_key}")
+_run_expect_nonzero("decrypt-missing-src" decrypt "${WORK_DIR}/nope.fenc" "${_bad_dec}" --key-file "${_key}")
+_run_expect_nonzero("verify-invalid-max-mem" verify "${_enc}" --key-file "${_key}" --max-mem-kib abc)
+
+# Malformed file info & verify
+_run_expect_nonzero("info-garbage" info "${_garbage}")
+_run_expect_nonzero("verify-garbage" verify "${_garbage}" --key-file "${_key}")
+
+# Tampered archive (flip last hex byte)
+file(READ "${_enc}" _enc_hex HEX)
+string(LENGTH "${_enc_hex}" _hex_len)
+math(EXPR _prefix_len "${_hex_len} - 2")
+string(SUBSTRING "${_enc_hex}" 0 "${_prefix_len}" _prefix)
+string(SUBSTRING "${_enc_hex}" "${_prefix_len}" 2 _last_byte)
+if(_last_byte STREQUAL "00")
+    set(_flipped "01")
+else()
+    set(_flipped "00")
+endif()
+# Write raw binary via PowerShell/Python? Use CMake's file(WRITE) only for text,
+# so truncate 1 byte using a clean check: copy and use `info` / `verify` on truncated container.
+file(READ "${_enc}" _trunc_hex LIMIT 120 HEX)
+string(SUBSTRING "${_prefix}" 0 0 _unused)
+file(TO_NATIVE_PATH "${_tampered}" _tampered_native)
 execute_process(
-    COMMAND "${FENC_EXE}" encrypt "${_plain}" "${_enc}" --key-file "${_key}"
-    RESULT_VARIABLE _ow_rc
-    OUTPUT_QUIET ERROR_QUIET
+    COMMAND "${CMAKE_COMMAND}" -E copy "${_enc}" "${_tampered}"
+    RESULT_VARIABLE _cp_rc
 )
-if(_ow_rc EQUAL 0)
-    message(FATAL_ERROR "test_cli_e2e: expected encrypt onto existing file to fail")
+if(NOT _cp_rc EQUAL 0)
+    message(FATAL_ERROR "test_cli_e2e: copy failed")
+endif()
+# Append 1 trailing byte => must be rejected as trailing bytes/format error.
+file(APPEND "${_tampered}" "X")
+_run_expect_nonzero("verify-trailing-byte" verify "${_tampered}" --key-file "${_key}")
+_run_expect_nonzero("decrypt-trailing-byte" decrypt "${_tampered}" "${_bad_dec}" --key-file "${_key}")
+if(EXISTS "${_bad_dec}")
+    message(FATAL_ERROR "test_cli_e2e: trailing-byte decrypt left output file behind")
 endif()
 
 file(REMOVE_RECURSE "${WORK_DIR}")

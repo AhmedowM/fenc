@@ -24,7 +24,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install dependencies
@@ -40,7 +40,7 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
           cpack --config build/CPackConfig.cmake -G TGZ -B dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-linux-${{ matrix.arch }}
           path: dist/*.tar.gz
@@ -49,7 +49,7 @@ jobs:
     name: Package macOS arm64
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install dependencies
@@ -65,7 +65,7 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
           cpack --config build/CPackConfig.cmake -G TGZ -B dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-macos-arm64
           path: dist/*.tar.gz
@@ -84,7 +84,7 @@ jobs:
             cmake_arch: ARM64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Ensure vcpkg registry matches pinned baseline
@@ -117,7 +117,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cpack --config build/CPackConfig.cmake -C Release -G ZIP -B dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-windows-${{ matrix.arch }}
           path: dist/*.zip
@@ -142,7 +142,7 @@ jobs:
             cc_prefix: x86_64-linux-android26
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install build tools
@@ -176,7 +176,7 @@ jobs:
             -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build-android
           cpack --config build-android/CPackConfig.cmake -G TGZ -B dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-android-${{ matrix.abi }}
           path: dist/*.tar.gz
@@ -185,10 +185,10 @@ jobs:
     name: Package WebAssembly
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: mymindstorm/setup-emsdk@v14
+      - uses: mymindstorm/setup-emsdk@v16
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make
       - name: Build libsodium for Emscripten
@@ -211,7 +211,7 @@ jobs:
             -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build-wasm
           cpack --config build-wasm/CPackConfig.cmake -G TGZ -B dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-wasm32
           path: dist/*.tar.gz
@@ -226,8 +226,8 @@ jobs:
       - package-wasm32
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -243,7 +243,7 @@ jobs:
           python3 tools/extract-changelog.py
           test -s release-notes.md
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           body_path: release-notes.md
           generate_release_notes: false
