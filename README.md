@@ -9,7 +9,7 @@
 
 Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
-> **Status:** `v0.13.1` — Core + `libsodium 1.0.22` + Password/MFA + Hybrid PQ `X-Wing` + Multi-Recipient `fenc::envelope` + `ML-DSA-65` / `SLH-DSA-SHA2-128f` (`fenc::sign`) + `ML-KEM-1024` (`fenc::mlkem`, OpenSSL 3.5+) + Streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + `GF(2^8)` Reed-Solomon `fenc::ecc` + WASM/Android bindings + static/shared C11 ABI (core + sodium + `X-Wing`) + atomic FS adapter + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
+> **Status:** `v0.14.0` — Core + `libsodium 1.0.22` + Password/MFA + Hybrid PQ `X-Wing` + Multi-Recipient `fenc::envelope` + Enum-dispatched `ML-DSA-65` / `SLH-DSA-SHA2-128f` (`fenc::sign`) + `ML-KEM-1024` (`fenc::mlkem`, OpenSSL 3.5+) + Streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` RAII secret keys + WASM/Android bindings + static/shared C11 ABI (core + sodium + `X-Wing`) + atomic FS adapter + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
 
 ## Contents
 

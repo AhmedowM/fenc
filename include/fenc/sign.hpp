@@ -1,16 +1,18 @@
 /**
  * @file sign.hpp
- * @brief Optional post-quantum `ML-DSA-65` (FIPS 204) detached signature layer (`FENC_WITH_OPENSSL=ON`).
+ * @brief Optional post-quantum signature layer (`FENC_WITH_OPENSSL=ON`).
  *
- * Backed strictly by native OpenSSL 3.5+ (never `liboqs` or `oqs-provider`).
- * Strictly outside `fenc_core`: signs and verifies arbitrary byte streams (including
- * `.fenc` containers) without modifying the encrypted container format.
+ * Supports FIPS 204 `ML-DSA-65` and FIPS 205 `SLH-DSA-SHA2-128f` behind a single
+ * enum-dispatched API using @ref fenc::SignatureId. Backed strictly by native
+ * OpenSSL 3.5+ (never `liboqs` or `oqs-provider`). Strictly outside `fenc_core`.
  */
 #ifndef FENC_SIGN_HPP
 #define FENC_SIGN_HPP
 
 #include <fenc/error.hpp>
 #include <fenc/ports.hpp>
+#include <fenc/secret.hpp>
+#include <fenc/types.hpp>
 
 #include <array>
 #include <cstddef>
@@ -22,146 +24,138 @@ namespace fenc::sign {
 /** @brief Fixed magic bytes identifying a detached `ML-DSA-65` signature file (`"FSIG"`). */
 inline constexpr std::array<std::uint8_t, 4> Magic = {0x46, 0x53, 0x49, 0x47};
 
-/** @brief Detached signature wire-format version. */
+/** @brief Fixed magic bytes identifying a detached `SLH-DSA-SHA2-128f` signature file (`"FSLH"`). */
+inline constexpr std::array<std::uint8_t, 4> SlhDsaMagic = {0x46, 0x53, 0x4C, 0x48};
+
+/** @brief Fixed magic bytes identifying a single-file signed container (`"FSGE"`). */
+inline constexpr std::array<std::uint8_t, 4> EmbeddedMagic = {0x46, 0x53, 0x47, 0x45};
+
+/** @brief Signature wire-format version. */
 inline constexpr std::uint8_t FormatVersion = 1U;
 
-/** @brief FIPS 204 `ML-DSA-65` public key length in bytes. */
+/** @brief Single-file signed container header length (`Magic(4)+Ver(1)+SigId(1)+Len(8)`). */
+inline constexpr std::size_t EmbeddedHeaderBytes = 14U;
+
+/** @brief FIPS 204 `ML-DSA-65` byte lengths. */
 inline constexpr std::size_t MlDsa65PublicKeyBytes = 1952U;
-
-/** @brief FIPS 204 `ML-DSA-65` private key length in bytes. */
 inline constexpr std::size_t MlDsa65SecretKeyBytes = 4032U;
-
-/** @brief FIPS 204 `ML-DSA-65` signature length in bytes. */
 inline constexpr std::size_t MlDsa65SignatureBytes = 3309U;
+inline constexpr std::size_t MlDsa65DetachedSigBytes = 5U + MlDsa65SignatureBytes;
 
-/** @brief Total serialized detached signature file length (`Magic(4) + Ver(1) + Sig(3309)`). */
-inline constexpr std::size_t DetachedSigBytes = 5U + MlDsa65SignatureBytes;
+/** @brief FIPS 205 `SLH-DSA-SHA2-128f` byte lengths. */
+inline constexpr std::size_t SlhDsa128fPublicKeyBytes = 32U;
+inline constexpr std::size_t SlhDsa128fSecretKeyBytes = 64U;
+inline constexpr std::size_t SlhDsa128fSignatureBytes = 17088U;
+inline constexpr std::size_t SlhDsa128fDetachedSigBytes = 5U + SlhDsa128fSignatureBytes;
 
-/** @brief `ML-DSA-65` public key byte array. */
-using PublicKey = std::array<std::uint8_t, MlDsa65PublicKeyBytes>;
+/** @brief `ML-DSA-65` public key and RAII auto-wiping secret key. */
+using MlDsa65PublicKey = std::array<std::uint8_t, MlDsa65PublicKeyBytes>;
+using MlDsa65SecretKey = SecretArray<MlDsa65SecretKeyBytes>;
 
-/** @brief `ML-DSA-65` secret key byte array. */
-using SecretKey = std::array<std::uint8_t, MlDsa65SecretKeyBytes>;
+/** @brief `SLH-DSA-SHA2-128f` public key and RAII auto-wiping secret key. */
+using SlhDsa128fPublicKey = std::array<std::uint8_t, SlhDsa128fPublicKeyBytes>;
+using SlhDsa128fSecretKey = SecretArray<SlhDsa128fSecretKeyBytes>;
 
-/** @brief Serialized detached `.sig` byte array. */
-using DetachedSignature = std::array<std::uint8_t, DetachedSigBytes>;
+/** @brief Returns the public key byte length for @p alg, or `0` if unsupported. */
+[[nodiscard]] constexpr std::size_t public_key_bytes(SignatureId alg) noexcept {
+    switch (alg) {
+    case SignatureId::MlDsa65:
+        return MlDsa65PublicKeyBytes;
+    case SignatureId::SlhDsaSha2_128f:
+        return SlhDsa128fPublicKeyBytes;
+    default:
+        return 0U;
+    }
+}
+
+/** @brief Returns the secret key byte length for @p alg, or `0` if unsupported. */
+[[nodiscard]] constexpr std::size_t secret_key_bytes(SignatureId alg) noexcept {
+    switch (alg) {
+    case SignatureId::MlDsa65:
+        return MlDsa65SecretKeyBytes;
+    case SignatureId::SlhDsaSha2_128f:
+        return SlhDsa128fSecretKeyBytes;
+    default:
+        return 0U;
+    }
+}
+
+/** @brief Returns the raw signature byte length for @p alg, or `0` if unsupported. */
+[[nodiscard]] constexpr std::size_t signature_bytes(SignatureId alg) noexcept {
+    switch (alg) {
+    case SignatureId::MlDsa65:
+        return MlDsa65SignatureBytes;
+    case SignatureId::SlhDsaSha2_128f:
+        return SlhDsa128fSignatureBytes;
+    default:
+        return 0U;
+    }
+}
+
+/** @brief Returns the detached signature file length for @p alg, or `0` if unsupported. */
+[[nodiscard]] constexpr std::size_t detached_sig_bytes(SignatureId alg) noexcept {
+    const std::size_t s = signature_bytes(alg);
+    return s == 0U ? 0U : 5U + s;
+}
 
 /**
- * @brief Generates a fresh FIPS 204 `ML-DSA-65` signing keypair using native OpenSSL 3.5+.
+ * @brief Generates a fresh post-quantum signing keypair for @p alg using native OpenSSL 3.5+.
  */
-[[nodiscard]] Status generate_mldsa65_keypair(PublicKey& out_pk, SecretKey& out_sk) noexcept;
+[[nodiscard]] Status generate_keypair(SignatureId alg, std::span<std::uint8_t> out_pk,
+                                      std::span<std::uint8_t> out_sk) noexcept;
 
 /**
- * @brief Signs all bytes from @p reader using `ML-DSA-65` and emits a detached `.sig` file.
- *
- * Internally hashes the stream with `BLAKE2b-256` (domain-separated with `"fenc-mldsa65-v1\0"`)
- * so arbitrarily large files can be signed in constant memory.
+ * @brief Signs all bytes from @p reader using @p alg and emits a detached signature file.
  */
 [[nodiscard]] Status sign_stream(
+    SignatureId alg,
     CryptoPort& crypto,
     AllocatorPort alloc,
-    const SecretKey& sk,
+    std::span<const std::uint8_t> sk,
     Reader& reader,
     Writer& sig_writer
 ) noexcept;
 
 /**
- * @brief Verifies a detached `ML-DSA-65` `.sig` stream against @p data_reader.
+ * @brief Verifies a detached signature stream for @p alg against @p data_reader.
  * @return Empty @ref Status if valid, @ref Error::Auth on signature/key mismatch,
- *         or @ref Error::Format / @ref Error::Unsupported on malformed `.sig` input.
+ *         or @ref Error::Format / @ref Error::Unsupported on malformed input.
  */
 [[nodiscard]] Status verify_stream(
+    SignatureId alg,
     CryptoPort& crypto,
     AllocatorPort alloc,
-    const PublicKey& pk,
+    std::span<const std::uint8_t> pk,
     Reader& data_reader,
     Reader& sig_reader
 ) noexcept;
 
-/** @brief Fixed magic bytes identifying a single-file signed container (`"FSGE"`). */
-inline constexpr std::array<std::uint8_t, 4> EmbeddedMagic = {0x46, 0x53, 0x47, 0x45};
-
-/** @brief Single-file signed container header length (`Magic(4)+Ver(1)+SigId(1)+Len(8)`). */
-inline constexpr std::size_t EmbeddedHeaderBytes = 14U;
-
 /**
- * @brief Wraps @p payload_len bytes (e.g. an encrypted `.fenc` stream) in a single-file
- *        `ML-DSA-65`-signed container (`"FSGE"` v1).
+ * @brief Wraps @p payload_len bytes in a single-file signed container (`"FSGE"` v1) using @p alg.
  */
 [[nodiscard]] Status wrap_signed_stream(
+    SignatureId alg,
     CryptoPort& crypto,
     AllocatorPort alloc,
-    const SecretKey& sk,
+    std::span<const std::uint8_t> sk,
     std::uint64_t payload_len,
     Reader& payload_reader,
     Writer& out_writer
 ) noexcept;
 
 /**
- * @brief Verifies an embedded `ML-DSA-65` signed container (`"FSGE"` v1) and streams
- *        the authenticated payload to @p out_writer.
+ * @brief Verifies an embedded signed container (`"FSGE"` v1) against pinned @p expected_alg
+ *        and streams the authenticated payload to @p out_writer.
  * @warning Callers consuming sensitive output should verify into a staging buffer/temp file
  *          and discard it if this function returns @ref Error::Auth.
  */
 [[nodiscard]] Status verify_and_unwrap_signed_stream(
+    SignatureId expected_alg,
     CryptoPort& crypto,
     AllocatorPort alloc,
-    const PublicKey& pk,
+    std::span<const std::uint8_t> pk,
     Reader& signed_reader,
     Writer& out_writer
-) noexcept;
-
-/** @brief Fixed magic bytes identifying a detached `SLH-DSA-SHA2-128f` signature file (`"FSLH"`). */
-inline constexpr std::array<std::uint8_t, 4> SlhDsaMagic = {0x46, 0x53, 0x4C, 0x48};
-
-/** @brief FIPS 205 `SLH-DSA-SHA2-128f` public key length in bytes. */
-inline constexpr std::size_t SlhDsa128fPublicKeyBytes = 32U;
-
-/** @brief FIPS 205 `SLH-DSA-SHA2-128f` private key length in bytes. */
-inline constexpr std::size_t SlhDsa128fSecretKeyBytes = 64U;
-
-/** @brief FIPS 205 `SLH-DSA-SHA2-128f` signature length in bytes. */
-inline constexpr std::size_t SlhDsa128fSignatureBytes = 17088U;
-
-/** @brief Total serialized detached `SLH-DSA-SHA2-128f` signature length (`Magic(4)+Ver(1)+Sig`). */
-inline constexpr std::size_t SlhDsa128fDetachedSigBytes = 5U + SlhDsa128fSignatureBytes;
-
-/** @brief `SLH-DSA-SHA2-128f` public key byte array. */
-using SlhDsaPublicKey = std::array<std::uint8_t, SlhDsa128fPublicKeyBytes>;
-
-/** @brief `SLH-DSA-SHA2-128f` secret key byte array. */
-using SlhDsaSecretKey = std::array<std::uint8_t, SlhDsa128fSecretKeyBytes>;
-
-/** @brief Serialized detached `SLH-DSA-SHA2-128f` signature byte array. */
-using SlhDsaDetachedSignature = std::array<std::uint8_t, SlhDsa128fDetachedSigBytes>;
-
-/**
- * @brief Generates a fresh FIPS 205 `SLH-DSA-SHA2-128f` stateless hash-based PQ signing keypair
- *        using native OpenSSL 3.5+.
- */
-[[nodiscard]] Status generate_slhdsa128f_keypair(SlhDsaPublicKey& out_pk,
-                                                 SlhDsaSecretKey& out_sk) noexcept;
-
-/**
- * @brief Signs all bytes from @p reader using `SLH-DSA-SHA2-128f` and emits a detached signature.
- */
-[[nodiscard]] Status sign_stream_slhdsa128f(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    const SlhDsaSecretKey& sk,
-    Reader& reader,
-    Writer& sig_writer
-) noexcept;
-
-/**
- * @brief Verifies a detached `SLH-DSA-SHA2-128f` signature stream against @p data_reader.
- */
-[[nodiscard]] Status verify_stream_slhdsa128f(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    const SlhDsaPublicKey& pk,
-    Reader& data_reader,
-    Reader& sig_reader
 ) noexcept;
 
 } // namespace fenc::sign

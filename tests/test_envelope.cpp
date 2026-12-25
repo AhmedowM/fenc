@@ -144,10 +144,10 @@ void test_multi_recipient_round_trip() noexcept {
             fenc::envelope::SecretKey tmp_sk{};
             check(engine.generate_xwing_keypair(max_pks[i], tmp_sk).has_value());
             if (i == 0U) {
-                first_sk = tmp_sk;
+                first_sk = tmp_sk.copy();
             }
             if (i + 1U == fenc::envelope::MaxRecipients) {
-                last_sk = tmp_sk;
+                last_sk = tmp_sk.copy();
             }
         }
         const std::vector<std::uint8_t> msg = {1, 2, 3, 4, 5, 6, 7};

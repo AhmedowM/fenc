@@ -13,6 +13,7 @@
 #include <fenc/error.hpp>
 #include <fenc/limits.hpp>
 #include <fenc/ports.hpp>
+#include <fenc/secret.hpp>
 
 #include <array>
 #include <cstddef>
@@ -33,8 +34,8 @@ inline constexpr std::size_t MaxRecipients = 64U;
 /** @brief Recipient `X-Wing` public key byte array (1216 bytes). */
 using PublicKey = std::array<std::uint8_t, limits::XWingPublicKeyBytes>;
 
-/** @brief Recipient compact `X-Wing` secret key byte array (32 bytes). */
-using SecretKey = std::array<std::uint8_t, limits::XWingSecretKeyBytes>;
+/** @brief Recipient compact `X-Wing` RAII auto-wiping secret key (32 bytes). */
+using SecretKey = SecretArray<limits::XWingSecretKeyBytes>;
 
 /** @brief Single recipient slot header entry serialized in the envelope preamble. */
 struct RecipientSlot {

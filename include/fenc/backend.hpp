@@ -15,12 +15,18 @@
 namespace fenc {
 
 /**
+ * @brief Selects which compiled-in cryptographic backend to initialize.
+ */
+enum class BackendKind : std::uint8_t {
+    Auto = 0,   ///< Pick the default compiled-in backend.
+    Sodium = 1, ///< `libsodium` backend (`XChaCha20-Poly1305`, `Argon2id`, `X-Wing`).
+};
+
+/**
  * @brief Configuration for selecting the built-in cryptographic backend.
- *
- * Reserved for future backend preference flags (e.g. hardware AES-GCM).
  */
 struct BackendConfig {
-    // Reserved for future backend preference selection.
+    BackendKind backend = BackendKind::Auto; ///< Requested cryptographic backend.
 };
 
 /**

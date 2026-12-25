@@ -72,11 +72,7 @@ int main() {
         return 1;
     }
 
-    // Always wipe raw secret keys before exit.
-    fenc::fallback_secure_zero(alice_sk);
-    fenc::fallback_secure_zero(bob_sk);
-    fenc::fallback_secure_zero(eve_sk);
-
+    // SecretArray<N> automatically wipes itself on scope exit.
     std::cout << "X-Wing 2-recipient envelope (" << envelope_buf.size()
               << " B): Bob decrypted, Eve rejected\n";
     return 0;

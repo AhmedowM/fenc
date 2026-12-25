@@ -8,6 +8,7 @@
 #include <fenc/error.hpp>
 #include <fenc/ports.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -127,6 +128,63 @@ class SecretBuffer {
     std::size_t size_ = 0U;
     AllocatorPort alloc_{};
     void (*zero_fn_)(std::span<std::uint8_t>) noexcept = nullptr;
+};
+
+/**
+ * @brief Fixed-size, zero-heap-overhead RAII byte array that wipes itself on destruction.
+ *
+ * Non-copyable and movable to prevent accidental un-wiped secret copies; use @ref copy
+ * when an explicit duplicate is required.
+ * @tparam N Number of secret bytes.
+ */
+template <std::size_t N> class SecretArray {
+  public:
+    SecretArray() noexcept = default;
+
+    SecretArray(const SecretArray&) = delete;
+    SecretArray& operator=(const SecretArray&) = delete;
+
+    SecretArray(SecretArray&& other) noexcept : data_(other.data_) { other.wipe(); }
+
+    SecretArray& operator=(SecretArray&& other) noexcept {
+        if (this != &other) {
+            wipe();
+            data_ = other.data_;
+            other.wipe();
+        }
+        return *this;
+    }
+
+    ~SecretArray() noexcept { wipe(); }
+
+    /** @brief Returns an explicit copy of this secret array. */
+    [[nodiscard]] SecretArray copy() const noexcept {
+        SecretArray out;
+        out.data_ = data_;
+        return out;
+    }
+
+    /** @brief Overwrites all bytes with zeroes in a way the compiler cannot optimize away. */
+    void wipe() noexcept { fallback_secure_zero(data_); }
+
+    [[nodiscard]] std::span<std::uint8_t, N> span() noexcept { return data_; }
+    [[nodiscard]] std::span<const std::uint8_t, N> span() const noexcept { return data_; }
+    [[nodiscard]] operator std::span<std::uint8_t>() noexcept { return data_; }
+    [[nodiscard]] operator std::span<const std::uint8_t>() const noexcept { return data_; }
+    [[nodiscard]] operator std::span<std::uint8_t, N>() noexcept { return data_; }
+    [[nodiscard]] operator std::span<const std::uint8_t, N>() const noexcept { return data_; }
+    [[nodiscard]] std::uint8_t* data() noexcept { return data_.data(); }
+    [[nodiscard]] const std::uint8_t* data() const noexcept { return data_.data(); }
+    [[nodiscard]] static constexpr std::size_t size() noexcept { return N; }
+    [[nodiscard]] static constexpr bool empty() noexcept { return N == 0U; }
+    [[nodiscard]] std::uint8_t& operator[](std::size_t i) noexcept { return data_[i]; }
+    [[nodiscard]] const std::uint8_t& operator[](std::size_t i) const noexcept { return data_[i]; }
+    [[nodiscard]] bool operator==(const SecretArray& other) const noexcept {
+        return data_ == other.data_;
+    }
+
+  private:
+    std::array<std::uint8_t, N> data_{};
 };
 
 } // namespace fenc

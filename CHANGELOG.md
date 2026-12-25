@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-26
+
+### Changed (Breaking — pre-1.0, no deprecation shims)
+- Added `fenc::SecretArray<N>` in `include/fenc/secret.hpp` (non-copyable, movable, explicit `.copy()`, auto-wiping on drop) and switched `fenc::envelope::SecretKey`, `fenc::mlkem::SecretKey`, `fenc::mlkem::SharedSecret`, `fenc::sign::MlDsa65SecretKey`, and `fenc::sign::SlhDsa128fSecretKey` to use it.
+- Added `fenc::BackendKind` (`Auto`, `Sodium`) to `fenc::BackendConfig` (`include/fenc/backend.hpp`), rejecting unknown values with `Error::Unsupported`.
+- Unified `fenc::sign` onto `fenc::SignatureId`-dispatched entry points (`generate_keypair`, `sign_stream`, `verify_stream`, `wrap_signed_stream`, `verify_and_unwrap_signed_stream` with pinned `expected_alg`), removing the 6 algorithm-specific functions and old key aliases.
+
 ## [0.13.1] - 2026-12-26
 
 ### Changed

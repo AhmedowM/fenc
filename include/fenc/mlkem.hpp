@@ -1,7 +1,7 @@
 /**
  * @file mlkem.hpp
  * @brief Optional post-quantum FIPS 203 `ML-KEM-1024` key encapsulation mechanism
- *        (`FENC_WITH_OPENSSL=ON`).
+ *        (`FENC_WITH_OPENSSL=ON`, target `fenc::mlkem`).
  *
  * Backed strictly by native OpenSSL 3.5+ (never `liboqs` or `oqs-provider`).
  * Strictly outside `fenc_core`.
@@ -10,6 +10,7 @@
 #define FENC_MLKEM_HPP
 
 #include <fenc/error.hpp>
+#include <fenc/secret.hpp>
 
 #include <array>
 #include <cstddef>
@@ -32,14 +33,14 @@ inline constexpr std::size_t SharedSecretBytes = 32U;
 /** @brief `ML-KEM-1024` public key byte array. */
 using PublicKey = std::array<std::uint8_t, PublicKeyBytes>;
 
-/** @brief `ML-KEM-1024` secret key byte array. */
-using SecretKey = std::array<std::uint8_t, SecretKeyBytes>;
+/** @brief `ML-KEM-1024` RAII auto-wiping secret key. */
+using SecretKey = SecretArray<SecretKeyBytes>;
 
 /** @brief `ML-KEM-1024` ciphertext byte array. */
 using Ciphertext = std::array<std::uint8_t, CiphertextBytes>;
 
-/** @brief `ML-KEM-1024` shared secret byte array. */
-using SharedSecret = std::array<std::uint8_t, SharedSecretBytes>;
+/** @brief `ML-KEM-1024` RAII auto-wiping shared secret. */
+using SharedSecret = SecretArray<SharedSecretBytes>;
 
 /**
  * @brief Generates a fresh FIPS 203 `ML-KEM-1024` keypair via native OpenSSL 3.5+.
