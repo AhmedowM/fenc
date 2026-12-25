@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
 ### Added
 - Optional multi-recipient hybrid PQ `X-Wing` envelope layer (`FENC_BUILD_ENVELOPE=ON`, `include/fenc/envelope.hpp`, `src/envelope/envelope.cpp`, `cmake/envelope.cmake`) supporting up to 64 recipients with per-slot AEAD-authenticated DEK wrapping and `test_envelope`.
 - Gated `include/fenc/envelope.hpp` installation on `if(TARGET fenc_envelope)`.
