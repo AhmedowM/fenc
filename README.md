@@ -199,7 +199,7 @@ docs/           # SPEC.md and DEFERRED.md
 
 ## Development & testing
 
-- **Presets:** `dev`, `release`, `release-lto`, `minsize`, `minsize-lto`, `lite`, `lite-sodium`, `dev-clang`, `dev-msvc`, and `asan`.
+- **Presets:** `dev`, `release`, `release-lto`, `release-debug`, `minsize`, `minsize-lto`, `lite`, `lite-sodium`, `asan`, `ubsan`, `tsan`, `msan`, `fuzz`, `wasm`, and `android-{arm64-v8a,armeabi-v7a,x86,x86_64}`.
 - **Architecture gate:** `check_core_boundary` and `core_no_io` verify that `src/core/` stays free of OS, filesystem, console, and third-party dependencies.
 - **Formatting & lint:** Keep changes formatted with `.clang-format` and clean against `.clang-tidy`.
 - **Fuzzing:** On Linux/Clang, configure with `-DFENC_BUILD_FUZZ=ON -DFENC_USE_LIBFUZZER=ON` and `-fsanitize=address,undefined` to run `libFuzzer` directly.

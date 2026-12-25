@@ -36,6 +36,21 @@
       }
     },
     {
+      "name": "_android-base",
+      "hidden": true,
+      "inherits": ["_base-ninja"],
+      "toolchainFile": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ANDROID_PLATFORM": "android-26",
+        "FENC_WITH_SODIUM": "ON",
+        "FENC_SODIUM_ROOT": "$env{FENC_SODIUM_ROOT}",
+        "FENC_BUILD_C_API": "ON",
+        "FENC_BUILD_SHARED_C_API": "ON",
+        "FENC_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "dev",
       "displayName": "Dev (Debug, all targets + tests + fuzz smoke)",
       "inherits": ["_base-ninja", "_all-features"],
@@ -58,6 +73,15 @@
       "name": "release-lto",
       "displayName": "Release + LTO (all targets, no tests)",
       "inherits": ["release", "_lto"]
+    },
+    {
+      "name": "release-debug",
+      "displayName": "RelWithDebInfo (all targets, no tests)",
+      "inherits": ["_base-ninja", "_all-features"],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "FENC_BUILD_TESTS": "OFF"
+      }
     },
     {
       "name": "minsize",
@@ -94,7 +118,7 @@
     },
     {
       "name": "lite-sodium",
-      "displayName": "Lite + libsodium (core + sodium + C ABI, no OpenSSL/zstd/FS/CLI)",
+      "displayName": "Lite + libsodium (core + sodium + C ABI)",
       "inherits": ["lite"],
       "cacheVariables": {
         "FENC_WITH_SODIUM": "ON",
@@ -102,35 +126,92 @@
       }
     },
     {
-      "name": "dev-clang",
-      "displayName": "Dev Clang (Debug, all targets + tests + fuzz smoke)",
-      "inherits": ["dev"],
-      "cacheVariables": {
-        "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++"
-      }
-    },
-    {
-      "name": "dev-msvc",
-      "displayName": "Dev MSVC (Visual Studio 18 2026, all targets + tests via vcpkg)",
-      "generator": "Visual Studio 18 2026",
-      "architecture": "x64",
-      "binaryDir": "${sourceDir}/build/${presetName}",
-      "inherits": ["_all-features"],
-      "cacheVariables": {
-        "FENC_BUILD_TESTS": "ON",
-        "FENC_BUILD_FUZZ": "ON",
-        "VCPKG_MANIFEST_FEATURES": "openssl;zstd"
-      }
-    },
-    {
       "name": "asan",
-      "displayName": "ASan + UBSan (Clang Debug, all targets + tests + fuzz smoke)",
-      "inherits": ["dev-clang"],
+      "displayName": "ASan + UBSan (Debug, all targets + tests + fuzz smoke)",
+      "inherits": ["dev"],
       "cacheVariables": {
         "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "ubsan",
+      "displayName": "UBSan (Debug, all targets + tests + fuzz smoke)",
+      "inherits": ["dev"],
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-fsanitize=undefined -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=undefined -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=undefined"
+      }
+    },
+    {
+      "name": "tsan",
+      "displayName": "TSan (Debug, all targets + tests + fuzz smoke)",
+      "inherits": ["dev"],
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread"
+      }
+    },
+    {
+      "name": "msan",
+      "displayName": "MSan (Debug, all targets + tests + fuzz smoke)",
+      "inherits": ["dev"],
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-fsanitize=memory -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=memory -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=memory"
+      }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "libFuzzer + ASan/UBSan (Linux/Clang)",
+      "inherits": ["asan"],
+      "cacheVariables": {
+        "FENC_USE_LIBFUZZER": "ON"
+      }
+    },
+    {
+      "name": "wasm",
+      "displayName": "WebAssembly (Emscripten, core + libsodium + C ABI)",
+      "inherits": ["lite-sodium"],
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "FENC_SODIUM_ROOT": "$env{FENC_SODIUM_ROOT}"
+      }
+    },
+    {
+      "name": "android-arm64-v8a",
+      "displayName": "Android arm64-v8a (API 26, shared C ABI)",
+      "inherits": ["_android-base"],
+      "cacheVariables": {
+        "ANDROID_ABI": "arm64-v8a"
+      }
+    },
+    {
+      "name": "android-armeabi-v7a",
+      "displayName": "Android armeabi-v7a (API 26, shared C ABI)",
+      "inherits": ["_android-base"],
+      "cacheVariables": {
+        "ANDROID_ABI": "armeabi-v7a"
+      }
+    },
+    {
+      "name": "android-x86",
+      "displayName": "Android x86 (API 26, shared C ABI)",
+      "inherits": ["_android-base"],
+      "cacheVariables": {
+        "ANDROID_ABI": "x86"
+      }
+    },
+    {
+      "name": "android-x86_64",
+      "displayName": "Android x86_64 (API 26, shared C ABI)",
+      "inherits": ["_android-base"],
+      "cacheVariables": {
+        "ANDROID_ABI": "x86_64"
       }
     }
   ],
@@ -138,35 +219,28 @@
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
     { "name": "release-lto", "configurePreset": "release-lto" },
+    { "name": "release-debug", "configurePreset": "release-debug" },
     { "name": "minsize", "configurePreset": "minsize" },
     { "name": "minsize-lto", "configurePreset": "minsize-lto" },
     { "name": "lite", "configurePreset": "lite" },
     { "name": "lite-sodium", "configurePreset": "lite-sodium" },
-    { "name": "dev-clang", "configurePreset": "dev-clang" },
-    { "name": "dev-msvc", "configurePreset": "dev-msvc", "configuration": "Debug" },
-    { "name": "asan", "configurePreset": "asan" }
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "ubsan", "configurePreset": "ubsan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "msan", "configurePreset": "msan" },
+    { "name": "fuzz", "configurePreset": "fuzz" },
+    { "name": "wasm", "configurePreset": "wasm" },
+    { "name": "android-arm64-v8a", "configurePreset": "android-arm64-v8a" },
+    { "name": "android-armeabi-v7a", "configurePreset": "android-armeabi-v7a" },
+    { "name": "android-x86", "configurePreset": "android-x86" },
+    { "name": "android-x86_64", "configurePreset": "android-x86_64" }
   ],
   "testPresets": [
-    {
-      "name": "dev",
-      "configurePreset": "dev",
-      "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "dev-clang",
-      "configurePreset": "dev-clang",
-      "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "dev-msvc",
-      "configurePreset": "dev-msvc",
-      "configuration": "Debug",
-      "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "asan",
-      "configurePreset": "asan",
-      "output": { "outputOnFailure": true }
-    }
+    { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
+    { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } },
+    { "name": "ubsan", "configurePreset": "ubsan", "output": { "outputOnFailure": true } },
+    { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true } },
+    { "name": "msan", "configurePreset": "msan", "output": { "outputOnFailure": true } },
+    { "name": "fuzz", "configurePreset": "fuzz", "output": { "outputOnFailure": true } }
   ]
 }
