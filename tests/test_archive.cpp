@@ -249,6 +249,42 @@ void test_limits_and_malformed() noexcept {
         auto st_trunc = ar_trunc.begin();
         check(!st_trunc.has_value() && st_trunc.error() == fenc::Error::Format);
     }
+
+    // Truncated entry payload mid-stream fails Format.
+    {
+        auto trunc = skip_w.data;
+        if (trunc.size() > 10U) {
+            trunc.resize(trunc.size() / 2U);
+        }
+        VecReader r_mid{trunc};
+        fenc::archive::ArchiveReader ar_mid{r_mid};
+        check(ar_mid.begin().has_value());
+        auto st_e = ar_mid.next_entry(pbuf, meta);
+        if (st_e.has_value() && meta.kind == fenc::archive::EntryKind::File) {
+            VecWriter drop{};
+            auto st_d = ar_mid.read_entry_data(drop);
+            check(!st_d.has_value() && st_d.error() == fenc::Error::Format);
+        } else {
+            check(!st_e.has_value() && st_e.error() == fenc::Error::Format);
+        }
+    }
+
+    // Directory entry with non-zero size fails Format.
+    {
+        std::vector<std::uint8_t> bad_dir = {
+            'F', 'A', 'R', 'C', 1, // Magic + Version
+            2,                     // EntryKind::Directory
+            1, 0,                  // path_len = 1 (LE u16)
+            'd',                   // path = "d"
+            0, 0, 0, 0,            // mode = 0 (LE u32)
+            1, 0, 0, 0, 0, 0, 0, 0 // size = 1 (INVALID for Directory)
+        };
+        VecReader r_dir{bad_dir};
+        fenc::archive::ArchiveReader ar_dir{r_dir};
+        check(ar_dir.begin().has_value());
+        auto st_dir = ar_dir.next_entry(pbuf, meta);
+        check(!st_dir.has_value() && st_dir.error() == fenc::Error::Format);
+    }
 }
 
 } // namespace

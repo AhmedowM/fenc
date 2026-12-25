@@ -101,6 +101,8 @@ _run_expect_nonzero("decrypt-missing-src" decrypt "${WORK_DIR}/nope.fenc" "${_ba
 _run_expect_nonzero("verify-invalid-max-mem" verify "${_enc}" --key-file "${_key}" --max-mem-kib abc)
 _run_expect_nonzero("encrypt-invalid-chunk-size" encrypt "${_plain}" "${_bad_dec}" --key-file "${_key}" --chunk-size 1)
 _run_expect_nonzero("encrypt-bad-kdf-flag" encrypt "${_plain}" "${_bad_dec}" --key-file "${_key}" --kdf-mem-kib nope)
+_run_expect_nonzero("encrypt-mfa-missing-keyfile" encrypt "${_plain}" "${_bad_dec}" --mfa)
+_run_expect_nonzero("decrypt-mfa-missing-keyfile" decrypt "${_enc}" "${_bad_dec}" --mfa)
 
 # Custom --chunk-size round-trip check
 set(_enc_chunk "${WORK_DIR}/input_chunk.fenc")

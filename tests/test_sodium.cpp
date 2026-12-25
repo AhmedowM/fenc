@@ -269,6 +269,54 @@ void test_xwing_round_trip() noexcept {
     check(!bad_kem.has_value() && bad_kem.error() == fenc::Error::Auth);
 }
 
+void test_scratch_buffer_boundaries() noexcept {
+    auto engine = fenc::EngineFactory::make_default();
+    check(engine.has_value());
+
+    constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
+    constexpr std::size_t ExactScratch = 2U * Chunk + fenc::limits::AeadTagBytes;
+    const std::array<std::uint8_t, fenc::limits::KeyBytes> key = {7, 6, 5, 4, 3, 2, 1};
+    const std::array<std::uint8_t, 32> plain = {1, 2, 3, 4, 5, 6, 7, 8};
+
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), Chunk);
+    check(max_ct.has_value());
+    std::vector<std::uint8_t> cipher(*max_ct);
+    std::vector<std::uint8_t> scratch(ExactScratch);
+
+    // 1 byte too small scratch transparently falls back to AllocatorPort and succeeds.
+    fenc::EncryptOptions eopts{};
+    eopts.key_mode = fenc::KeyMode::RawKey256;
+    eopts.chunk_size = Chunk;
+    eopts.secret = key;
+    eopts.scratch = std::span<std::uint8_t>{scratch.data(), ExactScratch - 1U};
+    auto fallback_enc = engine->encrypt_buffer(eopts, plain, cipher);
+    check(fallback_enc.has_value() && *fallback_enc == *max_ct);
+
+    // Exact scratch succeeds on encrypt.
+    eopts.scratch = scratch;
+    auto written = engine->encrypt_buffer(eopts, plain, cipher);
+    check(written.has_value() && *written == *max_ct);
+
+    std::array<std::uint8_t, 32> out{};
+    fenc::DecryptOptions dopts{};
+    dopts.key_mode = fenc::KeyMode::RawKey256;
+    dopts.secret = key;
+
+    // 1 byte too small scratch transparently falls back to AllocatorPort and succeeds.
+    dopts.scratch = std::span<std::uint8_t>{scratch.data(), ExactScratch - 1U};
+    auto d_fallback = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(d_fallback.has_value() && *d_fallback == plain.size() && out == plain);
+
+    // Exact scratch succeeds on decrypt.
+    dopts.scratch = scratch;
+    auto d_ok = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(d_ok.has_value() && *d_ok == plain.size() && out == plain);
+}
+
 } // namespace
 
 int main() {
@@ -277,5 +325,6 @@ int main() {
     test_password_keyfile_mfa();
     test_real_raw_key_round_trip();
     test_xwing_round_trip();
+    test_scratch_buffer_boundaries();
     return g_failures == 0 ? 0 : 1;
 }
