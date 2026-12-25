@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+### Added
+- Optional `vcpkg.json` features `openssl` (OpenSSL 3.5+) and `zstd` so default builds stay lightweight.
+- Optional post-quantum `ML-DSA-65` (FIPS 204) detached `.sig` signature layer (`FENC_WITH_OPENSSL=ON`, `include/fenc/sign.hpp`, `src/sign_openssl/sign_openssl.cpp`, `cmake/sign_openssl.cmake`) backed strictly by native OpenSSL 3.5+ (no `liboqs`).
+- Added `test_sign` verifying keygen, detached sign/verify, wrong key, tampered payload, tampered signature, and bad magic.
+- Gated `include/fenc/sign.hpp` installation on `if(TARGET fenc_sign_openssl)`.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

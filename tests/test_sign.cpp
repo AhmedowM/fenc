@@ -1,0 +1,128 @@
+#include <fenc/backend.hpp>
+#include <fenc/sign.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+
+void check_impl(bool cond, int line, const char* expr) noexcept {
+    if (!cond) {
+        std::fprintf(stderr, "test_sign failure at line %d: %s\n", line, expr);
+        ++g_failures;
+    }
+}
+
+#define check(cond) check_impl((cond), __LINE__, #cond)
+
+class VecWriter final : public fenc::Writer {
+  public:
+    std::vector<std::uint8_t> data{};
+    fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
+        data.insert(data.end(), src.begin(), src.end());
+        return {};
+    }
+};
+
+class VecReader final : public fenc::Reader {
+  public:
+    explicit VecReader(std::span<const std::uint8_t> src) noexcept : data_(src) {}
+    fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
+        const std::size_t rem = data_.size() - pos_;
+        const std::size_t n = rem < dst.size() ? rem : dst.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            dst[i] = data_[pos_ + i];
+        }
+        pos_ += n;
+        return n;
+    }
+
+  private:
+    std::span<const std::uint8_t> data_;
+    std::size_t pos_ = 0U;
+};
+
+void test_mldsa65_detached_round_trip() noexcept {
+    auto crypto = fenc::Backend::get_default();
+    check(crypto.has_value());
+    const auto alloc = fenc::Allocator::system();
+
+    fenc::sign::PublicKey pk{};
+    fenc::sign::SecretKey sk{};
+    fenc::sign::PublicKey wrong_pk{};
+    fenc::sign::SecretKey wrong_sk{};
+    check(fenc::sign::generate_mldsa65_keypair(pk, sk).has_value());
+    check(fenc::sign::generate_mldsa65_keypair(wrong_pk, wrong_sk).has_value());
+
+    std::vector<std::uint8_t> payload(50000U);
+    for (std::size_t i = 0; i < payload.size(); ++i) {
+        payload[i] = static_cast<std::uint8_t>((i * 73U + 19U) & 0xFFU);
+    }
+
+    VecReader r_in{payload};
+    VecWriter sig_out{};
+    check(fenc::sign::sign_stream(**crypto, alloc, sk, r_in, sig_out).has_value());
+    check(sig_out.data.size() == fenc::sign::DetachedSigBytes);
+
+    // Valid verify.
+    {
+        VecReader r_data{payload};
+        VecReader r_sig{sig_out.data};
+        check(fenc::sign::verify_stream(**crypto, alloc, pk, r_data, r_sig).has_value());
+    }
+
+    // Wrong public key fails Auth.
+    {
+        VecReader r_data{payload};
+        VecReader r_sig{sig_out.data};
+        auto st = fenc::sign::verify_stream(**crypto, alloc, wrong_pk, r_data, r_sig);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Tampered payload fails Auth.
+    {
+        auto bad_data = payload;
+        if (!bad_data.empty()) {
+            bad_data[123] ^= 0x01U;
+        }
+        VecReader r_data{bad_data};
+        VecReader r_sig{sig_out.data};
+        auto st = fenc::sign::verify_stream(**crypto, alloc, pk, r_data, r_sig);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Tampered signature byte fails Auth.
+    {
+        auto bad_sig = sig_out.data;
+        if (bad_sig.size() > 10U) {
+            bad_sig[10] ^= 0xFFU;
+        }
+        VecReader r_data{payload};
+        VecReader r_sig{bad_sig};
+        auto st = fenc::sign::verify_stream(**crypto, alloc, pk, r_data, r_sig);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Bad magic fails Format.
+    {
+        auto bad_magic = sig_out.data;
+        if (!bad_magic.empty()) {
+            bad_magic[0] ^= 0xFFU;
+        }
+        VecReader r_data{payload};
+        VecReader r_sig{bad_magic};
+        auto st = fenc::sign::verify_stream(**crypto, alloc, pk, r_data, r_sig);
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
+}
+
+} // namespace
+
+int main() {
+    test_mldsa65_detached_round_trip();
+    return g_failures == 0 ? 0 : 1;
+}

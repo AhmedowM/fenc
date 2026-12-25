@@ -20,6 +20,9 @@ endif()
 if(TARGET fenc_envelope)
     list(APPEND _fenc_install_targets fenc_envelope)
 endif()
+if(TARGET fenc_sign_openssl)
+    list(APPEND _fenc_install_targets fenc_sign_openssl)
+endif()
 
 install(TARGETS ${_fenc_install_targets}
     EXPORT fencTargets
@@ -69,6 +72,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "io.hpp" EXCLUDE
     PATTERN "archive.hpp" EXCLUDE
     PATTERN "envelope.hpp" EXCLUDE
+    PATTERN "sign.hpp" EXCLUDE
 )
 
 if(TARGET fenc_io)
@@ -85,6 +89,12 @@ endif()
 
 if(TARGET fenc_envelope)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/envelope.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
+    )
+endif()
+
+if(TARGET fenc_sign_openssl)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/sign.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()

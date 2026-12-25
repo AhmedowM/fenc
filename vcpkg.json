@@ -1,10 +1,24 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "fenc",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Misuse-resistant, PQ-ready C++23 streaming encryption library",
   "builtin-baseline": "9818f30a97c7d9a6e00fc86708cd065773d16ec8",
   "dependencies": [
     "libsodium"
-  ]
+  ],
+  "features": {
+    "openssl": {
+      "description": "Native OpenSSL 3.5+ backend for FIPS 204 ML-DSA-65 post-quantum signatures",
+      "dependencies": [
+        "openssl"
+      ]
+    },
+    "zstd": {
+      "description": "Optional single-pass streaming zstd compression layer (fenc::compress)",
+      "dependencies": [
+        "zstd"
+      ]
+    }
+  }
 }
