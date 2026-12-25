@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
+### Added
+- Optional single-pass streaming `zstd` compression layer (`FENC_WITH_ZSTD=ON`, `include/fenc/compress.hpp`, `src/compress/compress.cpp`, `cmake/compress.cmake`) using `ZSTD_compressStream2` / `ZSTD_decompressStream` in constant memory with a hard `max_decompressed_bytes` bomb cap.
+- Added `test_compress` verifying round-trip compression, bomb cap rejection (`Error::NoMem`), empty streams, corrupted frames, and `compress -> encrypt -> decrypt -> decompress` composition.
+- Gated `include/fenc/compress.hpp` installation on `if(TARGET fenc_compress)`.
+
 ## [0.9.0] - 2026-12-25
 
 ### Added

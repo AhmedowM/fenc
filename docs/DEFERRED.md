@@ -13,7 +13,7 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Digital signatures (`ML-DSA-65`, optional `SLH-DSA`)** | v0.8.0 detached + v0.9.0 embedded (implemented behind `FENC_WITH_OPENSSL`) | `include/fenc/sign.hpp` + `src/sign_openssl/` | Native OpenSSL 3.5+ FIPS 204 `ML-DSA-65` (no `liboqs`, no `Ed25519`). |
 | **Multi-recipient envelopes** | v0.7.0 (implemented behind `FENC_BUILD_ENVELOPE`) | `include/fenc/envelope.hpp` + `src/envelope/` | Up to 64 `X-Wing` recipients wrapping a random 256-bit DEK (`FENV` v1). |
 | **Entry-Stream directory/archive layer (`fenc_archive`)** | v0.5.0 (implemented behind `FENC_BUILD_ARCHIVE`) | `include/fenc/archive.hpp` + `src/archive/` | Pure `Reader`/`Writer` framing with strict path/traversal & cap validation (no symlinks). |
-| **Optional `zstd` compression layer (`FENC_WITH_ZSTD`)** | v2 | `compression_id = 0x01` | Outside core; pipeline enforces compress-then-encrypt + decompression bomb cap. |
+| **Optional `zstd` compression layer (`FENC_WITH_ZSTD`)** | v0.10.0 (implemented behind `FENC_WITH_ZSTD`) | `include/fenc/compress.hpp` + `src/compress/` | Single-pass streaming `zstd` with hard `max_decompressed_bytes` bomb cap. |
 | **Second crypto backend (`OpenSSL` / `AES-256-GCM` hardware accel)** | v2 | `aead_id = 0x02` via `CryptoPort` | For AES-NI / ARMv8 Crypto Extensions throughput if benchmarks demand it. |
 | **WASM build preset & JS/TS wrapper** | v2 | Streaming/buffer core + `AllocatorPort` | Core avoids OS/exceptions/RTTI by design. |
 | **Mobile bindings (Android Kotlin/JNI, iOS Swift) + toolchains** | v2 | Built over secondary C ABI | Hardware keystore integration examples. |

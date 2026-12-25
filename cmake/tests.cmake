@@ -114,6 +114,16 @@ if(FENC_WITH_OPENSSL AND FENC_WITH_SODIUM)
     add_test(NAME test_sign COMMAND test_sign)
 endif()
 
+# 8e. Optional streaming zstd compression tests
+if(FENC_WITH_ZSTD AND FENC_WITH_SODIUM)
+    add_executable(test_compress
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_compress.cpp"
+    )
+    target_link_libraries(test_compress PRIVATE fenc::compress fenc::crypto_sodium)
+    fenc_apply_cxx_flags(test_compress)
+    add_test(NAME test_compress COMMAND test_compress)
+endif()
+
 # 9. Optional desktop CLI smoke tests
 if(FENC_BUILD_CLI)
     add_test(NAME cli_version COMMAND fenc_cli --version)
