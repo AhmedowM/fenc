@@ -102,7 +102,10 @@ void test_multi_recipient_round_trip() noexcept {
     // Tampered preamble count / magic must fail Format.
     {
         auto bad = env.data;
-        bad[0] ^= 0xFFU;
+        check(!bad.empty());
+        if (!bad.empty()) {
+            bad[0] ^= 0xFFU;
+        }
         VecReader r{bad};
         VecWriter out{};
         auto st = fenc::envelope::decrypt_multi_recipient(
