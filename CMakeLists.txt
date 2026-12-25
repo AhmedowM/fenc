@@ -59,3 +59,4 @@ if(FENC_BUILD_FUZZ)
 endif()
 
 include(install)
+include(packaging)

@@ -41,8 +41,16 @@ jobs:
           ./build/fuzz_stream  -runs=10000 -max_len=4096
 
   linux-gcc-shared:
-    name: Linux (GCC + shared C ABI + install)
-    runs-on: ubuntu-latest
+    name: Linux ${{ matrix.arch }} (GCC + shared C ABI + install)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +67,7 @@ jobs:
           cmake --install build --prefix "${{ runner.temp }}/fenc-install"
 
   macos-clang:
-    name: macOS (Clang + F_FULLFSYNC)
+    name: macOS arm64 (Clang + F_FULLFSYNC)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -76,34 +84,61 @@ jobs:
           ctest --test-dir build --output-on-failure
 
   windows-msvc:
-    name: Windows (MSVC + vcpkg)
-    runs-on: windows-latest
+    name: Windows ${{ matrix.arch }} (MSVC + vcpkg)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            cmake_arch: x64
+          - arch: arm64
+            runner: windows-11-arm
+            cmake_arch: ARM64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Ensure vcpkg registry contains pinned baseline
+        shell: pwsh
+        run: |
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          if ((git -C $root rev-parse --is-shallow-repository) -eq 'true') {
+            git -C $root fetch --unshallow origin
+          } else {
+            git -C $root fetch origin
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Configure, build & test
         shell: pwsh
         run: |
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
-          cmake -B build -A x64 -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
+          cmake -B build -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON `
             -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  android-arm64-core:
-    name: Android arm64-v8a (core cross-compile)
+  android-core:
+    name: Android ${{ matrix.abi }} (core cross-compile)
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86, x86_64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Build fenc_core for Android API 26
+      - name: Build fenc_core for Android API 26 (${{ matrix.abi }})
         run: |
           cmake -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 \
             -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF
           cmake --build build-android
 

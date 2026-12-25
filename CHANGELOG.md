@@ -8,9 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Cross-platform `CPack` packaging module (`cmake/packaging.cmake`) used by both release workflows.
+- Expanded CI and release matrices to include Linux `arm64`, Windows `arm64`, and all 4 Android ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
 - Full Doxygen API documentation across all public headers under `include/fenc/`.
 - Repository `.clang-tidy` configuration and updated `.clang-format` for C++23.
 - Mandatory public API documentation, formatting, and static-analysis rules in `AGENTS.md` and `CONTRIBUTING.md`.
+
+### Fixed
+- Windows CI/Release workflows now fetch the `vcpkg` registry baseline on shallow clones and fail fast on non-zero `$LASTEXITCODE`.
 
 ## [0.3.1] - 2026-12-24
 

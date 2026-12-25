@@ -8,32 +8,40 @@ permissions:
   contents: write
 
 jobs:
-  build-linux-x86_64:
-    name: Package Linux x86_64
-    runs-on: ubuntu-latest
+  package-linux:
+    name: Package Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config libsodium-dev
-      - name: Build, test, install & archive
+      - name: Build, test & package (CPack)
         run: |
           VER="${GITHUB_REF_NAME#v}"
-          PKG="fenc-${VER}-linux-x86_64"
+          PKG="fenc-${VER}-linux-${{ matrix.arch }}"
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON \
+            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build
           ctest --test-dir build --output-on-failure
-          cmake --install build --prefix "dist/${PKG}"
-          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          cpack --config build/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-linux-x86_64
+          name: dist-linux-${{ matrix.arch }}
           path: dist/*.tar.gz
 
-  build-macos-arm64:
+  package-macos:
     name: Package macOS arm64
     runs-on: macos-latest
     steps:
@@ -42,71 +50,99 @@ jobs:
           fetch-depth: 0
       - name: Install dependencies
         run: brew install ninja pkg-config libsodium
-      - name: Build, test, install & archive
+      - name: Build, test & package (CPack)
         run: |
           VER="${GITHUB_REF_NAME#v}"
           PKG="fenc-${VER}-macos-arm64"
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON \
+            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build
           ctest --test-dir build --output-on-failure
-          cmake --install build --prefix "dist/${PKG}"
-          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          cpack --config build/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist-macos-arm64
           path: dist/*.tar.gz
 
-  build-windows-x64:
-    name: Package Windows x64
-    runs-on: windows-latest
+  package-windows:
+    name: Package Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            cmake_arch: x64
+          - arch: arm64
+            runner: windows-11-arm
+            cmake_arch: ARM64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Build, test, install & archive
+      - name: Ensure vcpkg registry contains pinned baseline
+        shell: pwsh
+        run: |
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          if ((git -C $root rev-parse --is-shallow-repository) -eq 'true') {
+            git -C $root fetch --unshallow origin
+          } else {
+            git -C $root fetch origin
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build, test & package (CPack)
         shell: pwsh
         run: |
           $ver = $env:GITHUB_REF_NAME -replace '^v', ''
-          $pkg = "fenc-$ver-windows-x64"
+          $pkg = "fenc-$ver-windows-${{ matrix.arch }}"
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
-          cmake -B build -A x64 -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
+          cmake -B build -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON `
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON `
+            -DCPACK_PACKAGE_FILE_NAME="$pkg"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Release --output-on-failure
-          cmake --install build --config Release --prefix "dist/$pkg"
-          Compress-Archive -Path "dist/$pkg" -DestinationPath "dist/$pkg.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cpack --config build/CPackConfig.cmake -C Release -G ZIP -B dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-windows-x64
+          name: dist-windows-${{ matrix.arch }}
           path: dist/*.zip
 
-  build-android-arm64:
-    name: Package Android arm64-v8a (core)
+  package-android:
+    name: Package Android ${{ matrix.abi }} (core)
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86, x86_64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Build, install & archive
+      - name: Build & package (CPack)
         run: |
           VER="${GITHUB_REF_NAME#v}"
-          PKG="fenc-${VER}-android-arm64-core"
+          PKG="fenc-${VER}-android-${{ matrix.abi }}-core"
           cmake -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 \
+            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF \
+            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build-android
-          cmake --install build-android --prefix "dist/${PKG}"
-          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          cpack --config build-android/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-android-arm64-core
+          name: dist-android-${{ matrix.abi }}-core
           path: dist/*.tar.gz
 
-  build-wasm32:
+  package-wasm32:
     name: Package WebAssembly (core)
     runs-on: ubuntu-latest
     steps:
@@ -114,15 +150,15 @@ jobs:
         with:
           fetch-depth: 0
       - uses: mymindstorm/setup-emsdk@v14
-      - name: Build, install & archive
+      - name: Build & package (CPack)
         run: |
           VER="${GITHUB_REF_NAME#v}"
           PKG="fenc-${VER}-wasm32-core"
           emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF
+            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=OFF \
+            -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build-wasm
-          cmake --install build-wasm --prefix "dist/${PKG}"
-          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          cpack --config build-wasm/CPackConfig.cmake -G TGZ -B dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist-wasm32-core
@@ -131,11 +167,11 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs:
-      - build-linux-x86_64
-      - build-macos-arm64
-      - build-windows-x64
-      - build-android-arm64
-      - build-wasm32
+      - package-linux
+      - package-macos
+      - package-windows
+      - package-android
+      - package-wasm32
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
