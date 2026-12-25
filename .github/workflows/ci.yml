@@ -151,9 +151,9 @@ jobs:
           make install
       - name: Build fenc for Android API 26 (${{ matrix.abi }})
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
           FENC_SODIUM_ROOT: ${{ github.workspace }}/sodium-prefix
         run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
           cmake --preset android-${{ matrix.abi }}
           cmake --build --preset android-${{ matrix.abi }}
 
