@@ -4,14 +4,18 @@
 find_package(zstd CONFIG QUIET)
 if(TARGET zstd::libzstd)
     set(_fenc_zstd_target zstd::libzstd)
+    set(_fenc_zstd_mode "config")
 elseif(TARGET zstd::libzstd_static)
     set(_fenc_zstd_target zstd::libzstd_static)
+    set(_fenc_zstd_mode "config")
 elseif(TARGET zstd::libzstd_shared)
     set(_fenc_zstd_target zstd::libzstd_shared)
+    set(_fenc_zstd_mode "config")
 else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
     set(_fenc_zstd_target PkgConfig::ZSTD)
+    set(_fenc_zstd_mode "pkgconfig")
 endif()
 
 add_library(fenc_compress STATIC

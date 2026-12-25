@@ -11,7 +11,7 @@ optional `fenc` target is not installed.
 | `02_buffer_encrypt.cpp` | `fenc::crypto_sodium` | `EngineFactory::make_default()`, raw 256-bit key in-memory encrypt/decrypt, header inspection, tamper detection |
 | `03_password_mfa_stream.cpp` | `fenc::crypto_sodium` | Streaming `Password` + `keyfile` MFA, `max_mem_kib` enforcement, `verify_stream` |
 | `04_xwing_envelope.cpp` | `fenc::envelope`, `fenc::crypto_sodium` | Hybrid PQ `X-Wing` (`X25519 + ML-KEM-768`) single- and multi-recipient envelopes |
-| `05_mldsa65_sign.cpp` | `fenc::sign_openssl`, `fenc::crypto_sodium` | FIPS 204 `ML-DSA-65` detached `.sig` and embedded `"FSGE"` signed containers |
+| `05_mldsa65_sign.cpp` | `fenc::sign`, `fenc::crypto_sodium` | FIPS 204 `ML-DSA-65` detached `.sig` and embedded `"FSGE"` signed containers |
 | `06_archive_compress_encrypt.cpp` | `fenc::archive`, `fenc::compress`, `fenc::crypto_sodium` | Full `archive -> zstd compress -> encrypt -> decrypt -> decompress -> extract` pipeline |
 | `07_c_api_consumer.c` | `fenc::c_api` | Secondary C11 ABI (`fenc.h`) buffer, stream verification, and `X-Wing` keygen |
 

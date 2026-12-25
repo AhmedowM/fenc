@@ -1,4 +1,54 @@
 @PACKAGE_INIT@
 
+include(CMakeFindDependencyMacro)
+
+set(_fenc_sodium_mode "@FENC_EXPORT_SODIUM_MODE@")
+set(_fenc_sodium_lib_name "@FENC_EXPORT_SODIUM_LIB_NAME@")
+set(_fenc_with_openssl "@FENC_EXPORT_WITH_OPENSSL@")
+set(_fenc_zstd_mode "@FENC_EXPORT_ZSTD_MODE@")
+
+if(_fenc_sodium_mode STREQUAL "vcpkg")
+    find_dependency(unofficial-sodium CONFIG)
+elseif(_fenc_sodium_mode STREQUAL "config")
+    find_dependency(libsodium CONFIG)
+elseif(_fenc_sodium_mode STREQUAL "pkgconfig")
+    find_dependency(PkgConfig)
+    pkg_check_modules(LIBSODIUM REQUIRED IMPORTED_TARGET libsodium)
+endif()
+
+if(_fenc_with_openssl)
+    find_dependency(OpenSSL 3.5 COMPONENTS Crypto)
+endif()
+
+if(_fenc_zstd_mode STREQUAL "config")
+    find_dependency(zstd CONFIG)
+elseif(_fenc_zstd_mode STREQUAL "pkgconfig")
+    find_dependency(PkgConfig)
+    pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/fencTargets.cmake")
+
+if(_fenc_sodium_mode STREQUAL "root" AND TARGET fenc::crypto_sodium)
+    set(_fenc_sodium_path "")
+    if(_fenc_sodium_lib_name AND EXISTS "${PACKAGE_PREFIX_DIR}/lib/${_fenc_sodium_lib_name}")
+        set(_fenc_sodium_path "${PACKAGE_PREFIX_DIR}/lib/${_fenc_sodium_lib_name}")
+    else()
+        find_library(_fenc_sodium_path NAMES sodium libsodium
+            HINTS "${PACKAGE_PREFIX_DIR}/lib"
+        )
+    endif()
+    if(_fenc_sodium_path)
+        set_property(TARGET fenc::crypto_sodium APPEND PROPERTY
+            INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:${_fenc_sodium_path}>"
+        )
+    endif()
+    unset(_fenc_sodium_path)
+endif()
+
+unset(_fenc_sodium_mode)
+unset(_fenc_sodium_lib_name)
+unset(_fenc_with_openssl)
+unset(_fenc_zstd_mode)
+
 check_required_components(fenc)
