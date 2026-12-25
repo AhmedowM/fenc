@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-26
+
+### Changed
+- Split `fenc::mlkem` into its own CMake target (`fenc_mlkem_openssl` / `EXPORT_NAME mlkem`) under `FENC_WITH_OPENSSL`.
+- Extracted shared internal helpers `src/common/wire.hpp` (`read_exact`, `*_u{16,32,64}_le`) and `src/sign_openssl/ossl_util.hpp` (`UniquePtr` + OpenSSL deleters), eliminating duplication across `archive.cpp`, `envelope.cpp`, `sign_openssl.cpp`, and `mlkem_openssl.cpp`.
+- Added `.gitattributes` to normalize line endings (`eol=lf`, CRLF for Windows scripts).
+- Cleaned stale comments in `include/fenc/types.hpp` and updated `README.md` status/C ABI scope note.
+- Added `examples/08_ecc_erasure.cpp` (`fenc::ecc` Reed-Solomon `4+2` erasure recovery).
+
 ## [0.13.0] - 2026-12-25
 
 ### Added

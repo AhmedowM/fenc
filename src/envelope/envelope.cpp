@@ -1,5 +1,7 @@
 #include <fenc/envelope.hpp>
 
+#include "../common/wire.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -11,36 +13,15 @@ namespace fenc::envelope {
 
 namespace {
 
+using wire::get_u16_le;
+using wire::put_u16_le;
+using wire::read_exact;
+
 constexpr std::size_t PreambleBytes = 7U; // Magic(4) + Version(1) + Count(2)
 constexpr std::size_t SlotBytes =
     limits::XWingCiphertextBytes + limits::StreamHeaderBytes + limits::KeyBytes +
     limits::AeadTagBytes;
 constexpr std::size_t WrapAadBytes = PreambleBytes + 2U; // Preamble || recipient_index(u16 LE)
-
-void put_u16_le(std::span<std::uint8_t, 2> dst, std::uint16_t v) noexcept {
-    dst[0] = static_cast<std::uint8_t>(v & 0xFFU);
-    dst[1] = static_cast<std::uint8_t>((v >> 8U) & 0xFFU);
-}
-
-std::uint16_t get_u16_le(std::span<const std::uint8_t, 2> src) noexcept {
-    return static_cast<std::uint16_t>(src[0]) |
-           static_cast<std::uint16_t>(static_cast<std::uint16_t>(src[1]) << 8U);
-}
-
-Status read_exact(Reader& r, std::span<std::uint8_t> dst) noexcept {
-    std::size_t off = 0U;
-    while (off < dst.size()) {
-        auto got = r.read(dst.subspan(off));
-        if (!got.has_value()) {
-            return std::unexpected(got.error());
-        }
-        if (*got == 0U) {
-            return std::unexpected(Error::Format);
-        }
-        off += *got;
-    }
-    return {};
-}
 
 struct KeyWiper {
     CryptoPort& crypto;

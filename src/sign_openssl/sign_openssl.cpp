@@ -1,5 +1,8 @@
 #include <fenc/sign.hpp>
 
+#include "../common/wire.hpp"
+#include "ossl_util.hpp"
+
 #include <openssl/evp.h>
 #include <openssl/opensslv.h>
 
@@ -17,6 +20,14 @@ namespace fenc::sign {
 
 namespace {
 
+using ossl::MdCtxDeleter;
+using ossl::PkeyCtxDeleter;
+using ossl::PkeyDeleter;
+using ossl::UniquePtr;
+using wire::get_u64_le;
+using wire::put_u64_le;
+using wire::read_exact;
+
 constexpr std::array<std::uint8_t, 16> SigDomain = {
     'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '6', '5', '-', 'v', '1', '\0'
 };
@@ -25,73 +36,6 @@ constexpr std::array<std::uint8_t, 25> EmbeddedSigDomain = {
     'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
 };
 constexpr std::size_t IoChunkBytes = 16384U;
-
-void put_u64_le(std::span<std::uint8_t, 8> dst, std::uint64_t v) noexcept {
-    for (std::size_t i = 0; i < 8U; ++i) {
-        dst[i] = static_cast<std::uint8_t>((v >> (i * 8U)) & 0xFFU);
-    }
-}
-
-std::uint64_t get_u64_le(std::span<const std::uint8_t, 8> src) noexcept {
-    std::uint64_t v = 0U;
-    for (std::size_t i = 0; i < 8U; ++i) {
-        v |= static_cast<std::uint64_t>(src[i]) << (i * 8U);
-    }
-    return v;
-}
-
-struct PkeyDeleter {
-    void operator()(EVP_PKEY* p) const noexcept {
-        if (p != nullptr) {
-            EVP_PKEY_free(p);
-        }
-    }
-};
-
-struct PkeyCtxDeleter {
-    void operator()(EVP_PKEY_CTX* p) const noexcept {
-        if (p != nullptr) {
-            EVP_PKEY_CTX_free(p);
-        }
-    }
-};
-
-struct MdCtxDeleter {
-    void operator()(EVP_MD_CTX* p) const noexcept {
-        if (p != nullptr) {
-            EVP_MD_CTX_free(p);
-        }
-    }
-};
-
-template <typename T, typename D>
-class UniquePtr {
-  public:
-    explicit UniquePtr(T* p = nullptr) noexcept : p_(p) {}
-    UniquePtr(const UniquePtr&) = delete;
-    UniquePtr& operator=(const UniquePtr&) = delete;
-    ~UniquePtr() noexcept { D{}(p_); }
-    T* get() const noexcept { return p_; }
-    explicit operator bool() const noexcept { return p_ != nullptr; }
-
-  private:
-    T* p_;
-};
-
-Status read_exact(Reader& r, std::span<std::uint8_t> dst) noexcept {
-    std::size_t off = 0U;
-    while (off < dst.size()) {
-        auto got = r.read(dst.subspan(off));
-        if (!got.has_value()) {
-            return std::unexpected(got.error());
-        }
-        if (*got == 0U) {
-            return std::unexpected(Error::Format);
-        }
-        off += *got;
-    }
-    return {};
-}
 
 Status hash_stream_with_domain(
     CryptoPort& crypto,

@@ -1,5 +1,7 @@
 #include <fenc/mlkem.hpp>
 
+#include "ossl_util.hpp"
+
 #include <openssl/evp.h>
 #include <openssl/opensslv.h>
 
@@ -13,35 +15,9 @@ namespace fenc::mlkem {
 
 namespace {
 
-struct PkeyDeleter {
-    void operator()(EVP_PKEY* p) const noexcept {
-        if (p != nullptr) {
-            EVP_PKEY_free(p);
-        }
-    }
-};
-
-struct PkeyCtxDeleter {
-    void operator()(EVP_PKEY_CTX* p) const noexcept {
-        if (p != nullptr) {
-            EVP_PKEY_CTX_free(p);
-        }
-    }
-};
-
-template <typename T, typename D>
-class UniquePtr {
-  public:
-    explicit UniquePtr(T* p = nullptr) noexcept : p_(p) {}
-    UniquePtr(const UniquePtr&) = delete;
-    UniquePtr& operator=(const UniquePtr&) = delete;
-    ~UniquePtr() noexcept { D{}(p_); }
-    T* get() const noexcept { return p_; }
-    explicit operator bool() const noexcept { return p_ != nullptr; }
-
-  private:
-    T* p_;
-};
+using ossl::PkeyCtxDeleter;
+using ossl::PkeyDeleter;
+using ossl::UniquePtr;
 
 } // namespace
 

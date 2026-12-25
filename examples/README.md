@@ -14,6 +14,7 @@ optional `fenc` target is not installed.
 | `05_mldsa65_sign.cpp` | `fenc::sign`, `fenc::crypto_sodium` | FIPS 204 `ML-DSA-65` detached `.sig` and embedded `"FSGE"` signed containers |
 | `06_archive_compress_encrypt.cpp` | `fenc::archive`, `fenc::compress`, `fenc::crypto_sodium` | Full `archive -> zstd compress -> encrypt -> decrypt -> decompress -> extract` pipeline |
 | `07_c_api_consumer.c` | `fenc::c_api` | Secondary C11 ABI (`fenc.h`) buffer, stream verification, and `X-Wing` keygen |
+| `08_ecc_erasure.cpp` | `fenc::ecc` | Pure C++23 `GF(2^8)` Cauchy Reed-Solomon `(4+2)` erasure encoding and recovery |
 
 ## Build & Run
 

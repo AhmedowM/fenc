@@ -15,8 +15,7 @@ namespace fenc {
  * @brief Identifies the container payload framing mode recorded in the authenticated header.
  */
 enum class PayloadMode : std::uint8_t {
-    RawBlob = 1, ///< Unstructured byte stream (v1 default).
-    // EntryStream = 2, // Reserved for v2 directory archiving layer.
+    RawBlob = 1, ///< Unstructured byte stream (v1 default; directory archives use `fenc::archive`).
 };
 
 /**
@@ -41,8 +40,7 @@ enum class AeadId : std::uint8_t {
  * @note Compression is performed outside `fenc_core`; this tag prevents silent mismatch.
  */
 enum class CompressionId : std::uint8_t {
-    None = 0, ///< No compression applied.
-    // Zstd = 1, // Reserved for optional external zstd compression layer.
+    None = 0, ///< No compression applied (external streaming `zstd` uses `fenc::compress`).
 };
 
 /**

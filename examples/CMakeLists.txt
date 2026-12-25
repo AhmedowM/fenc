@@ -63,3 +63,10 @@ if(TARGET fenc::c_api)
 else()
     message(STATUS "Skipping 07_c_api_consumer (fenc::c_api not installed)")
 endif()
+
+# 08: Requires GF(2^8) Reed-Solomon erasure-coding layer
+if(TARGET fenc::ecc)
+    fenc_add_example(08_ecc_erasure 08_ecc_erasure.cpp fenc::ecc)
+else()
+    message(STATUS "Skipping 08_ecc_erasure (fenc::ecc not installed)")
+endif()
