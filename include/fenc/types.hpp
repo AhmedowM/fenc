@@ -23,9 +23,9 @@ enum class PayloadMode : std::uint8_t {
  * @brief Identifies how the 256-bit data encryption key is derived or supplied.
  */
 enum class KeyMode : std::uint8_t {
-    Password = 1,  ///< Derived from passphrase bytes via Argon2id.
-    RawKey256 = 2, ///< Caller-supplied 32-byte symmetric key.
-    // HybridXWing = 3, // Reserved for v2 X25519 + ML-KEM-768 hybrid KEM.
+    Password = 1,    ///< Derived from passphrase bytes via Argon2id.
+    RawKey256 = 2,   ///< Caller-supplied 32-byte symmetric key.
+    HybridXWing = 3, ///< Hybrid post-quantum KEM (`X25519 + ML-KEM-768`).
 };
 
 /**

@@ -409,4 +409,18 @@ void fenc_memzero(void* ptr, size_t len) {
     }
 }
 
+fenc_error fenc_xwing_keypair(fenc_ctx* ctx, uint8_t* out_pk, uint8_t* out_sk) {
+    if (ctx == nullptr || out_pk == nullptr || out_sk == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto st = engine.generate_xwing_keypair(
+        std::span<std::uint8_t, fenc::limits::XWingPublicKeyBytes>{
+            out_pk, fenc::limits::XWingPublicKeyBytes},
+        std::span<std::uint8_t, fenc::limits::XWingSecretKeyBytes>{
+            out_sk, fenc::limits::XWingSecretKeyBytes}
+    );
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+}
+
 } // extern "C"

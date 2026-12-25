@@ -205,6 +205,70 @@ void test_password_keyfile_mfa() noexcept {
     check(!bad_kf.has_value() && bad_kf.error() == fenc::Error::Auth);
 }
 
+void test_xwing_round_trip() noexcept {
+    auto engine = fenc::EngineFactory::make_default();
+    check(engine.has_value());
+
+    std::array<std::uint8_t, fenc::limits::XWingPublicKeyBytes> pk{};
+    std::array<std::uint8_t, fenc::limits::XWingSecretKeyBytes> sk{};
+    std::array<std::uint8_t, fenc::limits::XWingPublicKeyBytes> pk2{};
+    std::array<std::uint8_t, fenc::limits::XWingSecretKeyBytes> sk2{};
+    check(engine->generate_xwing_keypair(pk, sk).has_value());
+    check(engine->generate_xwing_keypair(pk2, sk2).has_value());
+
+    const std::array<std::uint8_t, 24> plain = {
+        'p', 'q', '-', 'x', 'w', 'i', 'n', 'g', '-', 'h', 'y', 'b',
+        'r', 'i', 'd', '-', 'e', 'n', 'v', 'e', 'l', 'o', 'p', 'e'
+    };
+
+    auto max_ct = fenc::Engine::max_encrypted_size(
+        plain.size(), fenc::limits::MinChunkSize, fenc::KeyMode::HybridXWing
+    );
+    check(max_ct.has_value());
+    std::vector<std::uint8_t> cipher(*max_ct);
+
+    fenc::EncryptOptions eopts{};
+    eopts.key_mode = fenc::KeyMode::HybridXWing;
+    eopts.chunk_size = fenc::limits::MinChunkSize;
+    eopts.secret = pk;
+
+    auto written = engine->encrypt_buffer(eopts, plain, cipher);
+    check(written.has_value() && *written == *max_ct);
+
+    // Inspect header reports HybridXWing.
+    fenc::SpanReader hr{std::span<const std::uint8_t>{cipher.data(), *written}};
+    auto info = fenc::Engine::inspect_header(hr);
+    check(info.has_value() && info->key_mode == fenc::KeyMode::HybridXWing);
+
+    // Decrypt succeeds with matching secret key.
+    std::array<std::uint8_t, 24> out{};
+    fenc::DecryptOptions dopts{};
+    dopts.key_mode = fenc::KeyMode::HybridXWing;
+    dopts.secret = sk;
+    auto pt_len = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(pt_len.has_value() && *pt_len == plain.size() && out == plain);
+
+    // Wrong secret key must fail Auth.
+    dopts.secret = sk2;
+    auto wrong_sk = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
+    );
+    check(!wrong_sk.has_value() && wrong_sk.error() == fenc::Error::Auth);
+
+    // Tampered X-Wing KEM ciphertext byte must fail Auth.
+    dopts.secret = sk;
+    auto tampered = cipher;
+    if (tampered.size() > fenc::limits::FullHeaderBytes + 10U) {
+        tampered[fenc::limits::FullHeaderBytes + 10U] ^= 0x01U;
+    }
+    auto bad_kem = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
+    );
+    check(!bad_kem.has_value() && bad_kem.error() == fenc::Error::Auth);
+}
+
 } // namespace
 
 int main() {
@@ -212,5 +276,6 @@ int main() {
     test_real_password_round_trip();
     test_password_keyfile_mfa();
     test_real_raw_key_round_trip();
+    test_xwing_round_trip();
     return g_failures == 0 ? 0 : 1;
 }

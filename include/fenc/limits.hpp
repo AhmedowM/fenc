@@ -55,6 +55,15 @@ inline constexpr std::uint32_t DefaultKdfParallelism =
 inline constexpr std::uint32_t MinKdfMemKiB =
     8U * 1024U; ///< Minimum allowed Argon2id memory (8 MiB).
 
+inline constexpr std::size_t XWingPublicKeyBytes =
+    1216U; ///< X-Wing (`X25519 + ML-KEM-768`) recipient public key size.
+inline constexpr std::size_t XWingSecretKeyBytes =
+    32U; ///< X-Wing compact seed-based recipient secret key size.
+inline constexpr std::size_t XWingCiphertextBytes =
+    1120U; ///< X-Wing KEM encapsulation ciphertext size.
+inline constexpr std::size_t XWingSharedSecretBytes =
+    32U; ///< X-Wing derived shared secret size (256-bit).
+
 } // namespace limits
 
 } // namespace fenc

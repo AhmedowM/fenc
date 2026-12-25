@@ -76,7 +76,17 @@ class Engine {
      */
     [[nodiscard]] static Result<std::size_t>
     max_encrypted_size(std::size_t plain_len,
-                       std::uint32_t chunk_size = limits::DefaultChunkSize) noexcept;
+                       std::uint32_t chunk_size = limits::DefaultChunkSize,
+                       KeyMode key_mode = KeyMode::Password) noexcept;
+
+    /**
+     * @brief Generates a hybrid post-quantum X-Wing (`X25519 + ML-KEM-768`) recipient keypair.
+     */
+    [[nodiscard]] Status
+    generate_xwing_keypair(std::span<std::uint8_t, limits::XWingPublicKeyBytes> out_pk,
+                           std::span<std::uint8_t, limits::XWingSecretKeyBytes> out_sk) const noexcept {
+        return crypto_.xwing_keypair(out_pk, out_sk);
+    }
 
     /**
      * @brief Reads and validates only the 64-byte metadata header from @p reader.

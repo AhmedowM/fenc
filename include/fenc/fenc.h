@@ -65,9 +65,15 @@ typedef enum fenc_payload_mode {
 
 /** @brief Key derivation or supply mode. */
 typedef enum fenc_key_mode {
-    FENC_KEY_PASSWORD = 1, /**< Argon2id-derived key from passphrase bytes. */
-    FENC_KEY_RAW_256 = 2   /**< Caller-supplied 32-byte key. */
+    FENC_KEY_PASSWORD = 1,     /**< Argon2id-derived key from passphrase bytes. */
+    FENC_KEY_RAW_256 = 2,      /**< Caller-supplied 32-byte key. */
+    FENC_KEY_HYBRID_XWING = 3  /**< Hybrid post-quantum KEM (`X25519 + ML-KEM-768`). */
 } fenc_key_mode;
+
+/** @brief X-Wing (`X25519 + ML-KEM-768`) byte-size constants. */
+#define FENC_XWING_PUBLIC_KEY_BYTES 1216U
+#define FENC_XWING_SECRET_KEY_BYTES 32U
+#define FENC_XWING_CIPHERTEXT_BYTES 1120U
 
 /** @brief Authenticated streaming cipher identifier. */
 typedef enum fenc_aead_id {
@@ -202,6 +208,14 @@ FENC_API fenc_error fenc_decrypt_buffer(fenc_ctx* ctx, const fenc_decrypt_opts* 
 
 /** @brief Securely zeroes @p len bytes at @p ptr in a way the compiler cannot optimize away. */
 FENC_API void fenc_memzero(void* ptr, size_t len);
+
+/**
+ * @brief Generates a hybrid post-quantum X-Wing (`X25519 + ML-KEM-768`) keypair.
+ * @param ctx Context created by @ref fenc_ctx_create.
+ * @param[out] out_pk Buffer receiving `FENC_XWING_PUBLIC_KEY_BYTES` (1216 bytes).
+ * @param[out] out_sk Buffer receiving `FENC_XWING_SECRET_KEY_BYTES` (32 bytes).
+ */
+FENC_API fenc_error fenc_xwing_keypair(fenc_ctx* ctx, uint8_t* out_pk, uint8_t* out_sk);
 
 #ifdef __cplusplus
 }

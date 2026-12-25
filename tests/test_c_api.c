@@ -461,6 +461,56 @@ static void test_custom_allocator(void) {
     CHECK(oom_ctx == NULL);
 }
 
+static void test_xwing_hybrid_pq(fenc_ctx* ctx) {
+    uint8_t pk[FENC_XWING_PUBLIC_KEY_BYTES];
+    uint8_t sk[FENC_XWING_SECRET_KEY_BYTES];
+    uint8_t sk_wrong[FENC_XWING_SECRET_KEY_BYTES];
+    uint8_t pk_wrong[FENC_XWING_PUBLIC_KEY_BYTES];
+
+    CHECK(fenc_xwing_keypair(NULL, pk, sk) == FENC_E_USAGE);
+    CHECK(fenc_xwing_keypair(ctx, NULL, sk) == FENC_E_USAGE);
+    CHECK(fenc_xwing_keypair(ctx, pk, NULL) == FENC_E_USAGE);
+    CHECK(fenc_xwing_keypair(ctx, pk, sk) == FENC_OK);
+    CHECK(fenc_xwing_keypair(ctx, pk_wrong, sk_wrong) == FENC_OK);
+
+    const uint8_t plain[] = "hybrid-pq-xwing-c-api";
+    const size_t plain_len = sizeof(plain) - 1U;
+    const size_t ct_cap =
+        fenc_encrypt_max_size(plain_len, 65536U) + FENC_XWING_CIPHERTEXT_BYTES;
+    uint8_t* cipher = (uint8_t*)malloc(ct_cap);
+    uint8_t out[64];
+    CHECK(cipher != NULL);
+
+    fenc_encrypt_opts eopts;
+    memset(&eopts, 0, sizeof(eopts));
+    eopts.key_mode = FENC_KEY_HYBRID_XWING;
+    eopts.chunk_size = 65536U;
+    eopts.secret = pk;
+    eopts.secret_len = sizeof(pk);
+
+    size_t ct_written = 0;
+    CHECK(fenc_encrypt_buffer(ctx, &eopts, plain, plain_len, cipher, ct_cap, &ct_written) ==
+          FENC_OK);
+    CHECK(ct_written == ct_cap);
+
+    fenc_decrypt_opts dopts;
+    memset(&dopts, 0, sizeof(dopts));
+    dopts.key_mode = FENC_KEY_HYBRID_XWING;
+    dopts.secret = sk;
+    dopts.secret_len = sizeof(sk);
+
+    size_t pt_written = 0;
+    CHECK(fenc_decrypt_buffer(ctx, &dopts, cipher, ct_written, out, sizeof(out), &pt_written) ==
+          FENC_OK);
+    CHECK(pt_written == plain_len && memcmp(out, plain, plain_len) == 0);
+
+    dopts.secret = sk_wrong;
+    CHECK(fenc_decrypt_buffer(ctx, &dopts, cipher, ct_written, out, sizeof(out), &pt_written) ==
+          FENC_E_AUTH);
+
+    free(cipher);
+}
+
 int main(void) {
     test_metadata_and_null_guards();
 
@@ -472,6 +522,7 @@ int main(void) {
         test_buffer_raw_key_and_errors(ctx);
         test_stream_inspect_and_io_errors(ctx);
         test_password_mode_and_mem_cap(ctx);
+        test_xwing_hybrid_pq(ctx);
         fenc_ctx_destroy(ctx);
     }
 

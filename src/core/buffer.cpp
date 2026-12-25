@@ -29,7 +29,8 @@ Status SpanWriter::write(std::span<const std::uint8_t> src) noexcept {
 
 Result<std::size_t> Engine::max_encrypted_size(
     std::size_t plain_len,
-    std::uint32_t chunk_size
+    std::uint32_t chunk_size,
+    KeyMode key_mode
 ) noexcept {
     if (chunk_size < limits::MinChunkSize || chunk_size > limits::MaxChunkSize) {
         return std::unexpected(Error::Format);
@@ -43,6 +44,11 @@ Result<std::size_t> Engine::max_encrypted_size(
     std::size_t total = 0;
     if (!codec::checked_add(limits::FullHeaderBytes, trailer_record_size, total)) {
         return std::unexpected(Error::Format);
+    }
+    if (key_mode == KeyMode::HybridXWing) {
+        if (!codec::checked_add(total, limits::XWingCiphertextBytes, total)) {
+            return std::unexpected(Error::Format);
+        }
     }
     if (!codec::checked_add(total, plain_len, total)) {
         return std::unexpected(Error::Format);

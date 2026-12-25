@@ -246,6 +246,46 @@ class CryptoPort {
     create_stream_decryptor(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
                             std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header,
                             AllocatorPort alloc) noexcept = 0;
+
+    /**
+     * @brief Generates a hybrid post-quantum X-Wing (`X25519 + ML-KEM-768`) keypair.
+     * @return @ref Error::Unsupported if the backend does not implement X-Wing.
+     */
+    [[nodiscard]] virtual Status
+    xwing_keypair(std::span<std::uint8_t, limits::XWingPublicKeyBytes> out_pk,
+                  std::span<std::uint8_t, limits::XWingSecretKeyBytes> out_sk) noexcept {
+        (void)out_pk;
+        (void)out_sk;
+        return std::unexpected(Error::Unsupported);
+    }
+
+    /**
+     * @brief Encapsulates a 256-bit shared secret to @p pk using X-Wing.
+     * @return @ref Error::Unsupported if the backend does not implement X-Wing.
+     */
+    [[nodiscard]] virtual Status
+    xwing_enc(std::span<std::uint8_t, limits::XWingCiphertextBytes> out_ct,
+              std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
+              std::span<const std::uint8_t, limits::XWingPublicKeyBytes> pk) noexcept {
+        (void)out_ct;
+        (void)out_ss;
+        (void)pk;
+        return std::unexpected(Error::Unsupported);
+    }
+
+    /**
+     * @brief Decapsulates a 256-bit shared secret from @p ct using @p sk via X-Wing.
+     * @return @ref Error::Unsupported if the backend does not implement X-Wing.
+     */
+    [[nodiscard]] virtual Status
+    xwing_dec(std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
+              std::span<const std::uint8_t, limits::XWingCiphertextBytes> ct,
+              std::span<const std::uint8_t, limits::XWingSecretKeyBytes> sk) noexcept {
+        (void)out_ss;
+        (void)ct;
+        (void)sk;
+        return std::unexpected(Error::Unsupported);
+    }
 };
 
 } // namespace fenc

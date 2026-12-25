@@ -60,6 +60,7 @@ Status validate_header(const HeaderInfo& info,
         }
         return {};
     case KeyMode::RawKey256:
+    case KeyMode::HybridXWing:
         if (info.kdf.mem_kib != 0U || info.kdf.iterations != 0U || info.kdf.parallelism != 0U) {
             return std::unexpected(Error::Format);
         }

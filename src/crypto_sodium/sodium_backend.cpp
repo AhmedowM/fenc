@@ -23,6 +23,14 @@ static_assert(crypto_generichash_BYTES == limits::DigestBytes,
               "libsodium BLAKE2b-256 digest size mismatch");
 static_assert(crypto_pwhash_SALTBYTES == limits::SaltBytes,
               "libsodium Argon2id salt size mismatch");
+static_assert(crypto_kem_xwing_PUBLICKEYBYTES == limits::XWingPublicKeyBytes,
+              "libsodium X-Wing public key size mismatch");
+static_assert(crypto_kem_xwing_SECRETKEYBYTES == limits::XWingSecretKeyBytes,
+              "libsodium X-Wing secret key size mismatch");
+static_assert(crypto_kem_xwing_CIPHERTEXTBYTES == limits::XWingCiphertextBytes,
+              "libsodium X-Wing ciphertext size mismatch");
+static_assert(crypto_kem_xwing_SHAREDSECRETBYTES == limits::XWingSharedSecretBytes,
+              "libsodium X-Wing shared secret size mismatch");
 
 void* std_alloc(void*, std::size_t size) noexcept {
     return std::malloc(size);
@@ -300,6 +308,38 @@ public:
             return std::unexpected(st.error());
         }
         return handle;
+    }
+
+    Status xwing_keypair(
+        std::span<std::uint8_t, limits::XWingPublicKeyBytes> out_pk,
+        std::span<std::uint8_t, limits::XWingSecretKeyBytes> out_sk
+    ) noexcept override {
+        if (crypto_kem_xwing_keypair(out_pk.data(), out_sk.data()) != 0) {
+            return std::unexpected(Error::Internal);
+        }
+        return {};
+    }
+
+    Status xwing_enc(
+        std::span<std::uint8_t, limits::XWingCiphertextBytes> out_ct,
+        std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
+        std::span<const std::uint8_t, limits::XWingPublicKeyBytes> pk
+    ) noexcept override {
+        if (crypto_kem_xwing_enc(out_ct.data(), out_ss.data(), pk.data()) != 0) {
+            return std::unexpected(Error::Internal);
+        }
+        return {};
+    }
+
+    Status xwing_dec(
+        std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
+        std::span<const std::uint8_t, limits::XWingCiphertextBytes> ct,
+        std::span<const std::uint8_t, limits::XWingSecretKeyBytes> sk
+    ) noexcept override {
+        if (crypto_kem_xwing_dec(out_ss.data(), ct.data(), sk.data()) != 0) {
+            return std::unexpected(Error::Auth);
+        }
+        return {};
     }
 };
 

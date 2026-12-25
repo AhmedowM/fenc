@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Hybrid post-quantum public-key recipient encryption (`X-Wing`: `X25519 + ML-KEM-768`, `KeyMode::HybridXWing = 3`) backed natively by `libsodium 1.0.22`.
+- Added `Engine::generate_xwing_keypair`, `CryptoPort::xwing_{keypair,enc,dec}`, `limits::XWing*` constants, and optional `key_mode` parameter on `Engine::max_encrypted_size`.
+- Added `FENC_KEY_HYBRID_XWING`, `FENC_XWING_*` byte-size macros, and `fenc_xwing_keypair` to `include/fenc/fenc.h`.
+- Added X-Wing round-trip, header-inspection, wrong-key, and tampered-KEM-ciphertext tests to `test_sodium` and `test_c_api`.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

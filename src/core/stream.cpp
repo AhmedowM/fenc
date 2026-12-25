@@ -176,7 +176,7 @@ Status Engine::encrypt_stream(
         if (auto st = crypto.random_bytes(salt); !st.has_value()) {
             return st;
         }
-    } else if (opts.key_mode == KeyMode::RawKey256) {
+    } else if (opts.key_mode == KeyMode::RawKey256 || opts.key_mode == KeyMode::HybridXWing) {
         info.kdf = KdfParams::none();
     } else {
         return std::unexpected(Error::Unsupported);
@@ -201,11 +201,22 @@ Status Engine::encrypt_stream(
         ~KeyWiper() noexcept { c.secure_zero(k); }
     } key_wiper{crypto, key};
 
-    if (auto st = derive_or_copy_key(
-            crypto, alloc, opts.key_mode, opts.secret, opts.keyfile, salt, info.kdf,
-            opts.max_mem_kib, key
-        );
-        !st.has_value()) {
+    std::array<std::uint8_t, limits::XWingCiphertextBytes> kem_ct{};
+    if (opts.key_mode == KeyMode::HybridXWing) {
+        if (!opts.keyfile.empty() || opts.secret.size() != limits::XWingPublicKeyBytes) {
+            return std::unexpected(Error::Usage);
+        }
+        const auto pk_span =
+            std::span<const std::uint8_t, limits::XWingPublicKeyBytes>{
+                opts.secret.data(), limits::XWingPublicKeyBytes};
+        if (auto st = crypto.xwing_enc(kem_ct, key, pk_span); !st.has_value()) {
+            return st;
+        }
+    } else if (auto st = derive_or_copy_key(
+                   crypto, alloc, opts.key_mode, opts.secret, opts.keyfile, salt, info.kdf,
+                   opts.max_mem_kib, key
+               );
+               !st.has_value()) {
         return st;
     }
 
@@ -223,9 +234,14 @@ Status Engine::encrypt_stream(
         return std::unexpected(work.error());
     }
 
-    // Write full 88-byte authenticated header.
+    // Write full 88-byte authenticated header (plus 1120-byte X-Wing ciphertext if HybridXWing).
     if (auto st = writer.write(full_header); !st.has_value()) {
         return st;
+    }
+    if (opts.key_mode == KeyMode::HybridXWing) {
+        if (auto st = writer.write(kem_ct); !st.has_value()) {
+            return st;
+        }
     }
 
     // Stream plaintext chunks as TAG_MESSAGE records.
@@ -307,11 +323,25 @@ Status Engine::decrypt_stream(
         ~KeyWiper() noexcept { c.secure_zero(k); }
     } key_wiper{crypto, key};
 
-    if (auto st = derive_or_copy_key(
-            crypto, alloc, parsed->info.key_mode, opts.secret, opts.keyfile, parsed->salt,
-            parsed->info.kdf, opts.max_mem_kib, key
-        );
-        !st.has_value()) {
+    if (parsed->info.key_mode == KeyMode::HybridXWing) {
+        if (!opts.keyfile.empty() || opts.secret.size() != limits::XWingSecretKeyBytes) {
+            return std::unexpected(Error::Usage);
+        }
+        std::array<std::uint8_t, limits::XWingCiphertextBytes> kem_ct{};
+        if (auto st = codec::read_exact(reader, kem_ct); !st.has_value()) {
+            return st;
+        }
+        const auto sk_span =
+            std::span<const std::uint8_t, limits::XWingSecretKeyBytes>{
+                opts.secret.data(), limits::XWingSecretKeyBytes};
+        if (auto st = crypto.xwing_dec(key, kem_ct, sk_span); !st.has_value()) {
+            return st;
+        }
+    } else if (auto st = derive_or_copy_key(
+                   crypto, alloc, parsed->info.key_mode, opts.secret, opts.keyfile, parsed->salt,
+                   parsed->info.kdf, opts.max_mem_kib, key
+               );
+               !st.has_value()) {
         return st;
     }
 
