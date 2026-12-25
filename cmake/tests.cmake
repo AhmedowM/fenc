@@ -104,12 +104,12 @@ if(FENC_BUILD_ENVELOPE AND FENC_WITH_SODIUM)
     add_test(NAME test_envelope COMMAND test_envelope)
 endif()
 
-# 8d. Optional ML-DSA-65 detached signature tests (OpenSSL 3.5+)
+# 8d. Optional PQ signature (ML-DSA-65, SLH-DSA-SHA2-128f) and ML-KEM-1024 tests (OpenSSL 3.5+)
 if(FENC_WITH_OPENSSL AND FENC_WITH_SODIUM)
     add_executable(test_sign
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_sign.cpp"
     )
-    target_link_libraries(test_sign PRIVATE fenc::sign fenc::crypto_sodium)
+    target_link_libraries(test_sign PRIVATE fenc::sign fenc::mlkem fenc::crypto_sodium)
     fenc_apply_cxx_flags(test_sign)
     add_test(NAME test_sign COMMAND test_sign)
 endif()
