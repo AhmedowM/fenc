@@ -1,5 +1,11 @@
 # fenc
 
+[![CI](https://github.com/AhmedowM/fenc/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmedowM/fenc/actions/workflows/ci.yml)
+[![Release](https://github.com/AhmedowM/fenc/actions/workflows/release.yml/badge.svg)](https://github.com/AhmedowM/fenc/actions/workflows/release.yml)
+[![Sanitizers & Fuzz](https://github.com/AhmedowM/fenc/actions/workflows/sanitizers-fuzz.yml/badge.svg)](https://github.com/AhmedowM/fenc/actions/workflows/sanitizers-fuzz.yml)
+![C++23](https://img.shields.io/badge/C%2B%2B-23-blue)
+![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C)
+
 Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
 > **Status:** `v0.11.0` — Core + `libsodium 1.0.22` + Password/MFA + Hybrid PQ `X-Wing` + Multi-Recipient `fenc::envelope` + Detached & Embedded `ML-DSA-65` (`fenc::sign`, OpenSSL 3.5+) + Streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc_archive` + WASM/Android bindings + static/shared C11 ABI + atomic FS adapter + CLI + fuzz targets + 10-target release packaging. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
@@ -118,6 +124,9 @@ Existing destination files are never overwritten (`Error::Exists`), and failed d
 ```cmake
 find_package(fenc CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE fenc::crypto_sodium)
+```
+
+For runnable end-to-end samples covering core basics, buffer & password+MFA streaming, `X-Wing` multi-recipient envelopes, `ML-DSA-65` signing, `archive -> compress -> encrypt` pipelines, and the C11 ABI, see [examples/](examples/README.md).
 # Optional: fenc::io, fenc::c_api (C11 ABI)
 ```
 
