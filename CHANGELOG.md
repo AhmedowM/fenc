@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-25
+
 ### Changed
 - **Breaking (C++23 API):** Removed `k*` prefixes from all public and internal constants in favor of `PascalCase` (e.g., `fenc::limits::DefaultChunkSize`, `fenc::version::String`).
 - Deduplicated CLI flag parsing and secret loading across `verify`, `encrypt`, and `decrypt`.
