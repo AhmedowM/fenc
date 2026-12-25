@@ -11,7 +11,7 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Fuzz targets (`fuzz/`)** | v1 (implemented behind `FENC_BUILD_FUZZ`) | `fuzz_header`, `fuzz_framing`, `fuzz_stream` | Portable smoke harness in CTest; `libFuzzer` + ASan/UBSan in GitHub Actions CI. |
 | **Hybrid PQ public-key recipients (`X-Wing`: `X25519 + ML-KEM-768`)** | v0.6.0 (implemented) | `key_mode = 0x03` (`KeyMode::HybridXWing`) | Single-recipient X-Wing KEM backed by `libsodium 1.0.22`; multi-recipient envelopes remain deferred. |
 | **Digital signatures (`ML-DSA-65`, optional `SLH-DSA`)** | v2 | `sig_id = 0x01` | Keeps v1 focused on confidentiality + integrity. |
-| **Multi-recipient envelopes** | v2 | Depends on public-key recipient header | Needed once public-key mode ships. |
+| **Multi-recipient envelopes** | v0.7.0 (implemented behind `FENC_BUILD_ENVELOPE`) | `include/fenc/envelope.hpp` + `src/envelope/` | Up to 64 `X-Wing` recipients wrapping a random 256-bit DEK (`FENV` v1). |
 | **Entry-Stream directory/archive layer (`fenc_archive`)** | v0.5.0 (implemented behind `FENC_BUILD_ARCHIVE`) | `include/fenc/archive.hpp` + `src/archive/` | Pure `Reader`/`Writer` framing with strict path/traversal & cap validation (no symlinks). |
 | **Optional `zstd` compression layer (`FENC_WITH_ZSTD`)** | v2 | `compression_id = 0x01` | Outside core; pipeline enforces compress-then-encrypt + decompression bomb cap. |
 | **Second crypto backend (`OpenSSL` / `AES-256-GCM` hardware accel)** | v2 | `aead_id = 0x02` via `CryptoPort` | For AES-NI / ARMv8 Crypto Extensions throughput if benchmarks demand it. |

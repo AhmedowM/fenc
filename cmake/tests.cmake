@@ -94,6 +94,16 @@ if(FENC_BUILD_ARCHIVE AND FENC_WITH_SODIUM)
     add_test(NAME test_archive COMMAND test_archive)
 endif()
 
+# 8c. Optional multi-recipient X-Wing envelope tests
+if(FENC_BUILD_ENVELOPE AND FENC_WITH_SODIUM)
+    add_executable(test_envelope
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_envelope.cpp"
+    )
+    target_link_libraries(test_envelope PRIVATE fenc::envelope fenc::crypto_sodium)
+    fenc_apply_cxx_flags(test_envelope)
+    add_test(NAME test_envelope COMMAND test_envelope)
+endif()
+
 # 9. Optional desktop CLI smoke tests
 if(FENC_BUILD_CLI)
     add_test(NAME cli_version COMMAND fenc_cli --version)

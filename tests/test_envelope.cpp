@@ -1,0 +1,130 @@
+#include <fenc/backend.hpp>
+#include <fenc/envelope.hpp>
+#include <fenc/fenc.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+
+void check_impl(bool cond, int line, const char* expr) noexcept {
+    if (!cond) {
+        std::fprintf(stderr, "test_envelope failure at line %d: %s\n", line, expr);
+        ++g_failures;
+    }
+}
+
+#define check(cond) check_impl((cond), __LINE__, #cond)
+
+class VecWriter final : public fenc::Writer {
+  public:
+    std::vector<std::uint8_t> data{};
+    fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
+        data.insert(data.end(), src.begin(), src.end());
+        return {};
+    }
+};
+
+class VecReader final : public fenc::Reader {
+  public:
+    explicit VecReader(std::span<const std::uint8_t> src) noexcept : data_(src) {}
+    fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
+        const std::size_t rem = data_.size() - pos_;
+        const std::size_t n = rem < dst.size() ? rem : dst.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            dst[i] = data_[pos_ + i];
+        }
+        pos_ += n;
+        return n;
+    }
+
+  private:
+    std::span<const std::uint8_t> data_;
+    std::size_t pos_ = 0U;
+};
+
+void test_multi_recipient_round_trip() noexcept {
+    auto crypto = fenc::Backend::get_default();
+    check(crypto.has_value());
+    const auto alloc = fenc::Allocator::system();
+    const fenc::Engine engine{**crypto, alloc};
+
+    std::array<fenc::envelope::PublicKey, 3> pks{};
+    std::array<fenc::envelope::SecretKey, 3> sks{};
+    for (std::size_t i = 0; i < 3U; ++i) {
+        check(engine.generate_xwing_keypair(pks[i], sks[i]).has_value());
+    }
+    fenc::envelope::PublicKey outsider_pk{};
+    fenc::envelope::SecretKey outsider_sk{};
+    check(engine.generate_xwing_keypair(outsider_pk, outsider_sk).has_value());
+
+    std::vector<std::uint8_t> plain(70000U);
+    for (std::size_t i = 0; i < plain.size(); ++i) {
+        plain[i] = static_cast<std::uint8_t>((i * 41U + 11U) & 0xFFU);
+    }
+
+    VecReader in{plain};
+    VecWriter env{};
+    fenc::envelope::EncryptOptions eopts{};
+    eopts.chunk_size = fenc::limits::MinChunkSize;
+    check(fenc::envelope::encrypt_multi_recipient(
+              **crypto, alloc, eopts, pks, in, env
+          )
+              .has_value());
+
+    // Every legitimate recipient must decrypt the exact payload.
+    fenc::envelope::DecryptOptions dopts{};
+    for (std::size_t i = 0; i < 3U; ++i) {
+        VecReader r{env.data};
+        VecWriter out{};
+        auto st = fenc::envelope::decrypt_multi_recipient(
+            **crypto, alloc, dopts, sks[i], r, out
+        );
+        check(st.has_value());
+        check(out.data == plain);
+    }
+
+    // Outsider must fail Auth.
+    {
+        VecReader r{env.data};
+        VecWriter out{};
+        auto st = fenc::envelope::decrypt_multi_recipient(
+            **crypto, alloc, dopts, outsider_sk, r, out
+        );
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Tampered preamble count / magic must fail Format.
+    {
+        auto bad = env.data;
+        bad[0] ^= 0xFFU;
+        VecReader r{bad};
+        VecWriter out{};
+        auto st = fenc::envelope::decrypt_multi_recipient(
+            **crypto, alloc, dopts, sks[0], r, out
+        );
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
+
+    // Empty recipient list rejected.
+    {
+        VecReader empty_in{plain};
+        VecWriter empty_out{};
+        auto st = fenc::envelope::encrypt_multi_recipient(
+            **crypto, alloc, eopts, {}, empty_in, empty_out
+        );
+        check(!st.has_value() && st.error() == fenc::Error::Usage);
+    }
+}
+
+} // namespace
+
+int main() {
+    test_multi_recipient_round_trip();
+    return g_failures == 0 ? 0 : 1;
+}

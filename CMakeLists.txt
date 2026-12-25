@@ -13,6 +13,7 @@ option(FENC_BUILD_C_API "Build secondary C ABI wrapper" OFF)
 option(FENC_BUILD_SHARED_C_API "Build secondary C ABI wrapper as a shared library" OFF)
 option(FENC_BUILD_FS "Build optional filesystem adapter" OFF)
 option(FENC_BUILD_ARCHIVE "Build optional Entry-Stream archive layer" OFF)
+option(FENC_BUILD_ENVELOPE "Build optional multi-recipient X-Wing envelope layer" OFF)
 option(FENC_BUILD_CLI "Build optional desktop CLI" OFF)
 option(FENC_BUILD_FUZZ "Build fuzz targets (header, framing, stream)" OFF)
 option(FENC_USE_LIBFUZZER "Link fuzz targets with libFuzzer + ASan/UBSan (Linux/Clang)" OFF)
@@ -49,6 +50,10 @@ endif()
 
 if(FENC_BUILD_ARCHIVE)
     include(archive)
+endif()
+
+if(FENC_BUILD_ENVELOPE)
+    include(envelope)
 endif()
 
 if(FENC_BUILD_CLI)

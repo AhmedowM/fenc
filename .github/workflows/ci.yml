@@ -42,7 +42,7 @@ jobs:
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_CLI=ON \
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON \
             -DFENC_BUILD_FUZZ=ON -DFENC_USE_LIBFUZZER=ON
           cmake --build build
       - name: Run CTest
@@ -83,7 +83,7 @@ jobs:
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
           cmake --build build
           ctest --test-dir build --output-on-failure
           cmake --install build --prefix "${{ runner.temp }}/fenc-install"
@@ -101,7 +101,7 @@ jobs:
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
           cmake --build build
           ctest --test-dir build --output-on-failure
 
@@ -141,7 +141,7 @@ jobs:
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           cmake -B build -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON `
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
