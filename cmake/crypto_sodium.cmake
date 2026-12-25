@@ -9,11 +9,13 @@ if(DEFINED FENC_SODIUM_ROOT AND NOT FENC_SODIUM_ROOT STREQUAL "")
     find_path(_fenc_sodium_inc sodium.h
         PATHS "${FENC_SODIUM_ROOT}/include"
         NO_DEFAULT_PATH
+        NO_CMAKE_FIND_ROOT_PATH
         REQUIRED
     )
     find_library(_fenc_sodium_lib NAMES sodium libsodium
         PATHS "${FENC_SODIUM_ROOT}/lib"
         NO_DEFAULT_PATH
+        NO_CMAKE_FIND_ROOT_PATH
         REQUIRED
     )
     add_library(fenc_sodium_imported UNKNOWN IMPORTED)
@@ -22,6 +24,7 @@ if(DEFINED FENC_SODIUM_ROOT AND NOT FENC_SODIUM_ROOT STREQUAL "")
         INTERFACE_INCLUDE_DIRECTORIES "${_fenc_sodium_inc}"
     )
     set(_fenc_sodium_target fenc_sodium_imported)
+    set(_fenc_sodium_link_expr "$<BUILD_INTERFACE:fenc_sodium_imported>")
     message(STATUS "fenc: using libsodium from FENC_SODIUM_ROOT (${_fenc_sodium_lib})")
 else()
     find_package(unofficial-sodium CONFIG QUIET)
@@ -59,11 +62,15 @@ add_library(fenc_crypto_sodium STATIC
 )
 add_library(fenc::crypto_sodium ALIAS fenc_crypto_sodium)
 
+if(NOT DEFINED _fenc_sodium_link_expr)
+    set(_fenc_sodium_link_expr "${_fenc_sodium_target}")
+endif()
+
 target_link_libraries(fenc_crypto_sodium
     PUBLIC
         fenc::core
     PRIVATE
-        ${_fenc_sodium_target}
+        ${_fenc_sodium_link_expr}
 )
 
 set_target_properties(fenc_crypto_sodium PROPERTIES
