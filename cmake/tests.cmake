@@ -84,6 +84,16 @@ if(FENC_BUILD_FS)
     add_test(NAME test_io COMMAND test_io)
 endif()
 
+# 8b. Optional Entry-Stream archive layer tests
+if(FENC_BUILD_ARCHIVE AND FENC_WITH_SODIUM)
+    add_executable(test_archive
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_archive.cpp"
+    )
+    target_link_libraries(test_archive PRIVATE fenc::archive fenc::crypto_sodium)
+    fenc_apply_cxx_flags(test_archive)
+    add_test(NAME test_archive COMMAND test_archive)
+endif()
+
 # 9. Optional desktop CLI smoke tests
 if(FENC_BUILD_CLI)
     add_test(NAME cli_version COMMAND fenc_cli --version)

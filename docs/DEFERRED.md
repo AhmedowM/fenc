@@ -12,7 +12,7 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Hybrid PQ public-key recipients (`X-Wing`: `X25519 + ML-KEM-768`)** | v2 | `key_mode = 0x03` | `libsodium` supports X-Wing; defer key management until base engine is complete. |
 | **Digital signatures (`ML-DSA-65`, optional `SLH-DSA`)** | v2 | `sig_id = 0x01` | Keeps v1 focused on confidentiality + integrity. |
 | **Multi-recipient envelopes** | v2 | Depends on public-key recipient header | Needed once public-key mode ships. |
-| **Entry-Stream directory/archive layer (`fenc_archive`)** | v2 | `payload_mode = 0x02` | Built above the core (no TAR/ZIP) with strict path/symlink validation. |
+| **Entry-Stream directory/archive layer (`fenc_archive`)** | v0.5.0 (implemented behind `FENC_BUILD_ARCHIVE`) | `include/fenc/archive.hpp` + `src/archive/` | Pure `Reader`/`Writer` framing with strict path/traversal & cap validation (no symlinks). |
 | **Optional `zstd` compression layer (`FENC_WITH_ZSTD`)** | v2 | `compression_id = 0x01` | Outside core; pipeline enforces compress-then-encrypt + decompression bomb cap. |
 | **Second crypto backend (`OpenSSL` / `AES-256-GCM` hardware accel)** | v2 | `aead_id = 0x02` via `CryptoPort` | For AES-NI / ARMv8 Crypto Extensions throughput if benchmarks demand it. |
 | **WASM build preset & JS/TS wrapper** | v2 | Streaming/buffer core + `AllocatorPort` | Core avoids OS/exceptions/RTTI by design. |

@@ -14,6 +14,9 @@ endif()
 if(TARGET fenc_io)
     list(APPEND _fenc_install_targets fenc_io)
 endif()
+if(TARGET fenc_archive)
+    list(APPEND _fenc_install_targets fenc_archive)
+endif()
 
 install(TARGETS ${_fenc_install_targets}
     EXPORT fencTargets
@@ -61,10 +64,17 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "*.hpp"
     PATTERN "*.h"
     PATTERN "io.hpp" EXCLUDE
+    PATTERN "archive.hpp" EXCLUDE
 )
 
 if(TARGET fenc_io)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/io.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
+    )
+endif()
+
+if(TARGET fenc_archive)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/archive.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()

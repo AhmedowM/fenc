@@ -1,0 +1,196 @@
+#include <fenc/archive.hpp>
+#include <fenc/backend.hpp>
+#include <fenc/buffer.hpp>
+#include <fenc/fenc.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+
+void check_impl(bool cond, int line, const char* expr) noexcept {
+    if (!cond) {
+        std::fprintf(stderr, "test_archive failure at line %d: %s\n", line, expr);
+        ++g_failures;
+    }
+}
+
+#define check(cond) check_impl((cond), __LINE__, #cond)
+
+class VecWriter final : public fenc::Writer {
+  public:
+    std::vector<std::uint8_t> data{};
+    fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
+        data.insert(data.end(), src.begin(), src.end());
+        return {};
+    }
+};
+
+class VecReader final : public fenc::Reader {
+  public:
+    explicit VecReader(std::span<const std::uint8_t> src) noexcept : data_(src) {}
+    fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
+        const std::size_t rem = data_.size() - pos_;
+        const std::size_t n = rem < dst.size() ? rem : dst.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            dst[i] = data_[pos_ + i];
+        }
+        pos_ += n;
+        return n;
+    }
+
+  private:
+    std::span<const std::uint8_t> data_;
+    std::size_t pos_ = 0U;
+};
+
+void test_path_validation() noexcept {
+    using fenc::archive::validate_entry_path;
+    check(validate_entry_path("file.txt").has_value());
+    check(validate_entry_path("dir/sub/file.bin").has_value());
+    check(validate_entry_path(".hidden/config").has_value());
+
+    check(!validate_entry_path("").has_value());
+    check(!validate_entry_path("/etc/passwd").has_value());
+    check(!validate_entry_path("dir/").has_value());
+    check(!validate_entry_path("dir//file").has_value());
+    check(!validate_entry_path("a\\b").has_value());
+    check(!validate_entry_path("C:/Windows/win.ini").has_value());
+    check(!validate_entry_path(".").has_value());
+    check(!validate_entry_path("..").has_value());
+    check(!validate_entry_path("dir/../secret").has_value());
+    check(!validate_entry_path("dir/./file").has_value());
+    check(!validate_entry_path(std::string_view{"a\0b", 3U}).has_value());
+}
+
+void test_round_trip_and_encrypted_compose() noexcept {
+    VecWriter archive_buf{};
+    fenc::archive::ArchiveWriter aw{archive_buf};
+    check(aw.begin().has_value());
+    check(aw.add_directory("docs", 0755U).has_value());
+
+    const std::string_view small = "hello archive";
+    VecReader r_small{
+        std::span<const std::uint8_t>{reinterpret_cast<const std::uint8_t*>(small.data()),
+                                      small.size()}
+    };
+    check(aw.add_file("docs/readme.txt", small.size(), r_small, 0644U).has_value());
+
+    std::vector<std::uint8_t> big(40000U);
+    for (std::size_t i = 0; i < big.size(); ++i) {
+        big[i] = static_cast<std::uint8_t>((i * 29U + 3U) & 0xFFU);
+    }
+    VecReader r_big{big};
+    check(aw.add_file("blob.bin", big.size(), r_big, 0600U).has_value());
+    check(aw.finish().has_value());
+
+    // Compose directly with fenc::Engine (encrypt -> decrypt).
+    auto engine = fenc::EngineFactory::make_default();
+    check(engine.has_value());
+    const std::array<std::uint8_t, fenc::limits::KeyBytes> key = {5, 4, 3, 2, 1};
+    fenc::EncryptOptions eopts{};
+    eopts.key_mode = fenc::KeyMode::RawKey256;
+    eopts.chunk_size = fenc::limits::MinChunkSize;
+    eopts.secret = key;
+
+    auto max_ct = fenc::Engine::max_encrypted_size(archive_buf.data.size(), eopts.chunk_size);
+    check(max_ct.has_value());
+    std::vector<std::uint8_t> ct(*max_ct);
+    auto ct_len = engine->encrypt_buffer(eopts, archive_buf.data, ct);
+    check(ct_len.has_value());
+
+    std::vector<std::uint8_t> pt(archive_buf.data.size());
+    fenc::DecryptOptions dopts{};
+    dopts.key_mode = fenc::KeyMode::RawKey256;
+    dopts.secret = key;
+    auto pt_len = engine->decrypt_buffer(
+        dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, pt
+    );
+    check(pt_len.has_value() && *pt_len == archive_buf.data.size());
+
+    // Read entries back.
+    VecReader r_arch{std::span<const std::uint8_t>{pt.data(), *pt_len}};
+    fenc::archive::ArchiveReader ar{r_arch};
+    check(ar.begin().has_value());
+
+    std::array<char, 256> path_buf{};
+    fenc::archive::EntryMeta meta{};
+
+    check(ar.next_entry(path_buf, meta).has_value());
+    check(meta.kind == fenc::archive::EntryKind::Directory);
+    check(meta.path == "docs");
+    check(meta.mode == 0755U);
+
+    check(ar.next_entry(path_buf, meta).has_value());
+    check(meta.kind == fenc::archive::EntryKind::File);
+    check(meta.path == "docs/readme.txt");
+    check(meta.size == small.size());
+    VecWriter out_small{};
+    check(ar.read_entry_data(out_small).has_value());
+    const std::string_view got_small{reinterpret_cast<const char*>(out_small.data.data()),
+                                     out_small.data.size()};
+    check(got_small == small);
+
+    check(ar.next_entry(path_buf, meta).has_value());
+    check(meta.kind == fenc::archive::EntryKind::File);
+    check(meta.path == "blob.bin");
+    check(meta.size == big.size());
+    VecWriter out_big{};
+    check(ar.read_entry_data(out_big).has_value());
+    check(out_big.data == big);
+
+    check(ar.next_entry(path_buf, meta).has_value());
+    check(meta.kind == fenc::archive::EntryKind::EndOfArchive);
+}
+
+void test_limits_and_malformed() noexcept {
+    // Trailing garbage after EndOfArchive must fail Format.
+    std::vector<std::uint8_t> bad = {'F', 'A', 'R', 'C', 1, 0, 0xFF};
+    VecReader r_bad{bad};
+    fenc::archive::ArchiveReader ar_bad{r_bad};
+    check(ar_bad.begin().has_value());
+    std::array<char, 64> pbuf{};
+    fenc::archive::EntryMeta meta{};
+    auto st = ar_bad.next_entry(pbuf, meta);
+    check(!st.has_value() && st.error() == fenc::Error::Format);
+
+    // Bad magic must fail Format.
+    std::vector<std::uint8_t> bad_magic = {'N', 'O', 'P', 'E', 1};
+    VecReader r_magic{bad_magic};
+    fenc::archive::ArchiveReader ar_magic{r_magic};
+    auto m_st = ar_magic.begin();
+    check(!m_st.has_value() && m_st.error() == fenc::Error::Format);
+
+    // max_entries cap must reject.
+    VecWriter w{};
+    fenc::archive::ArchiveWriter aw{w};
+    check(aw.begin().has_value());
+    check(aw.add_directory("a").has_value());
+    check(aw.add_directory("b").has_value());
+    check(aw.finish().has_value());
+
+    VecReader r_lim{w.data};
+    fenc::archive::ArchiveLimits lim{};
+    lim.max_entries = 1U;
+    fenc::archive::ArchiveReader ar_lim{r_lim, lim};
+    check(ar_lim.begin().has_value());
+    check(ar_lim.next_entry(pbuf, meta).has_value());
+    auto lim_st = ar_lim.next_entry(pbuf, meta);
+    check(!lim_st.has_value() && lim_st.error() == fenc::Error::NoMem);
+}
+
+} // namespace
+
+int main() {
+    test_path_validation();
+    test_round_trip_and_encrypted_compose();
+    test_limits_and_malformed();
+    return g_failures == 0 ? 0 : 1;
+}
