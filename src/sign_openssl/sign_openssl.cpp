@@ -422,4 +422,166 @@ Status verify_and_unwrap_signed_stream(
     return {};
 }
 
+namespace {
+
+constexpr std::array<std::uint8_t, 20> SlhDsaDomain = {
+    'f', 'e', 'n', 'c', '-', 's', 'l', 'h', 'd', 's',
+    'a', '-', '1', '2', '8', 'f', '-', 'v', '1', '\0'
+};
+
+Status hash_stream_slhdsa(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    Reader& reader,
+    std::span<std::uint8_t, limits::DigestBytes> out_digest
+) noexcept {
+    auto hasher = crypto.create_blake2b_256(alloc);
+    if (!hasher.has_value()) {
+        return std::unexpected(hasher.error());
+    }
+    if (auto st = (*hasher)->update(SlhDsaDomain); !st.has_value()) {
+        return st;
+    }
+    std::array<std::uint8_t, IoChunkBytes> buf{};
+    for (;;) {
+        auto got = reader.read(buf);
+        if (!got.has_value()) {
+            return std::unexpected(got.error());
+        }
+        if (*got == 0U) {
+            break;
+        }
+        if (auto st = (*hasher)->update(std::span<const std::uint8_t>{buf.data(), *got});
+            !st.has_value()) {
+            return st;
+        }
+    }
+    return (*hasher)->finalize(out_digest);
+}
+
+} // namespace
+
+Status generate_slhdsa128f_keypair(SlhDsaPublicKey& out_pk, SlhDsaSecretKey& out_sk) noexcept {
+    UniquePtr<EVP_PKEY_CTX, PkeyCtxDeleter> ctx{
+        EVP_PKEY_CTX_new_from_name(nullptr, "SLH-DSA-SHA2-128f", nullptr)
+    };
+    if (!ctx) {
+        return std::unexpected(Error::Internal);
+    }
+    if (EVP_PKEY_keygen_init(ctx.get()) <= 0) {
+        return std::unexpected(Error::Internal);
+    }
+    EVP_PKEY* raw_pkey = nullptr;
+    if (EVP_PKEY_generate(ctx.get(), &raw_pkey) <= 0 || raw_pkey == nullptr) {
+        return std::unexpected(Error::Internal);
+    }
+    UniquePtr<EVP_PKEY, PkeyDeleter> pkey{raw_pkey};
+
+    std::size_t pk_len = out_pk.size();
+    std::size_t sk_len = out_sk.size();
+    if (EVP_PKEY_get_raw_public_key(pkey.get(), out_pk.data(), &pk_len) <= 0 ||
+        pk_len != out_pk.size()) {
+        return std::unexpected(Error::Internal);
+    }
+    if (EVP_PKEY_get_raw_private_key(pkey.get(), out_sk.data(), &sk_len) <= 0 ||
+        sk_len != out_sk.size()) {
+        return std::unexpected(Error::Internal);
+    }
+    return {};
+}
+
+Status sign_stream_slhdsa128f(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const SlhDsaSecretKey& sk,
+    Reader& reader,
+    Writer& sig_writer
+) noexcept {
+    std::array<std::uint8_t, limits::DigestBytes> digest{};
+    if (auto st = hash_stream_slhdsa(crypto, alloc, reader, digest); !st.has_value()) {
+        return st;
+    }
+
+    UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
+        EVP_PKEY_new_raw_private_key_ex(nullptr, "SLH-DSA-SHA2-128f", nullptr, sk.data(), sk.size())
+    };
+    if (!pkey) {
+        return std::unexpected(Error::Usage);
+    }
+
+    UniquePtr<EVP_MD_CTX, MdCtxDeleter> md_ctx{EVP_MD_CTX_new()};
+    if (!md_ctx) {
+        return std::unexpected(Error::NoMem);
+    }
+    if (EVP_DigestSignInit_ex(md_ctx.get(), nullptr, nullptr, nullptr, nullptr, pkey.get(),
+                              nullptr) <= 0) {
+        return std::unexpected(Error::Internal);
+    }
+
+    SlhDsaDetachedSignature out{};
+    std::copy(SlhDsaMagic.begin(), SlhDsaMagic.end(), out.begin());
+    out[4] = FormatVersion;
+    std::size_t sig_len = SlhDsa128fSignatureBytes;
+    if (EVP_DigestSign(md_ctx.get(), out.data() + 5U, &sig_len, digest.data(), digest.size()) <=
+            0 ||
+        sig_len != SlhDsa128fSignatureBytes) {
+        return std::unexpected(Error::Internal);
+    }
+    return sig_writer.write(out);
+}
+
+Status verify_stream_slhdsa128f(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const SlhDsaPublicKey& pk,
+    Reader& data_reader,
+    Reader& sig_reader
+) noexcept {
+    SlhDsaDetachedSignature sig_buf{};
+    if (auto st = read_exact(sig_reader, sig_buf); !st.has_value()) {
+        return st;
+    }
+    std::array<std::uint8_t, 1> extra{};
+    auto trailing = sig_reader.read(extra);
+    if (!trailing.has_value()) {
+        return std::unexpected(trailing.error());
+    }
+    if (*trailing != 0U) {
+        return std::unexpected(Error::Format);
+    }
+    if (!std::equal(SlhDsaMagic.begin(), SlhDsaMagic.end(), sig_buf.begin())) {
+        return std::unexpected(Error::Format);
+    }
+    if (sig_buf[4] != FormatVersion) {
+        return std::unexpected(Error::Unsupported);
+    }
+
+    std::array<std::uint8_t, limits::DigestBytes> digest{};
+    if (auto st = hash_stream_slhdsa(crypto, alloc, data_reader, digest); !st.has_value()) {
+        return st;
+    }
+
+    UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
+        EVP_PKEY_new_raw_public_key_ex(nullptr, "SLH-DSA-SHA2-128f", nullptr, pk.data(), pk.size())
+    };
+    if (!pkey) {
+        return std::unexpected(Error::Usage);
+    }
+
+    UniquePtr<EVP_MD_CTX, MdCtxDeleter> md_ctx{EVP_MD_CTX_new()};
+    if (!md_ctx) {
+        return std::unexpected(Error::NoMem);
+    }
+    if (EVP_DigestVerifyInit_ex(md_ctx.get(), nullptr, nullptr, nullptr, nullptr, pkey.get(),
+                                nullptr) <= 0) {
+        return std::unexpected(Error::Internal);
+    }
+    const int rc = EVP_DigestVerify(md_ctx.get(), sig_buf.data() + 5U, SlhDsa128fSignatureBytes,
+                                    digest.data(), digest.size());
+    if (rc != 1) {
+        return std::unexpected(Error::Auth);
+    }
+    return {};
+}
+
 } // namespace fenc::sign

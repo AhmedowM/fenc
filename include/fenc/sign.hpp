@@ -111,6 +111,59 @@ inline constexpr std::size_t EmbeddedHeaderBytes = 14U;
     Writer& out_writer
 ) noexcept;
 
+/** @brief Fixed magic bytes identifying a detached `SLH-DSA-SHA2-128f` signature file (`"FSLH"`). */
+inline constexpr std::array<std::uint8_t, 4> SlhDsaMagic = {0x46, 0x53, 0x4C, 0x48};
+
+/** @brief FIPS 205 `SLH-DSA-SHA2-128f` public key length in bytes. */
+inline constexpr std::size_t SlhDsa128fPublicKeyBytes = 32U;
+
+/** @brief FIPS 205 `SLH-DSA-SHA2-128f` private key length in bytes. */
+inline constexpr std::size_t SlhDsa128fSecretKeyBytes = 64U;
+
+/** @brief FIPS 205 `SLH-DSA-SHA2-128f` signature length in bytes. */
+inline constexpr std::size_t SlhDsa128fSignatureBytes = 17088U;
+
+/** @brief Total serialized detached `SLH-DSA-SHA2-128f` signature length (`Magic(4)+Ver(1)+Sig`). */
+inline constexpr std::size_t SlhDsa128fDetachedSigBytes = 5U + SlhDsa128fSignatureBytes;
+
+/** @brief `SLH-DSA-SHA2-128f` public key byte array. */
+using SlhDsaPublicKey = std::array<std::uint8_t, SlhDsa128fPublicKeyBytes>;
+
+/** @brief `SLH-DSA-SHA2-128f` secret key byte array. */
+using SlhDsaSecretKey = std::array<std::uint8_t, SlhDsa128fSecretKeyBytes>;
+
+/** @brief Serialized detached `SLH-DSA-SHA2-128f` signature byte array. */
+using SlhDsaDetachedSignature = std::array<std::uint8_t, SlhDsa128fDetachedSigBytes>;
+
+/**
+ * @brief Generates a fresh FIPS 205 `SLH-DSA-SHA2-128f` stateless hash-based PQ signing keypair
+ *        using native OpenSSL 3.5+.
+ */
+[[nodiscard]] Status generate_slhdsa128f_keypair(SlhDsaPublicKey& out_pk,
+                                                 SlhDsaSecretKey& out_sk) noexcept;
+
+/**
+ * @brief Signs all bytes from @p reader using `SLH-DSA-SHA2-128f` and emits a detached signature.
+ */
+[[nodiscard]] Status sign_stream_slhdsa128f(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const SlhDsaSecretKey& sk,
+    Reader& reader,
+    Writer& sig_writer
+) noexcept;
+
+/**
+ * @brief Verifies a detached `SLH-DSA-SHA2-128f` signature stream against @p data_reader.
+ */
+[[nodiscard]] Status verify_stream_slhdsa128f(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const SlhDsaPublicKey& pk,
+    Reader& data_reader,
+    Reader& sig_reader
+) noexcept;
+
 } // namespace fenc::sign
 
 #endif // FENC_SIGN_HPP

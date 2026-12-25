@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-25
+
+### Added
+- FIPS 205 `SLH-DSA-SHA2-128f` stateless hash-based detached PQ signatures (`fenc::sign::generate_slhdsa128f_keypair`, `sign_stream_slhdsa128f`, `verify_stream_slhdsa128f`, `"FSLH"` v1) and `SignatureId::SlhDsaSha2_128f = 2`.
+- FIPS 203 `ML-KEM-1024` post-quantum KEM (`include/fenc/mlkem.hpp`, `src/sign_openssl/mlkem_openssl.cpp`) backed strictly by native OpenSSL 3.5+ (`generate_keypair`, `encapsulate`, `decapsulate`).
+- MIT `LICENSE` file, README license badge, full desktop CI/Release wiring (OpenSSL 3.5+ & `zstd`), downstream `examples/` CI job, and bare-metal ARM Cortex-M4 (`lite`) CI job.
+- Fixed exported CMake target names (`fenc::*`), transitive `find_dependency(...)` calls in `fencConfig.cmake.in`, Windows OpenSSL/zstd runtime DLL installation, and `FENC_SODIUM_ROOT` static downstream linking.
+- Added curated C++23 & C11 standalone examples under `examples/` and expanded edge-case coverage across `test_io`, `test_archive`, `test_envelope`, `test_sign`, `test_compress`, `test_sodium`, and `test_cli_e2e`.
+
 ## [0.11.0] - 2026-12-25
 
 ### Added

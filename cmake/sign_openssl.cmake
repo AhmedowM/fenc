@@ -5,6 +5,7 @@ find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
 
 add_library(fenc_sign_openssl STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sign_openssl/sign_openssl.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/sign_openssl/mlkem_openssl.cpp"
 )
 add_library(fenc::sign ALIAS fenc_sign_openssl)
 

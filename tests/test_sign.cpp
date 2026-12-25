@@ -1,4 +1,5 @@
 #include <fenc/backend.hpp>
+#include <fenc/mlkem.hpp>
 #include <fenc/sign.hpp>
 
 #include <cstddef>
@@ -232,10 +233,87 @@ void test_mldsa65_embedded_round_trip() noexcept {
     }
 }
 
+void test_slhdsa128f_detached_round_trip() noexcept {
+    auto crypto = fenc::Backend::get_default();
+    check(crypto.has_value());
+    const auto alloc = fenc::Allocator::system();
+
+    fenc::sign::SlhDsaPublicKey pk{};
+    fenc::sign::SlhDsaSecretKey sk{};
+    fenc::sign::SlhDsaPublicKey wrong_pk{};
+    fenc::sign::SlhDsaSecretKey wrong_sk{};
+    check(fenc::sign::generate_slhdsa128f_keypair(pk, sk).has_value());
+    check(fenc::sign::generate_slhdsa128f_keypair(wrong_pk, wrong_sk).has_value());
+
+    const std::vector<std::uint8_t> payload = {'s', 'l', 'h', '-', 'd', 's', 'a', '-', 'p', 'q'};
+    VecReader r_in{payload};
+    VecWriter sig_out{};
+    check(fenc::sign::sign_stream_slhdsa128f(**crypto, alloc, sk, r_in, sig_out).has_value());
+    check(sig_out.data.size() == fenc::sign::SlhDsa128fDetachedSigBytes);
+
+    {
+        VecReader r_d{payload};
+        VecReader r_s{sig_out.data};
+        check(fenc::sign::verify_stream_slhdsa128f(**crypto, alloc, pk, r_d, r_s).has_value());
+    }
+    {
+        VecReader r_d{payload};
+        VecReader r_s{sig_out.data};
+        auto st = fenc::sign::verify_stream_slhdsa128f(**crypto, alloc, wrong_pk, r_d, r_s);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+    {
+        auto bad_sig = sig_out.data;
+        bad_sig[10] ^= 0xFFU;
+        VecReader r_d{payload};
+        VecReader r_s{bad_sig};
+        auto st = fenc::sign::verify_stream_slhdsa128f(**crypto, alloc, pk, r_d, r_s);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+    {
+        auto bad_magic = sig_out.data;
+        bad_magic[0] ^= 0xFFU;
+        VecReader r_d{payload};
+        VecReader r_s{bad_magic};
+        auto st = fenc::sign::verify_stream_slhdsa128f(**crypto, alloc, pk, r_d, r_s);
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
+}
+
+void test_mlkem1024_round_trip() noexcept {
+    fenc::mlkem::PublicKey pk{};
+    fenc::mlkem::SecretKey sk{};
+    fenc::mlkem::PublicKey wrong_pk{};
+    fenc::mlkem::SecretKey wrong_sk{};
+    check(fenc::mlkem::generate_keypair(pk, sk).has_value());
+    check(fenc::mlkem::generate_keypair(wrong_pk, wrong_sk).has_value());
+
+    fenc::mlkem::Ciphertext ct{};
+    fenc::mlkem::SharedSecret ss_enc{};
+    fenc::mlkem::SharedSecret ss_dec{};
+    check(fenc::mlkem::encapsulate(pk, ct, ss_enc).has_value());
+    check(fenc::mlkem::decapsulate(sk, ct, ss_dec).has_value());
+    check(ss_enc == ss_dec);
+
+    // Wrong key yields a different shared secret (implicit rejection per FIPS 203).
+    fenc::mlkem::SharedSecret ss_wrong{};
+    check(fenc::mlkem::decapsulate(wrong_sk, ct, ss_wrong).has_value());
+    check(ss_wrong != ss_enc);
+
+    // Tampered ciphertext yields a different shared secret.
+    auto bad_ct = ct;
+    bad_ct[7] ^= 0x01U;
+    fenc::mlkem::SharedSecret ss_bad{};
+    check(fenc::mlkem::decapsulate(sk, bad_ct, ss_bad).has_value());
+    check(ss_bad != ss_enc);
+}
+
 } // namespace
 
 int main() {
     test_mldsa65_detached_round_trip();
     test_mldsa65_embedded_round_trip();
+    test_slhdsa128f_detached_round_trip();
+    test_mlkem1024_round_trip();
     return g_failures == 0 ? 0 : 1;
 }
