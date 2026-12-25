@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-25
+
+### Added
+- Optional pure C++23 `GF(2^8)` Cauchy Reed-Solomon erasure-coding layer (`fenc::ecc`, `FENC_BUILD_ECC=OFF`, enabled in `_all-features`): `include/fenc/ecc.hpp`, `src/ecc/ecc.cpp`, `cmake/ecc.cmake`, `tests/test_ecc.cpp`.
+- Supports configurable `(data_shards, parity_shards)` with `data_shards + parity_shards <= 255` and zero external dependencies.
+
 ## [0.12.0] - 2026-12-25
 
 ### Added

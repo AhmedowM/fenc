@@ -21,5 +21,5 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Embedded 32-bit ARM/RTOS toolchain verification** | v2+ | `FENC_BUILD_FS=OFF`, `FENC_BUILD_CLI=OFF` | Nice-to-have static/custom-allocator core build. |
 | **Seekable / random-access chunked AEAD** | v2+ | Separate format mode/version | Only if range-request / media playback use cases emerge. |
 | **Keyfile / password + keyfile MFA** | v0.4.0 (implemented) | Domain-separated BLAKE2b-256 mixing | Optional `keyfile` span/ptr in Password mode + `--mfa` CLI flag. |
-| **Error correction (Reed-Solomon)** | Unscheduled | Outer archival layer | Inspired by Picocrypt; useful for noisy/long-term physical media. |
+| **Error correction (Reed-Solomon)** | v0.13.0 (implemented behind `FENC_BUILD_ECC`) | `include/fenc/ecc.hpp` + `src/ecc/` | Pure C++23 `GF(2^8)` Cauchy RS erasure-coding layer (up to 255 total shards). |
 | **GUI, Explorer integration, persistent config, threads, legacy 0.5.x reader** | Non-goal | — | Explicitly out of scope unless spec changes. |

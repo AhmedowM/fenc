@@ -124,6 +124,16 @@ if(FENC_WITH_ZSTD AND FENC_WITH_SODIUM)
     add_test(NAME test_compress COMMAND test_compress)
 endif()
 
+# 8f. Optional pure C++23 GF(2^8) Reed-Solomon erasure-coding tests
+if(FENC_BUILD_ECC)
+    add_executable(test_ecc
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ecc.cpp"
+    )
+    target_link_libraries(test_ecc PRIVATE fenc::ecc)
+    fenc_apply_cxx_flags(test_ecc)
+    add_test(NAME test_ecc COMMAND test_ecc)
+endif()
+
 # 9. Optional desktop CLI smoke tests
 if(FENC_BUILD_CLI)
     add_test(NAME cli_version COMMAND fenc_cli --version)

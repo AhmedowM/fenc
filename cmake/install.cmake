@@ -35,6 +35,10 @@ if(TARGET fenc_compress)
     list(APPEND _fenc_install_targets fenc_compress)
     set_target_properties(fenc_compress PROPERTIES EXPORT_NAME compress)
 endif()
+if(TARGET fenc_ecc)
+    list(APPEND _fenc_install_targets fenc_ecc)
+    set_target_properties(fenc_ecc PROPERTIES EXPORT_NAME ecc)
+endif()
 
 install(TARGETS ${_fenc_install_targets}
     EXPORT fencTargets
@@ -118,6 +122,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "sign.hpp" EXCLUDE
     PATTERN "mlkem.hpp" EXCLUDE
     PATTERN "compress.hpp" EXCLUDE
+    PATTERN "ecc.hpp" EXCLUDE
 )
 
 if(TARGET fenc_io)
@@ -148,6 +153,12 @@ endif()
 
 if(TARGET fenc_compress)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/compress.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
+    )
+endif()
+
+if(TARGET fenc_ecc)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/ecc.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()

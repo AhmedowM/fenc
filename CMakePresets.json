@@ -24,6 +24,7 @@
         "FENC_BUILD_ENVELOPE": "ON",
         "FENC_WITH_OPENSSL": "ON",
         "FENC_WITH_ZSTD": "ON",
+        "FENC_BUILD_ECC": "ON",
         "FENC_BUILD_CLI": "ON",
         "FENC_BUILD_FUZZ": "OFF"
       }
