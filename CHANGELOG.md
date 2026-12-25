@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-25
+
+### Added
+- Thin WebAssembly JS/TS wrapper under `bindings/wasm/` (`package.json`, `fenc.d.ts`, `index.mjs`, `README.md`).
+- Thin Android Kotlin/JNI wrapper under `bindings/android/` (`Fenc.kt`, `fenc_jni.c`, `CMakeLists.txt`, `README.md`).
+
 ## [0.10.0] - 2026-12-25
 
 ### Added

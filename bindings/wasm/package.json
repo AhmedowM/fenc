@@ -1,0 +1,8 @@
+{
+  "name": "@fenc/wasm",
+  "version": "0.11.0",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./fenc.d.ts",
+  "description": "Thin JavaScript/TypeScript wrapper over the fenc C11 ABI WebAssembly build"
+}

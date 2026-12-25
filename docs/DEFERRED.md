@@ -15,8 +15,8 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Entry-Stream directory/archive layer (`fenc_archive`)** | v0.5.0 (implemented behind `FENC_BUILD_ARCHIVE`) | `include/fenc/archive.hpp` + `src/archive/` | Pure `Reader`/`Writer` framing with strict path/traversal & cap validation (no symlinks). |
 | **Optional `zstd` compression layer (`FENC_WITH_ZSTD`)** | v0.10.0 (implemented behind `FENC_WITH_ZSTD`) | `include/fenc/compress.hpp` + `src/compress/` | Single-pass streaming `zstd` with hard `max_decompressed_bytes` bomb cap. |
 | **Second crypto backend (`OpenSSL` / `AES-256-GCM` hardware accel)** | v2 | `aead_id = 0x02` via `CryptoPort` | For AES-NI / ARMv8 Crypto Extensions throughput if benchmarks demand it. |
-| **WASM build preset & JS/TS wrapper** | v2 | Streaming/buffer core + `AllocatorPort` | Core avoids OS/exceptions/RTTI by design. |
-| **Mobile bindings (Android Kotlin/JNI, iOS Swift) + toolchains** | v2 | Built over secondary C ABI | Hardware keystore integration examples. |
+| **WASM build preset & JS/TS wrapper** | v0.11.0 (implemented) | `bindings/wasm/` | Thin ESM/TS wrapper over Emscripten exports. |
+| **Mobile bindings (Android Kotlin/JNI, iOS Swift) + toolchains** | v0.11.0 Android (implemented); iOS Swift deferred | `bindings/android/` | Kotlin + pure C11 JNI bridge over `libfenc.so`; Swift deferred until iOS CI exists. |
 | **Embedded 32-bit ARM/RTOS toolchain verification** | v2+ | `FENC_BUILD_FS=OFF`, `FENC_BUILD_CLI=OFF` | Nice-to-have static/custom-allocator core build. |
 | **Seekable / random-access chunked AEAD** | v2+ | Separate format mode/version | Only if range-request / media playback use cases emerge. |
 | **Keyfile / password + keyfile MFA** | v0.4.0 (implemented) | Domain-separated BLAKE2b-256 mixing | Optional `keyfile` span/ptr in Password mode + `--mfa` CLI flag. |
