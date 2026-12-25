@@ -13,10 +13,12 @@ permissions:
 env:
   LIBSODIUM_VERSION: "1.0.22"
   LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz"
+  OPENSSL_VERSION: "3.5.0"
+  OPENSSL_URL: "https://github.com/openssl/openssl/releases/download/openssl-3.5.0/openssl-3.5.0.tar.gz"
 
 jobs:
   linux-gcc-shared:
-    name: Linux ${{ matrix.arch }} (GCC + dev preset + install)
+    name: Linux ${{ matrix.arch }} (GCC + full dev + examples)
     strategy:
       fail-fast: false
       matrix:
@@ -31,7 +33,23 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make perl libzstd-dev
+      - name: Cache OpenSSL ${{ env.OPENSSL_VERSION }}
+        id: cache-openssl
+        uses: actions/cache@v4
+        with:
+          path: /opt/openssl-3.5
+          key: openssl-${{ env.OPENSSL_VERSION }}-linux-${{ matrix.arch }}
+      - name: Build OpenSSL ${{ env.OPENSSL_VERSION }} (for ML-DSA-65 / SLH-DSA / ML-KEM-1024)
+        if: steps.cache-openssl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "${OPENSSL_URL}" -o openssl.tar.gz
+          tar -xzf openssl.tar.gz
+          cd "openssl-${OPENSSL_VERSION}"
+          ./Configure --prefix=/opt/openssl-3.5 --libdir=lib no-tests no-docs
+          make -j"$(nproc)"
+          sudo make install_sw
+          rm -rf "openssl-${OPENSSL_VERSION}" openssl.tar.gz
       - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
         run: |
           curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
@@ -42,31 +60,50 @@ jobs:
           sudo make install
           sudo ldconfig
       - name: Configure, build, test & install
+        env:
+          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:/usr/local/lib
         run: |
-          cmake --preset dev -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
+          cmake --preset dev -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR=/opt/openssl-3.5
           cmake --build --preset dev
           ctest --preset dev --output-on-failure
           cmake --install build/dev --prefix "${{ runner.temp }}/fenc-install"
+      - name: Build & run downstream examples
+        env:
+          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:${{ runner.temp }}/fenc-install/lib:/usr/local/lib
+        run: |
+          cmake -S examples -B "${{ runner.temp }}/fenc-examples" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ runner.temp }}/fenc-install;/opt/openssl-3.5"
+          cmake --build "${{ runner.temp }}/fenc-examples"
+          ctest --test-dir "${{ runner.temp }}/fenc-examples" --output-on-failure
 
   macos-clang:
-    name: macOS arm64 (Clang + F_FULLFSYNC)
+    name: macOS arm64 (Clang + full dev + examples)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install dependencies
-        run: brew install ninja pkg-config libsodium
-      - name: Configure, build & test
+        run: brew install ninja pkg-config libsodium openssl@3 zstd
+      - name: Configure, build, test & install
         run: |
-          cmake --preset dev -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
+          OSSL_PREFIX="$(brew --prefix openssl@3)"
+          cmake --preset dev -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR="${OSSL_PREFIX}"
           cmake --build --preset dev
           ctest --preset dev --output-on-failure
+          cmake --install build/dev --prefix "${{ runner.temp }}/fenc-install"
+      - name: Build & run downstream examples
+        run: |
+          OSSL_PREFIX="$(brew --prefix openssl@3)"
+          cmake -S examples -B "${{ runner.temp }}/fenc-examples" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ runner.temp }}/fenc-install;${OSSL_PREFIX}"
+          cmake --build "${{ runner.temp }}/fenc-examples"
+          ctest --test-dir "${{ runner.temp }}/fenc-examples" --output-on-failure
 
   windows-msvc:
-    name: Windows ${{ matrix.arch }} (MSVC + vcpkg)
+    name: Windows ${{ matrix.arch }} (MSVC + vcpkg full + examples)
     strategy:
       fail-fast: false
       matrix:
@@ -74,9 +111,11 @@ jobs:
           - arch: x64
             runner: windows-latest
             cmake_arch: x64
+            triplet: x64-windows
           - arch: arm64
             runner: windows-11-arm
             cmake_arch: ARM64
+            triplet: arm64-windows
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -95,18 +134,58 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C $root checkout --force $baseline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Configure, build & test
+      - name: Configure, build, test & install
         shell: pwsh
         run: |
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          $prefix = "${{ runner.temp }}/fenc-install"
           cmake -B build -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
-            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON `
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
+            -DVCPKG_MANIFEST_FEATURES="openssl;zstd" `
+            -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON `
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON `
+            -DFENC_WITH_OPENSSL=ON -DFENC_WITH_ZSTD=ON `
+            -DFENC_BUILD_CLI=ON -DFENC_BUILD_FUZZ=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ctest --test-dir build -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --install build --config Release --prefix "$prefix"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build & run downstream examples
+        shell: pwsh
+        run: |
+          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          $prefix = "${{ runner.temp }}/fenc-install"
+          $vcpkgInstalled = "$PWD/build/vcpkg_installed"
+          cmake -S examples -B "${{ runner.temp }}/fenc-examples" -A ${{ matrix.cmake_arch }} `
+            -DCMAKE_TOOLCHAIN_FILE="$vcpkg" -DVCPKG_INSTALLED_DIR="$vcpkgInstalled" `
+            -DVCPKG_MANIFEST_MODE=OFF -DCMAKE_PREFIX_PATH="$prefix"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "${{ runner.temp }}/fenc-examples" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = "$prefix/bin;$vcpkgInstalled/${{ matrix.triplet }}/bin;$env:PATH"
+          ctest --test-dir "${{ runner.temp }}/fenc-examples" -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  embedded-arm:
+    name: Embedded ARM Cortex-M4 (lite, bare-metal)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install arm-none-eabi toolchain
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi libstdc++-arm-none-eabi-newlib
+      - name: Cross-compile fenc_core (lite)
+        run: |
+          cmake --preset lite \
+            -DCMAKE_SYSTEM_NAME=Generic \
+            -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_CXX_COMPILER=arm-none-eabi-g++ \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DCMAKE_CXX_FLAGS="-mcpu=cortex-m4 -mthumb"
+          cmake --build --preset lite
 
   android:
     name: Android ${{ matrix.abi }} (android-${{ matrix.abi }} preset)

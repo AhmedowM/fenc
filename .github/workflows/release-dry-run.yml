@@ -14,6 +14,8 @@ permissions:
 env:
   LIBSODIUM_VERSION: "1.0.22"
   LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz"
+  OPENSSL_VERSION: "3.5.0"
+  OPENSSL_URL: "https://github.com/openssl/openssl/releases/download/openssl-3.5.0/openssl-3.5.0.tar.gz"
 
 jobs:
   package-linux:
@@ -32,7 +34,23 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make
+        run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make perl libzstd-dev
+      - name: Cache OpenSSL ${{ env.OPENSSL_VERSION }}
+        id: cache-openssl
+        uses: actions/cache@v4
+        with:
+          path: /opt/openssl-3.5
+          key: openssl-${{ env.OPENSSL_VERSION }}-linux-${{ matrix.arch }}
+      - name: Build OpenSSL ${{ env.OPENSSL_VERSION }} (for ML-DSA-65 / SLH-DSA / ML-KEM-1024)
+        if: steps.cache-openssl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "${OPENSSL_URL}" -o openssl.tar.gz
+          tar -xzf openssl.tar.gz
+          cd "openssl-${OPENSSL_VERSION}"
+          ./Configure --prefix=/opt/openssl-3.5 --libdir=lib no-tests no-docs
+          make -j"$(nproc)"
+          sudo make install_sw
+          rm -rf "openssl-${OPENSSL_VERSION}" openssl.tar.gz
       - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
         run: |
           curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
@@ -43,10 +61,12 @@ jobs:
           sudo make install
           sudo ldconfig
       - name: Build, test & package (CPack)
+        env:
+          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:/usr/local/lib
         run: |
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-linux-${{ matrix.arch }}"
-          cmake --preset release -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF \
+          cmake --preset release -DOPENSSL_ROOT_DIR=/opt/openssl-3.5 \
             -DFENC_BUILD_TESTS=ON -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build --preset release
           ctest --test-dir build/release --output-on-failure
@@ -64,12 +84,13 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install dependencies
-        run: brew install ninja pkg-config libsodium
+        run: brew install ninja pkg-config libsodium openssl@3 zstd
       - name: Build, test & package (CPack)
         run: |
+          OSSL_PREFIX="$(brew --prefix openssl@3)"
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-macos-arm64"
-          cmake --preset release -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF \
+          cmake --preset release -DOPENSSL_ROOT_DIR="${OSSL_PREFIX}" \
             -DFENC_BUILD_TESTS=ON -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build --preset release
           ctest --test-dir build/release --output-on-failure
@@ -116,8 +137,11 @@ jobs:
           $pkg = "fenc-dryrun-$sha-windows-${{ matrix.arch }}"
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           cmake -B build -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
+            -DVCPKG_MANIFEST_FEATURES="openssl;zstd" `
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON `
-            -DFENC_BUILD_FS=ON -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON `
+            -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON `
+            -DFENC_WITH_OPENSSL=ON -DFENC_WITH_ZSTD=ON `
+            -DFENC_BUILD_CLI=ON -DFENC_BUILD_TESTS=ON `
             -DCPACK_PACKAGE_FILE_NAME="$pkg"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release

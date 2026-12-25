@@ -3,6 +3,7 @@
 [![CI](https://github.com/AhmedowM/fenc/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmedowM/fenc/actions/workflows/ci.yml)
 [![Release](https://github.com/AhmedowM/fenc/actions/workflows/release.yml/badge.svg)](https://github.com/AhmedowM/fenc/actions/workflows/release.yml)
 [![Sanitizers & Fuzz](https://github.com/AhmedowM/fenc/actions/workflows/sanitizers-fuzz.yml/badge.svg)](https://github.com/AhmedowM/fenc/actions/workflows/sanitizers-fuzz.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![C++23](https://img.shields.io/badge/C%2B%2B-23-blue)
 ![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C)
 
