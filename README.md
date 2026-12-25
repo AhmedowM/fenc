@@ -56,6 +56,10 @@ git clone https://github.com/AhmedowM/fenc.git
 cd fenc
 
 # Pure core only (zero external dependencies)
+cmake --preset lite
+cmake --build --preset lite
+
+# Full dev suite (all optional targets + tests + fuzz smoke)
 cmake --preset dev
 cmake --build --preset dev
 ctest --preset dev --output-on-failure
@@ -195,7 +199,7 @@ docs/           # SPEC.md and DEFERRED.md
 
 ## Development & testing
 
-- **Presets:** `dev` (Ninja Debug), `release` (Ninja Release), `dev-clang`, and `dev-msvc`.
+- **Presets:** `dev`, `release`, `release-lto`, `minsize`, `minsize-lto`, `lite`, `lite-sodium`, `dev-clang`, `dev-msvc`, and `asan`.
 - **Architecture gate:** `check_core_boundary` and `core_no_io` verify that `src/core/` stays free of OS, filesystem, console, and third-party dependencies.
 - **Formatting & lint:** Keep changes formatted with `.clang-format` and clean against `.clang-tidy`.
 - **Fuzzing:** On Linux/Clang, configure with `-DFENC_BUILD_FUZZ=ON -DFENC_USE_LIBFUZZER=ON` and `-fsanitize=address,undefined` to run `libFuzzer` directly.

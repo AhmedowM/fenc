@@ -7,62 +7,149 @@
   },
   "configurePresets": [
     {
-      "name": "dev",
-      "displayName": "Dev (Ninja, Debug)",
+      "name": "_base-ninja",
+      "hidden": true,
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/dev",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "_all-features",
+      "hidden": true,
+      "cacheVariables": {
+        "FENC_WITH_SODIUM": "ON",
+        "FENC_BUILD_C_API": "ON",
+        "FENC_BUILD_SHARED_C_API": "ON",
+        "FENC_BUILD_FS": "ON",
+        "FENC_BUILD_ARCHIVE": "ON",
+        "FENC_BUILD_ENVELOPE": "ON",
+        "FENC_WITH_OPENSSL": "ON",
+        "FENC_WITH_ZSTD": "ON",
+        "FENC_BUILD_CLI": "ON",
+        "FENC_BUILD_FUZZ": "OFF"
+      }
+    },
+    {
+      "name": "_lto",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "ON"
+      }
+    },
+    {
+      "name": "dev",
+      "displayName": "Dev (Debug, all targets + tests + fuzz smoke)",
+      "inherits": ["_base-ninja", "_all-features"],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "FENC_BUILD_TESTS": "ON"
+        "FENC_BUILD_TESTS": "ON",
+        "FENC_BUILD_FUZZ": "ON"
       }
     },
     {
       "name": "release",
-      "displayName": "Release (Ninja, Release)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/release",
+      "displayName": "Release (all targets, no tests)",
+      "inherits": ["_base-ninja", "_all-features"],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "FENC_BUILD_TESTS": "ON"
+        "FENC_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "release-lto",
+      "displayName": "Release + LTO (all targets, no tests)",
+      "inherits": ["release", "_lto"]
+    },
+    {
+      "name": "minsize",
+      "displayName": "MinSizeRel (all targets, no tests)",
+      "inherits": ["_base-ninja", "_all-features"],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "FENC_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "minsize-lto",
+      "displayName": "MinSizeRel + LTO (all targets, no tests)",
+      "inherits": ["minsize", "_lto"]
+    },
+    {
+      "name": "lite",
+      "displayName": "Lite (pure fenc_core only, zero dependencies)",
+      "inherits": ["_base-ninja"],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "FENC_WITH_SODIUM": "OFF",
+        "FENC_BUILD_C_API": "OFF",
+        "FENC_BUILD_SHARED_C_API": "OFF",
+        "FENC_BUILD_FS": "OFF",
+        "FENC_BUILD_ARCHIVE": "OFF",
+        "FENC_BUILD_ENVELOPE": "OFF",
+        "FENC_WITH_OPENSSL": "OFF",
+        "FENC_WITH_ZSTD": "OFF",
+        "FENC_BUILD_CLI": "OFF",
+        "FENC_BUILD_FUZZ": "OFF",
+        "FENC_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "lite-sodium",
+      "displayName": "Lite + libsodium (core + sodium + C ABI, no OpenSSL/zstd/FS/CLI)",
+      "inherits": ["lite"],
+      "cacheVariables": {
+        "FENC_WITH_SODIUM": "ON",
+        "FENC_BUILD_C_API": "ON"
       }
     },
     {
       "name": "dev-clang",
-      "displayName": "Dev Clang (Ninja, Debug)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/dev-clang",
+      "displayName": "Dev Clang (Debug, all targets + tests + fuzz smoke)",
+      "inherits": ["dev"],
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_COMPILER": "clang++",
-        "FENC_BUILD_TESTS": "ON"
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
       }
     },
     {
       "name": "dev-msvc",
-      "displayName": "Dev MSVC (Visual Studio 18 2026)",
+      "displayName": "Dev MSVC (Visual Studio 18 2026, all targets + tests via vcpkg)",
       "generator": "Visual Studio 18 2026",
       "architecture": "x64",
-      "binaryDir": "${sourceDir}/build/dev-msvc",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "inherits": ["_all-features"],
       "cacheVariables": {
-        "FENC_BUILD_TESTS": "ON"
+        "FENC_BUILD_TESTS": "ON",
+        "FENC_BUILD_FUZZ": "ON",
+        "VCPKG_MANIFEST_FEATURES": "openssl;zstd"
+      }
+    },
+    {
+      "name": "asan",
+      "displayName": "ASan + UBSan (Clang Debug, all targets + tests + fuzz smoke)",
+      "inherits": ["dev-clang"],
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
       }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
+    { "name": "release-lto", "configurePreset": "release-lto" },
+    { "name": "minsize", "configurePreset": "minsize" },
+    { "name": "minsize-lto", "configurePreset": "minsize-lto" },
+    { "name": "lite", "configurePreset": "lite" },
+    { "name": "lite-sodium", "configurePreset": "lite-sodium" },
     { "name": "dev-clang", "configurePreset": "dev-clang" },
-    { "name": "dev-msvc", "configurePreset": "dev-msvc", "configuration": "Debug" }
+    { "name": "dev-msvc", "configurePreset": "dev-msvc", "configuration": "Debug" },
+    { "name": "asan", "configurePreset": "asan" }
   ],
   "testPresets": [
     {
       "name": "dev",
       "configurePreset": "dev",
-      "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "release",
-      "configurePreset": "release",
       "output": { "outputOnFailure": true }
     },
     {
@@ -74,6 +161,11 @@
       "name": "dev-msvc",
       "configurePreset": "dev-msvc",
       "configuration": "Debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
       "output": { "outputOnFailure": true }
     }
   ]
