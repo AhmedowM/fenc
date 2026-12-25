@@ -2,7 +2,7 @@
 
 Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
-> **Status:** `v0.5.0` — Complete v1 vertical slice (pure core, `libsodium` backend, static/shared C ABI, atomic filesystem adapter, desktop CLI, fuzz targets, and 10-target release packaging). See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md) for the wire format and v2 roadmap.
+> **Status:** `v0.6.0` — Core + `libsodium 1.0.22` + Password/MFA + Hybrid PQ `X-Wing` + Entry-Stream `fenc_archive` + static/shared C11 ABI + atomic FS adapter + CLI + fuzz targets + 10-target release packaging. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md) for the wire format and remaining roadmap.
 
 ## Contents
 
