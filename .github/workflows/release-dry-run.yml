@@ -168,8 +168,6 @@ jobs:
           make -j"$(nproc)"
           make install
       - name: Build & package (CPack)
-        env:
-          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/sodium-prefix/lib/pkgconfig
         run: |
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-android-${{ matrix.abi }}"
@@ -177,6 +175,7 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_LATEST_HOME}/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 \
             -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON \
+            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix" \
             -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON \
             -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build-android
@@ -207,13 +206,12 @@ jobs:
           emmake make -j"$(nproc)"
           emmake make install
       - name: Build & package (CPack)
-        env:
-          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/sodium-prefix/lib/pkgconfig
         run: |
           VER="dryrun-${GITHUB_SHA::8}"
           PKG="fenc-${VER}-wasm32"
           emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
+            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix" \
             -DCPACK_PACKAGE_FILE_NAME="${PKG}"
           cmake --build build-wasm
           cpack --config build-wasm/CPackConfig.cmake -G TGZ -B dist

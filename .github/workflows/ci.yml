@@ -172,13 +172,12 @@ jobs:
           make -j"$(nproc)"
           make install
       - name: Build fenc for Android API 26 (${{ matrix.abi }})
-        env:
-          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/sodium-prefix/lib/pkgconfig
         run: |
           cmake -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_LATEST_HOME}/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 \
             -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON \
+            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix" \
             -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON
           cmake --build build-android
 
@@ -203,9 +202,8 @@ jobs:
           emmake make -j"$(nproc)"
           emmake make install
       - name: Build fenc for WASM
-        env:
-          PKG_CONFIG_LIBDIR: ${{ github.workspace }}/sodium-prefix/lib/pkgconfig
         run: |
           emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON
+            -DFENC_BUILD_TESTS=OFF -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON \
+            -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix"
           cmake --build build-wasm

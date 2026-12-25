@@ -1,22 +1,46 @@
 # cmake/crypto_sodium.cmake
-# Discovers libsodium via vcpkg / CMake config / pkg-config (no fork FetchContent).
+# Discovers libsodium via:
+#   1. Explicit FENC_SODIUM_ROOT (ideal for Android / WASM / cross-compiles)
+#   2. unofficial-sodium (vcpkg)
+#   3. libsodium CONFIG package
+#   4. pkg-config (Linux / macOS / MSYS2)
 
-find_package(unofficial-sodium CONFIG QUIET)
-if(TARGET unofficial-sodium::sodium)
-    set(_fenc_sodium_target unofficial-sodium::sodium)
-    message(STATUS "fenc: found libsodium via unofficial-sodium (vcpkg)")
+if(DEFINED FENC_SODIUM_ROOT AND NOT FENC_SODIUM_ROOT STREQUAL "")
+    find_path(_fenc_sodium_inc sodium.h
+        PATHS "${FENC_SODIUM_ROOT}/include"
+        NO_DEFAULT_PATH
+        REQUIRED
+    )
+    find_library(_fenc_sodium_lib NAMES sodium libsodium
+        PATHS "${FENC_SODIUM_ROOT}/lib"
+        NO_DEFAULT_PATH
+        REQUIRED
+    )
+    add_library(fenc_sodium_imported UNKNOWN IMPORTED)
+    set_target_properties(fenc_sodium_imported PROPERTIES
+        IMPORTED_LOCATION "${_fenc_sodium_lib}"
+        INTERFACE_INCLUDE_DIRECTORIES "${_fenc_sodium_inc}"
+    )
+    set(_fenc_sodium_target fenc_sodium_imported)
+    message(STATUS "fenc: using libsodium from FENC_SODIUM_ROOT (${_fenc_sodium_lib})")
 else()
-    find_package(libsodium CONFIG QUIET)
-    if(TARGET libsodium::libsodium)
-        set(_fenc_sodium_target libsodium::libsodium)
-        message(STATUS "fenc: found libsodium via libsodium CONFIG")
+    find_package(unofficial-sodium CONFIG QUIET)
+    if(TARGET unofficial-sodium::sodium)
+        set(_fenc_sodium_target unofficial-sodium::sodium)
+        message(STATUS "fenc: found libsodium via unofficial-sodium (vcpkg)")
     else()
-        find_package(PkgConfig QUIET)
-        if(PkgConfig_FOUND)
-            pkg_check_modules(LIBSODIUM QUIET IMPORTED_TARGET libsodium)
-            if(TARGET PkgConfig::LIBSODIUM)
-                set(_fenc_sodium_target PkgConfig::LIBSODIUM)
-                message(STATUS "fenc: found libsodium via pkg-config")
+        find_package(libsodium CONFIG QUIET)
+        if(TARGET libsodium::libsodium)
+            set(_fenc_sodium_target libsodium::libsodium)
+            message(STATUS "fenc: found libsodium via libsodium CONFIG")
+        else()
+            find_package(PkgConfig QUIET)
+            if(PkgConfig_FOUND)
+                pkg_check_modules(LIBSODIUM QUIET IMPORTED_TARGET libsodium)
+                if(TARGET PkgConfig::LIBSODIUM)
+                    set(_fenc_sodium_target PkgConfig::LIBSODIUM)
+                    message(STATUS "fenc: found libsodium via pkg-config")
+                endif()
             endif()
         endif()
     endif()
@@ -26,7 +50,7 @@ if(NOT DEFINED _fenc_sodium_target)
     message(FATAL_ERROR
         "FENC_WITH_SODIUM=ON but libsodium was not found.\n"
         "Install libsodium via vcpkg (manifest: vcpkg.json), MSYS2/Homebrew/apt, "
-        "or configure with -DFENC_WITH_SODIUM=OFF to build pure core only."
+        "pass -DFENC_SODIUM_ROOT=<prefix>, or configure with -DFENC_WITH_SODIUM=OFF."
     )
 endif()
 
