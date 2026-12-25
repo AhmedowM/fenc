@@ -7,14 +7,14 @@
 #include <span>
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
-    if (data == nullptr || size < fenc::limits::kMetadataHeaderBytes) {
+    if (data == nullptr || size < fenc::limits::MetadataHeaderBytes) {
         return 0;
     }
-    const std::span<const std::uint8_t, fenc::limits::kMetadataHeaderBytes> hdr{
-        data, fenc::limits::kMetadataHeaderBytes};
+    const std::span<const std::uint8_t, fenc::limits::MetadataHeaderBytes> hdr{
+        data, fenc::limits::MetadataHeaderBytes};
     auto parsed = fenc::decode_metadata_header(hdr);
     if (parsed.has_value()) {
-        std::uint8_t reencoded[fenc::limits::kMetadataHeaderBytes]{};
+        std::uint8_t reencoded[fenc::limits::MetadataHeaderBytes]{};
         (void)fenc::encode_metadata_header(parsed->info, parsed->salt, reencoded);
     }
     return 0;

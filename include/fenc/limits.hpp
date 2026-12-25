@@ -22,37 +22,37 @@ static_assert(sizeof(std::size_t) >= 4, "fenc requires at least 32-bit size_t");
  */
 namespace limits {
 
-inline constexpr std::array<std::uint8_t, 4> kMagic = {0x46, 0x45, 0x4E, 0x43}; ///< ASCII `"FENC"`.
-inline constexpr std::uint8_t kFormatVersion = 1; ///< Current container wire-format version.
+inline constexpr std::array<std::uint8_t, 4> Magic = {0x46, 0x45, 0x4E, 0x43}; ///< ASCII `"FENC"`.
+inline constexpr std::uint8_t FormatVersion = 1; ///< Current container wire-format version.
 
-inline constexpr std::size_t kMetadataHeaderBytes =
+inline constexpr std::size_t MetadataHeaderBytes =
     64; ///< Fixed little-endian metadata header size.
-inline constexpr std::size_t kStreamHeaderBytes =
+inline constexpr std::size_t StreamHeaderBytes =
     24; ///< AEAD streaming header size (`secretstream`).
-inline constexpr std::size_t kFullHeaderBytes =
-    kMetadataHeaderBytes + kStreamHeaderBytes; ///< Combined AAD header size (88 bytes).
+inline constexpr std::size_t FullHeaderBytes =
+    MetadataHeaderBytes + StreamHeaderBytes; ///< Combined AAD header size (88 bytes).
 
-inline constexpr std::size_t kSaltBytes = 16;   ///< Argon2id salt length in bytes.
-inline constexpr std::size_t kKeyBytes = 32;    ///< Symmetric AEAD key length in bytes (256-bit).
-inline constexpr std::size_t kDigestBytes = 32; ///< BLAKE2b-256 stream digest length in bytes.
-inline constexpr std::size_t kAeadTagBytes =
+inline constexpr std::size_t SaltBytes = 16;   ///< Argon2id salt length in bytes.
+inline constexpr std::size_t KeyBytes = 32;    ///< Symmetric AEAD key length in bytes (256-bit).
+inline constexpr std::size_t DigestBytes = 32; ///< BLAKE2b-256 stream digest length in bytes.
+inline constexpr std::size_t AeadTagBytes =
     17; ///< Per-record `secretstream` authentication overhead.
-inline constexpr std::size_t kTrailerBytes =
-    kDigestBytes + sizeof(std::uint64_t); ///< Final integrity trailer (`digest || u64 length`).
+inline constexpr std::size_t TrailerBytes =
+    DigestBytes + sizeof(std::uint64_t); ///< Final integrity trailer (`digest || u64 length`).
 
-inline constexpr std::uint32_t kMinChunkSize =
+inline constexpr std::uint32_t MinChunkSize =
     64U * 1024U; ///< Minimum plaintext chunk size (64 KiB).
-inline constexpr std::uint32_t kDefaultChunkSize =
+inline constexpr std::uint32_t DefaultChunkSize =
     1024U * 1024U; ///< Default plaintext chunk size (1 MiB).
-inline constexpr std::uint32_t kMaxChunkSize =
+inline constexpr std::uint32_t MaxChunkSize =
     8U * 1024U * 1024U; ///< Maximum plaintext chunk size (8 MiB).
 
-inline constexpr std::uint32_t kDefaultKdfMemKiB =
+inline constexpr std::uint32_t DefaultKdfMemKiB =
     262144U; ///< Desktop Argon2id memory default (256 MiB).
-inline constexpr std::uint32_t kDefaultKdfIterations = 3U; ///< Desktop Argon2id iteration default.
-inline constexpr std::uint32_t kDefaultKdfParallelism =
+inline constexpr std::uint32_t DefaultKdfIterations = 3U; ///< Desktop Argon2id iteration default.
+inline constexpr std::uint32_t DefaultKdfParallelism =
     1U; ///< Default Argon2id parallelism (`p=1`).
-inline constexpr std::uint32_t kMinKdfMemKiB =
+inline constexpr std::uint32_t MinKdfMemKiB =
     8U * 1024U; ///< Minimum allowed Argon2id memory (8 MiB).
 
 } // namespace limits

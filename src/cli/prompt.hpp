@@ -10,7 +10,7 @@
 
 namespace fenc::cli {
 
-inline constexpr std::size_t kMaxPasswordBytes = 1024U;
+inline constexpr std::size_t MaxPasswordBytes = 1024U;
 
 // Reads a single line from the terminal without echo directly into a SecretBuffer.
 // Never uses std::string for secret material.

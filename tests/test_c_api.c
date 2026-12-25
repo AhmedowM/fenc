@@ -101,6 +101,8 @@ static void test_metadata_and_null_guards(void) {
     CHECK(fenc_version_number() > 0U);
     CHECK(fenc_version_string() != NULL);
     CHECK(strlen(fenc_version_string()) > 0U);
+    CHECK(fenc_version_commit() != NULL);
+    CHECK(strlen(fenc_version_commit()) > 0U);
     CHECK(strcmp(fenc_strerror(FENC_OK), "ok") == 0);
     CHECK(fenc_strerror(FENC_E_USAGE) != NULL);
     CHECK(fenc_strerror(FENC_E_AUTH) != NULL);
@@ -274,6 +276,26 @@ static void test_stream_inspect_and_io_errors(fenc_ctx* ctx) {
     CHECK(fenc_decrypt_stream(ctx, &dopts, ct_reader, out_writer) == FENC_OK);
     CHECK(w_out.len == plain_len);
     CHECK(memcmp(out, plain, plain_len) == 0);
+
+    /* Verify stream (valid, wrong key, tampered) */
+    mem_reader_state r_ver = {cipher, w_ct.len, 0U, 4096U, FENC_OK};
+    fenc_reader ver_reader = {mem_read, &r_ver};
+    CHECK(fenc_verify_stream(NULL, &dopts, ver_reader) == FENC_E_USAGE);
+    CHECK(fenc_verify_stream(ctx, NULL, ver_reader) == FENC_E_USAGE);
+    CHECK(fenc_verify_stream(ctx, &dopts, ver_reader) == FENC_OK);
+
+    const uint8_t bad_key[32] = {0};
+    fenc_decrypt_opts bad_ver_opts = dopts;
+    bad_ver_opts.secret = bad_key;
+    mem_reader_state r_ver_bad = {cipher, w_ct.len, 0U, 0U, FENC_OK};
+    fenc_reader ver_bad_reader = {mem_read, &r_ver_bad};
+    CHECK(fenc_verify_stream(ctx, &bad_ver_opts, ver_bad_reader) == FENC_E_AUTH);
+
+    cipher[w_ct.len - 1U] ^= 0xFFU;
+    mem_reader_state r_ver_tamper = {cipher, w_ct.len, 0U, 0U, FENC_OK};
+    fenc_reader ver_tamper_reader = {mem_read, &r_ver_tamper};
+    CHECK(fenc_verify_stream(ctx, &dopts, ver_tamper_reader) == FENC_E_AUTH);
+    cipher[w_ct.len - 1U] ^= 0xFFU;
 
     /* Inject reader error -> must propagate FENC_E_IO */
     mem_reader_state r_err = {plain, plain_len, 0U, 0U, FENC_E_IO};

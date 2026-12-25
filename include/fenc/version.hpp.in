@@ -13,15 +13,15 @@
  */
 namespace fenc::version {
 
-inline constexpr std::uint32_t kMajor = @FENC_VERSION_MAJOR@U; ///< Major version component.
-inline constexpr std::uint32_t kMinor = @FENC_VERSION_MINOR@U; ///< Minor version component.
-inline constexpr std::uint32_t kPatch = @FENC_VERSION_PATCH@U; ///< Patch version component.
-inline constexpr std::uint32_t kNumber =
-    (kMajor * 1000000U) + (kMinor * 1000U) + kPatch; ///< Monotonic numeric version (`M*1e6 + m*1e3 + p`).
+inline constexpr std::uint32_t Major = @FENC_VERSION_MAJOR@U; ///< Major version component.
+inline constexpr std::uint32_t Minor = @FENC_VERSION_MINOR@U; ///< Minor version component.
+inline constexpr std::uint32_t Patch = @FENC_VERSION_PATCH@U; ///< Patch version component.
+inline constexpr std::uint32_t Number =
+    (Major * 1000000U) + (Minor * 1000U) + Patch; ///< Monotonic numeric version (`M*1e6 + m*1e3 + p`).
 
-inline constexpr std::string_view kCommit = "@FENC_VERSION_COMMIT@";         ///< Short Git commit hash (or `"unknown"`).
-inline constexpr std::string_view kString = "@FENC_VERSION_STRING@";         ///< Semantic version string (`"X.Y.Z"`).
-inline constexpr std::string_view kFullString = "@FENC_VERSION_FULL_STRING@"; ///< Full string (`"X.Y.Z-<commit>"`).
+inline constexpr std::string_view Commit = "@FENC_VERSION_COMMIT@";         ///< Short Git commit hash (or `"unknown"`).
+inline constexpr std::string_view String = "@FENC_VERSION_STRING@";         ///< Semantic version string (`"X.Y.Z"`).
+inline constexpr std::string_view FullString = "@FENC_VERSION_FULL_STRING@"; ///< Full string (`"X.Y.Z-<commit>"`).
 
 } // namespace fenc::version
 

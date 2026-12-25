@@ -31,17 +31,17 @@ Result<std::size_t> Engine::max_encrypted_size(
     std::size_t plain_len,
     std::uint32_t chunk_size
 ) noexcept {
-    if (chunk_size < limits::kMinChunkSize || chunk_size > limits::kMaxChunkSize) {
+    if (chunk_size < limits::MinChunkSize || chunk_size > limits::MaxChunkSize) {
         return std::unexpected(Error::Format);
     }
 
     const std::size_t chunk_count =
         plain_len == 0U ? 0U : ((plain_len - 1U) / chunk_size) + 1U;
-    const std::size_t per_record_overhead = 4U + limits::kAeadTagBytes;
-    const std::size_t trailer_record_size = 4U + limits::kTrailerBytes + limits::kAeadTagBytes;
+    const std::size_t per_record_overhead = 4U + limits::AeadTagBytes;
+    const std::size_t trailer_record_size = 4U + limits::TrailerBytes + limits::AeadTagBytes;
 
     std::size_t total = 0;
-    if (!codec::checked_add(limits::kFullHeaderBytes, trailer_record_size, total)) {
+    if (!codec::checked_add(limits::FullHeaderBytes, trailer_record_size, total)) {
         return std::unexpected(Error::Format);
     }
     if (!codec::checked_add(total, plain_len, total)) {

@@ -5,8 +5,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 
 // Portable smoke-test driver used when FENC_USE_LIBFUZZER=OFF (e.g. MSVC/MinGW/CTest).
 int main() {
-    static constexpr std::uint8_t kEmpty[] = {0};
-    LLVMFuzzerTestOneInput(kEmpty, 0U);
+    static constexpr std::uint8_t Empty[] = {0};
+    LLVMFuzzerTestOneInput(Empty, 0U);
 
     std::uint8_t pattern[256]{};
     for (std::size_t i = 0; i < sizeof(pattern); ++i) {

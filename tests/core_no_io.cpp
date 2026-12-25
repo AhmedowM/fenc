@@ -2,6 +2,6 @@
 
 int main() {
     const auto msg = fenc::error_message(fenc::Error::Ok);
-    const auto ver = fenc::version::kNumber;
+    const auto ver = fenc::version::Number;
     return (msg.empty() || ver == 0U) ? 1 : 0;
 }

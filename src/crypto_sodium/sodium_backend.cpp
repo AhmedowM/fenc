@@ -13,15 +13,15 @@ namespace fenc {
 
 namespace {
 
-static_assert(crypto_secretstream_xchacha20poly1305_KEYBYTES == limits::kKeyBytes,
+static_assert(crypto_secretstream_xchacha20poly1305_KEYBYTES == limits::KeyBytes,
               "libsodium secretstream key size mismatch");
-static_assert(crypto_secretstream_xchacha20poly1305_HEADERBYTES == limits::kStreamHeaderBytes,
+static_assert(crypto_secretstream_xchacha20poly1305_HEADERBYTES == limits::StreamHeaderBytes,
               "libsodium secretstream header size mismatch");
-static_assert(crypto_secretstream_xchacha20poly1305_ABYTES == limits::kAeadTagBytes,
+static_assert(crypto_secretstream_xchacha20poly1305_ABYTES == limits::AeadTagBytes,
               "libsodium secretstream tag size mismatch");
-static_assert(crypto_generichash_BYTES == limits::kDigestBytes,
+static_assert(crypto_generichash_BYTES == limits::DigestBytes,
               "libsodium BLAKE2b-256 digest size mismatch");
-static_assert(crypto_pwhash_SALTBYTES == limits::kSaltBytes,
+static_assert(crypto_pwhash_SALTBYTES == limits::SaltBytes,
               "libsodium Argon2id salt size mismatch");
 
 void* std_alloc(void*, std::size_t size) noexcept {
@@ -73,7 +73,7 @@ template <typename T, typename Base, typename... Args>
 class SodiumHashState final : public HashState {
 public:
     SodiumHashState() noexcept {
-        crypto_generichash_blake2b_init(&state_, nullptr, 0U, limits::kDigestBytes);
+        crypto_generichash_blake2b_init(&state_, nullptr, 0U, limits::DigestBytes);
     }
 
     ~SodiumHashState() noexcept override { sodium_memzero(&state_, sizeof(state_)); }
@@ -88,7 +88,7 @@ public:
         return {};
     }
 
-    Status finalize(std::span<std::uint8_t, limits::kDigestBytes> out_digest) noexcept override {
+    Status finalize(std::span<std::uint8_t, limits::DigestBytes> out_digest) noexcept override {
         if (crypto_generichash_blake2b_final(&state_, out_digest.data(), out_digest.size()) != 0) {
             return std::unexpected(Error::Internal);
         }
@@ -108,8 +108,8 @@ public:
     ~SodiumStreamEncryptor() noexcept override { sodium_memzero(&state_, sizeof(state_)); }
 
     [[nodiscard]] Status init(
-        std::span<const std::uint8_t, limits::kKeyBytes> key,
-        std::span<std::uint8_t, limits::kStreamHeaderBytes> out_stream_header
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header
     ) noexcept {
         if (crypto_secretstream_xchacha20poly1305_init_push(
                 &state_, out_stream_header.data(), key.data()
@@ -125,10 +125,10 @@ public:
         bool is_final,
         std::span<std::uint8_t> out_ciphertext
     ) noexcept override {
-        if (plaintext.size() > std::numeric_limits<std::size_t>::max() - limits::kAeadTagBytes) {
+        if (plaintext.size() > std::numeric_limits<std::size_t>::max() - limits::AeadTagBytes) {
             return std::unexpected(Error::Format);
         }
-        const std::size_t needed = plaintext.size() + limits::kAeadTagBytes;
+        const std::size_t needed = plaintext.size() + limits::AeadTagBytes;
         if (out_ciphertext.size() < needed) {
             return std::unexpected(Error::NoMem);
         }
@@ -155,8 +155,8 @@ public:
     ~SodiumStreamDecryptor() noexcept override { sodium_memzero(&state_, sizeof(state_)); }
 
     [[nodiscard]] Status init(
-        std::span<const std::uint8_t, limits::kKeyBytes> key,
-        std::span<const std::uint8_t, limits::kStreamHeaderBytes> stream_header
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header
     ) noexcept {
         if (crypto_secretstream_xchacha20poly1305_init_pull(
                 &state_, stream_header.data(), key.data()
@@ -172,10 +172,10 @@ public:
         std::span<std::uint8_t> out_plaintext,
         bool& out_is_final
     ) noexcept override {
-        if (ciphertext.size() < limits::kAeadTagBytes) {
+        if (ciphertext.size() < limits::AeadTagBytes) {
             return std::unexpected(Error::Auth);
         }
-        const std::size_t max_pt = ciphertext.size() - limits::kAeadTagBytes;
+        const std::size_t max_pt = ciphertext.size() - limits::AeadTagBytes;
         if (out_plaintext.size() < max_pt) {
             return std::unexpected(Error::NoMem);
         }
@@ -264,8 +264,8 @@ public:
 
     Result<OwnedHandle<StreamEncryptor>> create_stream_encryptor(
         AeadId aead,
-        std::span<const std::uint8_t, limits::kKeyBytes> key,
-        std::span<std::uint8_t, limits::kStreamHeaderBytes> out_stream_header,
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header,
         AllocatorPort alloc
     ) noexcept override {
         if (aead != AeadId::XChaCha20Poly1305) {
@@ -284,8 +284,8 @@ public:
 
     Result<OwnedHandle<StreamDecryptor>> create_stream_decryptor(
         AeadId aead,
-        std::span<const std::uint8_t, limits::kKeyBytes> key,
-        std::span<const std::uint8_t, limits::kStreamHeaderBytes> stream_header,
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header,
         AllocatorPort alloc
     ) noexcept override {
         if (aead != AeadId::XChaCha20Poly1305) {

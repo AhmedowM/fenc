@@ -54,7 +54,7 @@ public:
     }
 
     fenc::Status finalize(
-        std::span<std::uint8_t, fenc::limits::kDigestBytes> out_digest
+        std::span<std::uint8_t, fenc::limits::DigestBytes> out_digest
     ) noexcept override {
         std::uint64_t s = state_;
         for (std::size_t i = 0; i < out_digest.size(); ++i) {
@@ -87,10 +87,10 @@ static std::uint8_t tag_byte(
 
 class FakeEncryptor final : public fenc::StreamEncryptor {
 public:
-    std::array<std::uint8_t, fenc::limits::kKeyBytes> key_{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key_{};
     std::uint64_t counter_ = 0;
 
-    explicit FakeEncryptor(std::span<const std::uint8_t, fenc::limits::kKeyBytes> k) noexcept {
+    explicit FakeEncryptor(std::span<const std::uint8_t, fenc::limits::KeyBytes> k) noexcept {
         std::copy(k.begin(), k.end(), key_.begin());
     }
 
@@ -100,7 +100,7 @@ public:
         bool is_final,
         std::span<std::uint8_t> out_ciphertext
     ) noexcept override {
-        const std::size_t ct_len = plaintext.size() + fenc::limits::kAeadTagBytes;
+        const std::size_t ct_len = plaintext.size() + fenc::limits::AeadTagBytes;
         if (out_ciphertext.size() < ct_len) {
             return std::unexpected(fenc::Error::NoMem);
         }
@@ -110,7 +110,7 @@ public:
             );
         }
         const std::uint8_t tb = tag_byte(key_, aad, out_ciphertext.first(plaintext.size()), counter_, is_final);
-        for (std::size_t i = 0; i < fenc::limits::kAeadTagBytes - 1U; ++i) {
+        for (std::size_t i = 0; i < fenc::limits::AeadTagBytes - 1U; ++i) {
             out_ciphertext[plaintext.size() + i] = static_cast<std::uint8_t>(tb ^ i);
         }
         out_ciphertext[ct_len - 1U] = is_final ? 1U : 0U;
@@ -121,10 +121,10 @@ public:
 
 class FakeDecryptor final : public fenc::StreamDecryptor {
 public:
-    std::array<std::uint8_t, fenc::limits::kKeyBytes> key_{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key_{};
     std::uint64_t counter_ = 0;
 
-    explicit FakeDecryptor(std::span<const std::uint8_t, fenc::limits::kKeyBytes> k) noexcept {
+    explicit FakeDecryptor(std::span<const std::uint8_t, fenc::limits::KeyBytes> k) noexcept {
         std::copy(k.begin(), k.end(), key_.begin());
     }
 
@@ -134,16 +134,16 @@ public:
         std::span<std::uint8_t> out_plaintext,
         bool& out_is_final
     ) noexcept override {
-        if (ciphertext.size() < fenc::limits::kAeadTagBytes) {
+        if (ciphertext.size() < fenc::limits::AeadTagBytes) {
             return std::unexpected(fenc::Error::Auth);
         }
-        const std::size_t pt_len = ciphertext.size() - fenc::limits::kAeadTagBytes;
+        const std::size_t pt_len = ciphertext.size() - fenc::limits::AeadTagBytes;
         if (out_plaintext.size() < pt_len) {
             return std::unexpected(fenc::Error::NoMem);
         }
         const bool is_final = ciphertext[ciphertext.size() - 1U] == 1U;
         const std::uint8_t tb = tag_byte(key_, aad, ciphertext.first(pt_len), counter_, is_final);
-        for (std::size_t i = 0; i < fenc::limits::kAeadTagBytes - 1U; ++i) {
+        for (std::size_t i = 0; i < fenc::limits::AeadTagBytes - 1U; ++i) {
             if (ciphertext[pt_len + i] != static_cast<std::uint8_t>(tb ^ i)) {
                 return std::unexpected(fenc::Error::Auth);
             }
@@ -230,8 +230,8 @@ public:
 
     fenc::Result<fenc::OwnedHandle<fenc::StreamEncryptor>> create_stream_encryptor(
         fenc::AeadId aead,
-        std::span<const std::uint8_t, fenc::limits::kKeyBytes> key,
-        std::span<std::uint8_t, fenc::limits::kStreamHeaderBytes> out_hdr,
+        std::span<const std::uint8_t, fenc::limits::KeyBytes> key,
+        std::span<std::uint8_t, fenc::limits::StreamHeaderBytes> out_hdr,
         fenc::AllocatorPort alloc
     ) noexcept override {
         if (aead != fenc::AeadId::XChaCha20Poly1305) {
@@ -249,8 +249,8 @@ public:
 
     fenc::Result<fenc::OwnedHandle<fenc::StreamDecryptor>> create_stream_decryptor(
         fenc::AeadId aead,
-        std::span<const std::uint8_t, fenc::limits::kKeyBytes> key,
-        std::span<const std::uint8_t, fenc::limits::kStreamHeaderBytes>,
+        std::span<const std::uint8_t, fenc::limits::KeyBytes> key,
+        std::span<const std::uint8_t, fenc::limits::StreamHeaderBytes>,
         fenc::AllocatorPort alloc
     ) noexcept override {
         if (aead != fenc::AeadId::XChaCha20Poly1305) {
@@ -267,13 +267,13 @@ public:
 };
 
 void test_round_trips_and_failures() noexcept {
-    constexpr std::uint32_t kChunk = fenc::limits::kMinChunkSize;
+    constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
     std::size_t live = 0;
     const fenc::AllocatorPort alloc{&std_alloc, &std_free, &live};
     FakeCrypto crypto;
 
     const std::array<std::uint8_t, 8> pw = {'s', 'e', 'c', 'r', 'e', 't', '!', '1'};
-    const std::array<std::size_t, 4> sizes = {0U, 1U, kChunk, kChunk + 123U};
+    const std::array<std::size_t, 4> sizes = {0U, 1U, Chunk, Chunk + 123U};
 
     for (const auto sz : sizes) {
         std::vector<std::uint8_t> plain(sz);
@@ -281,15 +281,15 @@ void test_round_trips_and_failures() noexcept {
             plain[i] = static_cast<std::uint8_t>((i * 31U) & 0xFFU);
         }
 
-        auto max_ct = fenc::Engine::max_encrypted_size(sz, kChunk);
+        auto max_ct = fenc::Engine::max_encrypted_size(sz, Chunk);
         check(max_ct.has_value());
         std::vector<std::uint8_t> cipher(*max_ct);
 
         const fenc::Engine engine{crypto, alloc};
         fenc::EncryptOptions eopts{};
         eopts.key_mode = fenc::KeyMode::Password;
-        eopts.chunk_size = kChunk;
-        eopts.kdf = {.mem_kib = fenc::limits::kMinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
+        eopts.chunk_size = Chunk;
+        eopts.kdf = {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
         eopts.secret = pw;
 
         auto written = engine.encrypt_buffer(eopts, plain, cipher);
@@ -301,14 +301,14 @@ void test_round_trips_and_failures() noexcept {
         fenc::SpanReader inspect_r{std::span<const std::uint8_t>{cipher.data(), *written}};
         auto hdr = fenc::Engine::inspect_header(inspect_r);
         check(hdr.has_value());
-        check(hdr->chunk_size == kChunk);
+        check(hdr->chunk_size == Chunk);
         check(hdr->key_mode == fenc::KeyMode::Password);
 
         // Valid decrypt.
         std::vector<std::uint8_t> out(sz);
         fenc::DecryptOptions dopts{};
         dopts.key_mode = fenc::KeyMode::Password;
-        dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB;
+        dopts.max_mem_kib = fenc::limits::MinKdfMemKiB;
         dopts.secret = pw;
 
         auto pt_len = engine.decrypt_buffer(
@@ -330,12 +330,12 @@ void test_round_trips_and_failures() noexcept {
 
         // max_mem_kib budget cap enforced before KDF.
         dopts.secret = pw;
-        dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB - 1U;
+        dopts.max_mem_kib = fenc::limits::MinKdfMemKiB - 1U;
         auto capped = engine.decrypt_buffer(
             dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
         );
         check(!capped.has_value() && capped.error() == fenc::Error::NoMem);
-        dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB;
+        dopts.max_mem_kib = fenc::limits::MinKdfMemKiB;
 
         // Tamper in stream header (AAD byte 70) rejected.
         auto tampered = cipher;
@@ -363,24 +363,24 @@ void test_round_trips_and_failures() noexcept {
 }
 
 void test_raw_key_with_caller_scratch() noexcept {
-    constexpr std::uint32_t kChunk = fenc::limits::kMinChunkSize;
+    constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
     std::size_t live = 0;
     const fenc::AllocatorPort alloc{&std_alloc, &std_free, &live};
     FakeCrypto crypto;
     const fenc::Engine engine{crypto, alloc};
 
-    std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
     key.fill(0x2AU);
     const std::array<std::uint8_t, 5> plain = {'h', 'e', 'l', 'l', 'o'};
-    std::vector<std::uint8_t> scratch((2U * kChunk) + fenc::limits::kAeadTagBytes);
+    std::vector<std::uint8_t> scratch((2U * Chunk) + fenc::limits::AeadTagBytes);
 
-    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), kChunk);
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), Chunk);
     check(max_ct.has_value());
     std::vector<std::uint8_t> cipher(*max_ct);
 
     fenc::EncryptOptions eopts{};
     eopts.key_mode = fenc::KeyMode::RawKey256;
-    eopts.chunk_size = kChunk;
+    eopts.chunk_size = Chunk;
     eopts.secret = key;
     eopts.scratch = scratch;
 
@@ -404,22 +404,22 @@ void test_raw_key_with_caller_scratch() noexcept {
 }
 
 void test_engine_facade() noexcept {
-    constexpr std::uint32_t kChunk = fenc::limits::kMinChunkSize;
+    constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
     std::size_t live = 0;
     const fenc::AllocatorPort alloc{&std_alloc, &std_free, &live};
     FakeCrypto crypto;
     const fenc::Engine engine{crypto, alloc};
 
-    std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
     key.fill(0x5AU);
     const std::array<std::uint8_t, 6> plain = {'e', 'n', 'g', 'i', 'n', 'e'};
-    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), kChunk);
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), Chunk);
     check(max_ct.has_value());
     std::vector<std::uint8_t> cipher(*max_ct);
 
     fenc::EncryptOptions eopts{};
     eopts.key_mode = fenc::KeyMode::RawKey256;
-    eopts.chunk_size = kChunk;
+    eopts.chunk_size = Chunk;
     eopts.secret = key;
 
     auto ct_len = engine.encrypt_buffer(eopts, plain, cipher);

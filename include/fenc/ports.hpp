@@ -84,7 +84,7 @@ class HashState {
      * @param out_digest Output span receiving the BLAKE2b-256 digest.
      */
     [[nodiscard]] virtual Status
-    finalize(std::span<std::uint8_t, limits::kDigestBytes> out_digest) noexcept = 0;
+    finalize(std::span<std::uint8_t, limits::DigestBytes> out_digest) noexcept = 0;
 };
 
 /**
@@ -99,7 +99,7 @@ class StreamEncryptor {
      * @param plaintext Input plaintext chunk.
      * @param aad Associated data bound to this record (full 88-byte container header).
      * @param is_final When true, tags this record with `TAG_FINAL`.
-     * @param out_ciphertext Destination buffer (must hold `plaintext.size() + kAeadTagBytes`).
+     * @param out_ciphertext Destination buffer (must hold `plaintext.size() + AeadTagBytes`).
      * @return Number of ciphertext bytes written.
      */
     [[nodiscard]] virtual Result<std::size_t>
@@ -118,7 +118,7 @@ class StreamDecryptor {
      * @brief Decrypts and authenticates one ciphertext record against @p aad.
      * @param ciphertext Input ciphertext record (including AEAD tag).
      * @param aad Associated data bound to this record (full 88-byte container header).
-     * @param out_plaintext Destination buffer (must hold `ciphertext.size() - kAeadTagBytes`).
+     * @param out_plaintext Destination buffer (must hold `ciphertext.size() - AeadTagBytes`).
      * @param[out] out_is_final Set to true if this record carried `TAG_FINAL`.
      * @return Number of plaintext bytes written, or @ref Error::Auth on authentication failure.
      */
@@ -235,16 +235,16 @@ class CryptoPort {
      * @brief Creates a streaming AEAD encryptor and writes the 24-byte stream header.
      */
     [[nodiscard]] virtual Result<OwnedHandle<StreamEncryptor>>
-    create_stream_encryptor(AeadId aead, std::span<const std::uint8_t, limits::kKeyBytes> key,
-                            std::span<std::uint8_t, limits::kStreamHeaderBytes> out_stream_header,
+    create_stream_encryptor(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+                            std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header,
                             AllocatorPort alloc) noexcept = 0;
 
     /**
      * @brief Creates a streaming AEAD decryptor initialized from @p stream_header.
      */
     [[nodiscard]] virtual Result<OwnedHandle<StreamDecryptor>>
-    create_stream_decryptor(AeadId aead, std::span<const std::uint8_t, limits::kKeyBytes> key,
-                            std::span<const std::uint8_t, limits::kStreamHeaderBytes> stream_header,
+    create_stream_decryptor(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+                            std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header,
                             AllocatorPort alloc) noexcept = 0;
 };
 

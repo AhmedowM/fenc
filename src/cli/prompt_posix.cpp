@@ -30,7 +30,7 @@ Result<SecretBuffer> read_password(
     std::size_t& out_len
 ) noexcept {
     out_len = 0;
-    auto buf = SecretBuffer::create(kMaxPasswordBytes, alloc);
+    auto buf = SecretBuffer::create(MaxPasswordBytes, alloc);
     if (!buf.has_value()) {
         return std::unexpected(buf.error());
     }
@@ -42,7 +42,7 @@ Result<SecretBuffer> read_password(
     std::size_t len = 0;
     int ch = 0;
     while ((ch = std::fgetc(stdin)) != EOF && ch != '\n' && ch != '\r') {
-        if (len >= kMaxPasswordBytes) {
+        if (len >= MaxPasswordBytes) {
             set_terminal_echo(true);
             std::fputc('\n', stderr);
             crypto.secure_zero(buf->span());

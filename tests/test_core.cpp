@@ -31,9 +31,9 @@ void test_free(void* ctx, void* ptr, std::size_t) noexcept {
 }
 
 void test_version() noexcept {
-    check(fenc::version::kNumber > 0U);
-    check(!fenc::version::kString.empty());
-    check(!fenc::version::kFullString.empty());
+    check(fenc::version::Number > 0U);
+    check(!fenc::version::String.empty());
+    check(!fenc::version::FullString.empty());
 }
 
 void test_errors() noexcept {
@@ -90,14 +90,14 @@ void test_secret_buffer() noexcept {
 
 void test_header_defaults() noexcept {
     const fenc::HeaderInfo hdr{};
-    check(hdr.version == fenc::limits::kFormatVersion);
+    check(hdr.version == fenc::limits::FormatVersion);
     check(hdr.payload_mode == fenc::PayloadMode::RawBlob);
     check(hdr.key_mode == fenc::KeyMode::Password);
     check(hdr.aead_id == fenc::AeadId::XChaCha20Poly1305);
     check(hdr.compression_id == fenc::CompressionId::None);
     check(hdr.signature_id == fenc::SignatureId::None);
-    check(hdr.chunk_size == fenc::limits::kDefaultChunkSize);
-    check(fenc::limits::kFullHeaderBytes == 88U);
+    check(hdr.chunk_size == fenc::limits::DefaultChunkSize);
+    check(fenc::limits::FullHeaderBytes == 88U);
 }
 
 } // namespace

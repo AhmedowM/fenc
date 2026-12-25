@@ -96,11 +96,11 @@ public:
         if (auto res = crypto.random_bytes(rnd); !res.has_value()) {
             return res;
         }
-        static constexpr char kHex[] = "0123456789abcdef";
+        static constexpr char Hex[] = "0123456789abcdef";
         tmp_ = dst_ + ".fenc-tmp-";
         for (const auto b : rnd) {
-            tmp_.push_back(kHex[(b >> 4U) & 0x0FU]);
-            tmp_.push_back(kHex[b & 0x0FU]);
+            tmp_.push_back(Hex[(b >> 4U) & 0x0FU]);
+            tmp_.push_back(Hex[b & 0x0FU]);
         }
 
         fd_ = ::open(tmp_.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);

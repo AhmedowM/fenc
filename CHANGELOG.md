@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking (C++23 API):** Removed `k*` prefixes from all public and internal constants in favor of `PascalCase` (e.g., `fenc::limits::DefaultChunkSize`, `fenc::version::String`).
+- Deduplicated CLI flag parsing and secret loading across `verify`, `encrypt`, and `decrypt`.
+- Upgraded GitHub Actions workflows to latest majors (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `action-gh-release@v3`, `setup-emsdk@v16`).
+- Rewrote `README.md` with support status, quickstarts, CMake options table, CLI/library usage, and troubleshooting.
+
+### Added
+- C11 ABI parity: `fenc_verify_stream` and `fenc_version_commit` in `include/fenc/fenc.h`.
+- CLI encryption tuning flags: `--chunk-size`, `--kdf-mem-kib`, `--kdf-iterations`, and `--kdf-parallelism`.
+- Expanded `tests/test_c_api.c` (streaming, `fenc_inspect_header`, `fenc_verify_stream`, password mode + `max_mem_kib`, custom allocator, I/O errors) and `tests/test_cli_e2e.cmake` (tamper, wrong key, invalid flags, custom chunk size).
+- `.github/dependabot.yml` for weekly grouped GitHub Actions updates.
+
 ## [0.3.2] - 2026-12-25
 
 ### Added

@@ -13,14 +13,14 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         return 0;
     }
     fenc::SpanReader reader{std::span<const std::uint8_t>{data, size}};
-    std::vector<std::uint8_t> scratch(fenc::limits::kMinChunkSize + fenc::limits::kAeadTagBytes);
-    (void)fenc::read_record(reader, scratch, fenc::limits::kMinChunkSize);
+    std::vector<std::uint8_t> scratch(fenc::limits::MinChunkSize + fenc::limits::AeadTagBytes);
+    (void)fenc::read_record(reader, scratch, fenc::limits::MinChunkSize);
 
-    if (size >= fenc::limits::kTrailerBytes) {
-        const std::span<const std::uint8_t, fenc::limits::kTrailerBytes> tr_span{
-            data, fenc::limits::kTrailerBytes};
+    if (size >= fenc::limits::TrailerBytes) {
+        const std::span<const std::uint8_t, fenc::limits::TrailerBytes> tr_span{
+            data, fenc::limits::TrailerBytes};
         const auto tr = fenc::decode_trailer(tr_span);
-        std::uint8_t out[fenc::limits::kTrailerBytes]{};
+        std::uint8_t out[fenc::limits::TrailerBytes]{};
         fenc::encode_trailer(tr, out);
     }
     return 0;

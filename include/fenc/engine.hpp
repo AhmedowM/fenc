@@ -26,13 +26,13 @@ struct EncryptOptions {
     CompressionId compression_id =
         CompressionId::None; ///< Authenticated compression tag (performed externally).
     std::uint32_t chunk_size =
-        limits::kDefaultChunkSize; ///< Plaintext record size in bytes (`[64 KiB .. 8 MiB]`).
+        limits::DefaultChunkSize; ///< Plaintext record size in bytes (`[64 KiB .. 8 MiB]`).
     KdfParams kdf{};               ///< Argon2id parameters (ignored in @ref KeyMode::RawKey256).
     std::uint32_t max_mem_kib =
         0U; ///< Optional hard cap on KDF memory in KiB (`0` = no extra cap).
     std::span<const std::uint8_t> secret{}; ///< Verbatim passphrase bytes or 32-byte raw key.
     std::span<std::uint8_t>
-        scratch{}; ///< Optional caller-owned scratch (`>= 2*chunk_size + kAeadTagBytes`).
+        scratch{}; ///< Optional caller-owned scratch (`>= 2*chunk_size + AeadTagBytes`).
 };
 
 /**
@@ -44,7 +44,7 @@ struct DecryptOptions {
     std::uint32_t max_mem_kib = 0U;       ///< Hard KDF allocation cap in KiB (`0` = unlimited).
     std::span<const std::uint8_t> secret{}; ///< Verbatim passphrase bytes or 32-byte raw key.
     std::span<std::uint8_t>
-        scratch{}; ///< Optional caller-owned scratch (`>= 2*chunk_size + kAeadTagBytes`).
+        scratch{}; ///< Optional caller-owned scratch (`>= 2*chunk_size + AeadTagBytes`).
 };
 
 /**
@@ -66,13 +66,13 @@ class Engine {
     /**
      * @brief Computes the exact upper-bound ciphertext size for @p plain_len bytes.
      * @param plain_len Plaintext byte count.
-     * @param chunk_size Plaintext record size in bytes (`[kMinChunkSize .. kMaxChunkSize]`).
+     * @param chunk_size Plaintext record size in bytes (`[MinChunkSize .. MaxChunkSize]`).
      * @return Total ciphertext size including headers, record lengths, AEAD tags, and trailer,
      *         or @ref Error::Format on invalid @p chunk_size or arithmetic overflow.
      */
     [[nodiscard]] static Result<std::size_t>
     max_encrypted_size(std::size_t plain_len,
-                       std::uint32_t chunk_size = limits::kDefaultChunkSize) noexcept;
+                       std::uint32_t chunk_size = limits::DefaultChunkSize) noexcept;
 
     /**
      * @brief Reads and validates only the 64-byte metadata header from @p reader.

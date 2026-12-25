@@ -104,14 +104,14 @@ fenc::EncryptOptions to_cpp_encrypt_opts(const fenc_encrypt_opts& in) noexcept {
     out.aead_id =
         in.aead_id == 0 ? fenc::AeadId::XChaCha20Poly1305 : static_cast<fenc::AeadId>(in.aead_id);
     out.compression_id = static_cast<fenc::CompressionId>(in.compression_id);
-    out.chunk_size = in.chunk_size == 0U ? fenc::limits::kDefaultChunkSize : in.chunk_size;
+    out.chunk_size = in.chunk_size == 0U ? fenc::limits::DefaultChunkSize : in.chunk_size;
     if (in.key_mode == FENC_KEY_PASSWORD) {
         out.kdf.mem_kib =
-            in.kdf.mem_kib == 0U ? fenc::limits::kDefaultKdfMemKiB : in.kdf.mem_kib;
+            in.kdf.mem_kib == 0U ? fenc::limits::DefaultKdfMemKiB : in.kdf.mem_kib;
         out.kdf.iterations =
-            in.kdf.iterations == 0U ? fenc::limits::kDefaultKdfIterations : in.kdf.iterations;
+            in.kdf.iterations == 0U ? fenc::limits::DefaultKdfIterations : in.kdf.iterations;
         out.kdf.parallelism =
-            in.kdf.parallelism == 0U ? fenc::limits::kDefaultKdfParallelism : in.kdf.parallelism;
+            in.kdf.parallelism == 0U ? fenc::limits::DefaultKdfParallelism : in.kdf.parallelism;
     } else {
         out.kdf = fenc::KdfParams::none();
     }
@@ -177,11 +177,15 @@ const char* fenc_strerror(fenc_error err) {
 }
 
 uint32_t fenc_version_number(void) {
-    return fenc::version::kNumber;
+    return fenc::version::Number;
 }
 
 const char* fenc_version_string(void) {
-    return fenc::version::kString.data();
+    return fenc::version::String.data();
+}
+
+const char* fenc_version_commit(void) {
+    return fenc::version::Commit.data();
 }
 
 fenc_error fenc_ctx_create(const fenc_allocator* alloc, fenc_ctx** out_ctx) {
@@ -308,9 +312,24 @@ fenc_error fenc_decrypt_stream(
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
+fenc_error fenc_verify_stream(
+    fenc_ctx* ctx,
+    const fenc_decrypt_opts* opts,
+    fenc_reader reader
+) {
+    if (ctx == nullptr || opts == nullptr || reader.read == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    CReaderAdapter r{reader};
+    const auto cpp_opts = to_cpp_decrypt_opts(*opts);
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto st = engine.verify_stream(cpp_opts, r);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+}
+
 size_t fenc_encrypt_max_size(size_t plain_len, uint32_t chunk_size) {
     const uint32_t effective_chunk =
-        chunk_size == 0U ? fenc::limits::kDefaultChunkSize : chunk_size;
+        chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
     auto sz = fenc::Engine::max_encrypted_size(plain_len, effective_chunk);
     return sz.has_value() ? *sz : 0U;
 }

@@ -55,6 +55,9 @@ FENC_API uint32_t fenc_version_number(void);
 /** @brief Returns the semantic version string (`"X.Y.Z"`). */
 FENC_API const char* fenc_version_string(void);
 
+/** @brief Returns the short Git commit hash string (or `"unknown"`). */
+FENC_API const char* fenc_version_commit(void);
+
 /** @brief Container payload framing mode. */
 typedef enum fenc_payload_mode {
     FENC_PAYLOAD_RAW_BLOB = 1 /**< Unstructured byte stream. */
@@ -172,6 +175,10 @@ FENC_API fenc_error fenc_encrypt_stream(fenc_ctx* ctx, const fenc_encrypt_opts* 
 /** @brief Decrypts @p reader into @p writer with strict header, tag, and trailer checks. */
 FENC_API fenc_error fenc_decrypt_stream(fenc_ctx* ctx, const fenc_decrypt_opts* opts,
                                         fenc_reader reader, fenc_writer writer);
+
+/** @brief Verifies an encrypted stream end-to-end without emitting plaintext. */
+FENC_API fenc_error fenc_verify_stream(fenc_ctx* ctx, const fenc_decrypt_opts* opts,
+                                       fenc_reader reader);
 
 /**
  * @brief Returns the exact upper-bound ciphertext size for @p plain_len bytes.

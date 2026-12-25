@@ -22,7 +22,7 @@ class NoopHash final : public fenc::HashState {
 public:
     fenc::Status update(std::span<const std::uint8_t>) noexcept override { return {}; }
     fenc::Status finalize(
-        std::span<std::uint8_t, fenc::limits::kDigestBytes> out
+        std::span<std::uint8_t, fenc::limits::DigestBytes> out
     ) noexcept override {
         std::fill(out.begin(), out.end(), std::uint8_t{0});
         return {};
@@ -37,10 +37,10 @@ public:
         std::span<std::uint8_t> out_pt,
         bool& out_is_final
     ) noexcept override {
-        if (ct.size() < fenc::limits::kAeadTagBytes) {
+        if (ct.size() < fenc::limits::AeadTagBytes) {
             return std::unexpected(fenc::Error::Auth);
         }
-        const std::size_t pt_len = ct.size() - fenc::limits::kAeadTagBytes;
+        const std::size_t pt_len = ct.size() - fenc::limits::AeadTagBytes;
         if (out_pt.size() < pt_len) {
             return std::unexpected(fenc::Error::NoMem);
         }
@@ -104,8 +104,8 @@ public:
 
     fenc::Result<fenc::OwnedHandle<fenc::StreamEncryptor>> create_stream_encryptor(
         fenc::AeadId,
-        std::span<const std::uint8_t, fenc::limits::kKeyBytes>,
-        std::span<std::uint8_t, fenc::limits::kStreamHeaderBytes>,
+        std::span<const std::uint8_t, fenc::limits::KeyBytes>,
+        std::span<std::uint8_t, fenc::limits::StreamHeaderBytes>,
         fenc::AllocatorPort
     ) noexcept override {
         return std::unexpected(fenc::Error::Unsupported);
@@ -113,8 +113,8 @@ public:
 
     fenc::Result<fenc::OwnedHandle<fenc::StreamDecryptor>> create_stream_decryptor(
         fenc::AeadId,
-        std::span<const std::uint8_t, fenc::limits::kKeyBytes>,
-        std::span<const std::uint8_t, fenc::limits::kStreamHeaderBytes>,
+        std::span<const std::uint8_t, fenc::limits::KeyBytes>,
+        std::span<const std::uint8_t, fenc::limits::StreamHeaderBytes>,
         fenc::AllocatorPort alloc
     ) noexcept override {
         void* mem = alloc.alloc(alloc.ctx, sizeof(NoopDecryptor));
@@ -141,10 +141,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     FuzzCrypto crypto;
     const fenc::AllocatorPort alloc{&fuzz_alloc, &fuzz_free, nullptr};
     const fenc::Engine engine{crypto, alloc};
-    const std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
+    const std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
     fenc::DecryptOptions opts{};
     opts.key_mode = fenc::KeyMode::RawKey256;
-    opts.max_mem_kib = fenc::limits::kMinKdfMemKiB;
+    opts.max_mem_kib = fenc::limits::MinKdfMemKiB;
     opts.secret = key;
 
     fenc::SpanReader stream_r{std::span<const std::uint8_t>{data, size}};

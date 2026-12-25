@@ -81,12 +81,12 @@ void test_endian_codecs() noexcept {
 void test_header_round_trip() noexcept {
     // Password mode
     fenc::HeaderInfo info{};
-    std::array<std::uint8_t, fenc::limits::kSaltBytes> salt{};
+    std::array<std::uint8_t, fenc::limits::SaltBytes> salt{};
     for (std::size_t i = 0; i < salt.size(); ++i) {
         salt[i] = static_cast<std::uint8_t>(0xA0U + i);
     }
 
-    std::array<std::uint8_t, fenc::limits::kMetadataHeaderBytes> raw{};
+    std::array<std::uint8_t, fenc::limits::MetadataHeaderBytes> raw{};
     check(fenc::encode_metadata_header(info, salt, raw).has_value());
 
     auto decoded = fenc::decode_metadata_header(raw);
@@ -98,7 +98,7 @@ void test_header_round_trip() noexcept {
     fenc::HeaderInfo raw_info{};
     raw_info.key_mode = fenc::KeyMode::RawKey256;
     raw_info.kdf = fenc::KdfParams::none();
-    const std::array<std::uint8_t, fenc::limits::kSaltBytes> zero_salt{};
+    const std::array<std::uint8_t, fenc::limits::SaltBytes> zero_salt{};
     check(fenc::encode_metadata_header(raw_info, zero_salt, raw).has_value());
 
     auto raw_decoded = fenc::decode_metadata_header(raw);
@@ -109,10 +109,10 @@ void test_header_round_trip() noexcept {
 
 void test_header_rejections_and_bit_flips() noexcept {
     fenc::HeaderInfo info{};
-    std::array<std::uint8_t, fenc::limits::kSaltBytes> salt{};
+    std::array<std::uint8_t, fenc::limits::SaltBytes> salt{};
     salt.fill(0x55U);
 
-    std::array<std::uint8_t, fenc::limits::kMetadataHeaderBytes> raw{};
+    std::array<std::uint8_t, fenc::limits::MetadataHeaderBytes> raw{};
     check(fenc::encode_metadata_header(info, salt, raw).has_value());
 
     // Flip every single one of the 512 bits in the 64-byte header and verify no UB / crash
@@ -140,32 +140,32 @@ void test_header_rejections_and_bit_flips() noexcept {
     bad_raw.kdf = fenc::KdfParams::none();
     check(!fenc::encode_metadata_header(bad_raw, salt, raw).has_value());
 
-    bad_raw.kdf.mem_kib = fenc::limits::kMinKdfMemKiB;
-    const std::array<std::uint8_t, fenc::limits::kSaltBytes> zero_salt{};
+    bad_raw.kdf.mem_kib = fenc::limits::MinKdfMemKiB;
+    const std::array<std::uint8_t, fenc::limits::SaltBytes> zero_salt{};
     check(!fenc::encode_metadata_header(bad_raw, zero_salt, raw).has_value());
 
     // Chunk size out of bounds rejected.
     fenc::HeaderInfo bad_chunk{};
-    bad_chunk.chunk_size = fenc::limits::kMinChunkSize - 1U;
+    bad_chunk.chunk_size = fenc::limits::MinChunkSize - 1U;
     check(!fenc::encode_metadata_header(bad_chunk, salt, raw).has_value());
-    bad_chunk.chunk_size = fenc::limits::kMaxChunkSize + 1U;
+    bad_chunk.chunk_size = fenc::limits::MaxChunkSize + 1U;
     check(!fenc::encode_metadata_header(bad_chunk, salt, raw).has_value());
 }
 
 void test_framing_and_trailer() noexcept {
-    constexpr std::uint32_t kChunk = fenc::limits::kMinChunkSize;
+    constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
     std::vector<std::uint8_t> payload(64U, 0x7EU);
 
     VecWriter writer;
-    check(fenc::write_record(writer, payload, kChunk).has_value());
+    check(fenc::write_record(writer, payload, Chunk).has_value());
     check(writer.data.size() == 4U + payload.size());
 
     // Read back with fragmented 1-byte reads to exercise partial read loop.
     VecReader reader;
     reader.data = writer.data;
     reader.max_step = 1U;
-    std::vector<std::uint8_t> out(kChunk + fenc::limits::kAeadTagBytes);
-    auto got = fenc::read_record(reader, out, kChunk);
+    std::vector<std::uint8_t> out(Chunk + fenc::limits::AeadTagBytes);
+    auto got = fenc::read_record(reader, out, Chunk);
     check(got.has_value());
     check(*got == payload.size());
     check(std::equal(payload.begin(), payload.end(), out.begin()));
@@ -173,21 +173,21 @@ void test_framing_and_trailer() noexcept {
     // Truncated record rejected.
     VecReader truncated;
     truncated.data.assign(writer.data.begin(), writer.data.end() - 1);
-    check(!fenc::read_record(truncated, out, kChunk).has_value());
+    check(!fenc::read_record(truncated, out, Chunk).has_value());
 
     // Oversized length rejected before reading payload.
     VecReader oversized;
     oversized.data.resize(4U);
     fenc::codec::write_u32_le(std::span<std::uint8_t, 4>{oversized.data.data(), 4},
-                              kChunk + fenc::limits::kAeadTagBytes + 1U);
-    auto ov = fenc::read_record(oversized, out, kChunk);
+                              Chunk + fenc::limits::AeadTagBytes + 1U);
+    auto ov = fenc::read_record(oversized, out, Chunk);
     check(!ov.has_value() && ov.error() == fenc::Error::Format);
 
     // Trailer round-trip.
     fenc::StreamTrailer tr{};
     tr.digest.fill(0x3CU);
     tr.total_plaintext_bytes = 0x0102030405060708ULL;
-    std::array<std::uint8_t, fenc::limits::kTrailerBytes> tr_buf{};
+    std::array<std::uint8_t, fenc::limits::TrailerBytes> tr_buf{};
     fenc::encode_trailer(tr, tr_buf);
     const auto tr_out = fenc::decode_trailer(tr_buf);
     check(tr_out.digest == tr.digest);

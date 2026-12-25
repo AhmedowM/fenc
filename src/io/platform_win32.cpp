@@ -105,11 +105,11 @@ public:
         if (auto st = crypto.random_bytes(rnd); !st.has_value()) {
             return st;
         }
-        static constexpr wchar_t kHex[] = L"0123456789abcdef";
+        static constexpr wchar_t Hex[] = L"0123456789abcdef";
         tmp_w_ = dst_w_ + L".fenc-tmp-";
         for (const auto b : rnd) {
-            tmp_w_.push_back(kHex[(b >> 4U) & 0x0FU]);
-            tmp_w_.push_back(kHex[b & 0x0FU]);
+            tmp_w_.push_back(Hex[(b >> 4U) & 0x0FU]);
+            tmp_w_.push_back(Hex[b & 0x0FU]);
         }
 
         handle_ = CreateFileW(

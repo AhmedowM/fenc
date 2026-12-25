@@ -99,6 +99,18 @@ endif()
 _run_expect_nonzero("encrypt-short-key" encrypt "${_plain}" "${_bad_dec}" --key-file "${_short_key}")
 _run_expect_nonzero("decrypt-missing-src" decrypt "${WORK_DIR}/nope.fenc" "${_bad_dec}" --key-file "${_key}")
 _run_expect_nonzero("verify-invalid-max-mem" verify "${_enc}" --key-file "${_key}" --max-mem-kib abc)
+_run_expect_nonzero("encrypt-invalid-chunk-size" encrypt "${_plain}" "${_bad_dec}" --key-file "${_key}" --chunk-size 1)
+_run_expect_nonzero("encrypt-bad-kdf-flag" encrypt "${_plain}" "${_bad_dec}" --key-file "${_key}" --kdf-mem-kib nope)
+
+# Custom --chunk-size round-trip check
+set(_enc_chunk "${WORK_DIR}/input_chunk.fenc")
+set(_dec_chunk "${WORK_DIR}/output_chunk.txt")
+_run_expect_zero("encrypt-chunk-size" encrypt "${_plain}" "${_enc_chunk}" --key-file "${_key}" --chunk-size 65536)
+_run_expect_zero("info-chunk-size" info "${_enc_chunk}")
+if(NOT LAST_STDOUT MATCHES "chunk_size:[ ]+65536")
+    message(FATAL_ERROR "test_cli_e2e [info-chunk-size]: expected chunk_size: 65536 in:\n${LAST_STDOUT}")
+endif()
+_run_expect_zero("decrypt-chunk-size" decrypt "${_enc_chunk}" "${_dec_chunk}" --key-file "${_key}")
 
 # Malformed file info & verify
 _run_expect_nonzero("info-garbage" info "${_garbage}")

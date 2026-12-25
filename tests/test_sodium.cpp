@@ -31,27 +31,27 @@ void test_blake2b_empty_kat() noexcept {
     auto hasher = (*crypto)->create_blake2b_256(alloc);
     check(hasher.has_value());
 
-    std::array<std::uint8_t, fenc::limits::kDigestBytes> digest{};
+    std::array<std::uint8_t, fenc::limits::DigestBytes> digest{};
     check((*hasher)->finalize(digest).has_value());
 
-    constexpr std::array<std::uint8_t, 32> kExpected = {
+    constexpr std::array<std::uint8_t, 32> Expected = {
         0x0E, 0x57, 0x51, 0xC0, 0x26, 0xE5, 0x43, 0xB2,
         0xE8, 0xAB, 0x2E, 0xB0, 0x60, 0x99, 0xDA, 0xA1,
         0xD1, 0xE5, 0xDF, 0x47, 0x77, 0x8F, 0x77, 0x87,
         0xFA, 0xAB, 0x45, 0xCD, 0xF1, 0x2F, 0xE3, 0xA8,
     };
-    check(digest == kExpected);
+    check(digest == Expected);
 }
 
 void test_real_password_round_trip() noexcept {
     auto engine = fenc::EngineFactory::make_default();
     check(engine.has_value());
 
-    constexpr std::uint32_t kChunk = fenc::limits::kMinChunkSize;
+    constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
     const std::array<std::uint8_t, 12> pw = {
         'c', 'o', 'r', 'r', 'e', 'c', 't', '-', 'h', 'o', 'r', 's'
     };
-    const std::array<std::size_t, 3> sizes = {0U, 42U, kChunk + 77U};
+    const std::array<std::size_t, 3> sizes = {0U, 42U, Chunk + 77U};
 
     for (const auto sz : sizes) {
         std::vector<std::uint8_t> plain(sz);
@@ -59,14 +59,14 @@ void test_real_password_round_trip() noexcept {
             plain[i] = static_cast<std::uint8_t>((i * 13U + 7U) & 0xFFU);
         }
 
-        auto max_ct = fenc::Engine::max_encrypted_size(sz, kChunk);
+        auto max_ct = fenc::Engine::max_encrypted_size(sz, Chunk);
         check(max_ct.has_value());
         std::vector<std::uint8_t> cipher(*max_ct);
 
         fenc::EncryptOptions eopts{};
         eopts.key_mode = fenc::KeyMode::Password;
-        eopts.chunk_size = kChunk;
-        eopts.kdf = {.mem_kib = fenc::limits::kMinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
+        eopts.chunk_size = Chunk;
+        eopts.kdf = {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
         eopts.secret = pw;
 
         auto written = engine->encrypt_buffer(eopts, plain, cipher);
@@ -76,7 +76,7 @@ void test_real_password_round_trip() noexcept {
         std::vector<std::uint8_t> out(sz);
         fenc::DecryptOptions dopts{};
         dopts.key_mode = fenc::KeyMode::Password;
-        dopts.max_mem_kib = fenc::limits::kMinKdfMemKiB;
+        dopts.max_mem_kib = fenc::limits::MinKdfMemKiB;
         dopts.secret = pw;
 
         auto pt_len = engine->decrypt_buffer(
@@ -116,20 +116,20 @@ void test_real_raw_key_round_trip() noexcept {
     auto crypto = fenc::Backend::get_default();
     check(crypto.has_value());
 
-    std::array<std::uint8_t, fenc::limits::kKeyBytes> key{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
     check((*crypto)->random_bytes(key).has_value());
 
     const std::array<std::uint8_t, 19> plain = {
         'f', 'e', 'n', 'c', '-', 'p', 'q', '-', 'r', 'e',
         'a', 'd', 'y', '-', 'v', '0', '.', '1', '!'
     };
-    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::kMinChunkSize);
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize);
     check(max_ct.has_value());
     std::vector<std::uint8_t> cipher(*max_ct);
 
     fenc::EncryptOptions eopts{};
     eopts.key_mode = fenc::KeyMode::RawKey256;
-    eopts.chunk_size = fenc::limits::kMinChunkSize;
+    eopts.chunk_size = fenc::limits::MinChunkSize;
     eopts.secret = key;
 
     auto written = engine->encrypt_buffer(eopts, plain, cipher);

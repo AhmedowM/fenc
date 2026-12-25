@@ -18,13 +18,13 @@ namespace {
     CryptoPort& crypto,
     KeyMode key_mode,
     std::span<const std::uint8_t> secret,
-    std::span<const std::uint8_t, limits::kSaltBytes> salt,
+    std::span<const std::uint8_t, limits::SaltBytes> salt,
     const KdfParams& kdf,
     std::uint32_t max_mem_kib,
-    std::span<std::uint8_t, limits::kKeyBytes> out_key
+    std::span<std::uint8_t, limits::KeyBytes> out_key
 ) noexcept {
     if (key_mode == KeyMode::RawKey256) {
-        if (secret.size() != limits::kKeyBytes) {
+        if (secret.size() != limits::KeyBytes) {
             return std::unexpected(Error::Usage);
         }
         std::copy(secret.begin(), secret.end(), out_key.begin());
@@ -53,7 +53,7 @@ struct WorkBuffers {
 ) noexcept {
     std::size_t ct_size = 0;
     std::size_t total = 0;
-    if (!codec::checked_add(chunk_size, limits::kAeadTagBytes, ct_size) ||
+    if (!codec::checked_add(chunk_size, limits::AeadTagBytes, ct_size) ||
         !codec::checked_add(chunk_size, ct_size, total)) {
         return std::unexpected(Error::Format);
     }
@@ -79,7 +79,7 @@ struct WorkBuffers {
 } // namespace
 
 Result<HeaderInfo> Engine::inspect_header(Reader& reader) noexcept {
-    std::array<std::uint8_t, limits::kMetadataHeaderBytes> meta_buf{};
+    std::array<std::uint8_t, limits::MetadataHeaderBytes> meta_buf{};
     if (auto st = codec::read_exact(reader, meta_buf); !st.has_value()) {
         return std::unexpected(st.error());
     }
@@ -98,7 +98,7 @@ Status Engine::encrypt_stream(
     CryptoPort& crypto = crypto_;
     const AllocatorPort alloc = alloc_;
     HeaderInfo info{};
-    info.version = limits::kFormatVersion;
+    info.version = limits::FormatVersion;
     info.payload_mode = PayloadMode::RawBlob;
     info.key_mode = opts.key_mode;
     info.aead_id = opts.aead_id;
@@ -106,7 +106,7 @@ Status Engine::encrypt_stream(
     info.signature_id = SignatureId::None;
     info.chunk_size = opts.chunk_size;
 
-    std::array<std::uint8_t, limits::kSaltBytes> salt{};
+    std::array<std::uint8_t, limits::SaltBytes> salt{};
     if (opts.key_mode == KeyMode::Password) {
         info.kdf = opts.kdf;
         if (auto st = crypto.random_bytes(salt); !st.has_value()) {
@@ -119,18 +119,18 @@ Status Engine::encrypt_stream(
     }
 
     // Build and validate the 64-byte metadata header (AAD part 1).
-    std::array<std::uint8_t, limits::kFullHeaderBytes> full_header{};
+    std::array<std::uint8_t, limits::FullHeaderBytes> full_header{};
     const auto header_span = std::span{full_header};
-    const auto meta_span = header_span.subspan<0, limits::kMetadataHeaderBytes>();
+    const auto meta_span = header_span.subspan<0, limits::MetadataHeaderBytes>();
     const auto stream_hdr_span =
-        header_span.subspan<limits::kMetadataHeaderBytes, limits::kStreamHeaderBytes>();
+        header_span.subspan<limits::MetadataHeaderBytes, limits::StreamHeaderBytes>();
 
     if (auto st = encode_metadata_header(info, salt, meta_span); !st.has_value()) {
         return st;
     }
 
     // Derive/copy 256-bit key into wipe-on-drop buffer.
-    std::array<std::uint8_t, limits::kKeyBytes> key{};
+    std::array<std::uint8_t, limits::KeyBytes> key{};
     struct KeyWiper {
         CryptoPort& c;
         std::span<std::uint8_t> k;
@@ -198,7 +198,7 @@ Status Engine::encrypt_stream(
     if (auto st = (*hasher)->finalize(trailer.digest); !st.has_value()) {
         return st;
     }
-    std::array<std::uint8_t, limits::kTrailerBytes> tr_plain{};
+    std::array<std::uint8_t, limits::TrailerBytes> tr_plain{};
     encode_trailer(trailer, tr_plain);
 
     auto tr_ct_len = (*enc)->push(tr_plain, full_header, true, work->cipher);
@@ -216,15 +216,15 @@ Status Engine::decrypt_stream(
 ) const noexcept {
     CryptoPort& crypto = crypto_;
     const AllocatorPort alloc = alloc_;
-    std::array<std::uint8_t, limits::kFullHeaderBytes> full_header{};
+    std::array<std::uint8_t, limits::FullHeaderBytes> full_header{};
     if (auto st = codec::read_exact(reader, full_header); !st.has_value()) {
         return st;
     }
 
-    const auto meta_span = std::span<const std::uint8_t, limits::kMetadataHeaderBytes>{
-        full_header.data(), limits::kMetadataHeaderBytes};
-    const auto stream_hdr_span = std::span<const std::uint8_t, limits::kStreamHeaderBytes>{
-        full_header.data() + limits::kMetadataHeaderBytes, limits::kStreamHeaderBytes};
+    const auto meta_span = std::span<const std::uint8_t, limits::MetadataHeaderBytes>{
+        full_header.data(), limits::MetadataHeaderBytes};
+    const auto stream_hdr_span = std::span<const std::uint8_t, limits::StreamHeaderBytes>{
+        full_header.data() + limits::MetadataHeaderBytes, limits::StreamHeaderBytes};
 
     auto parsed = decode_metadata_header(meta_span);
     if (!parsed.has_value()) {
@@ -235,7 +235,7 @@ Status Engine::decrypt_stream(
     }
 
     // Derive/copy key (strictly enforces max_mem_kib before allocation).
-    std::array<std::uint8_t, limits::kKeyBytes> key{};
+    std::array<std::uint8_t, limits::KeyBytes> key{};
     struct KeyWiper {
         CryptoPort& c;
         std::span<std::uint8_t> k;
@@ -279,14 +279,14 @@ Status Engine::decrypt_stream(
         const auto plain_slice = work->plain.first(*pt_len);
         if (is_final) {
             // Final record must contain exactly the 40-byte integrity trailer.
-            if (*pt_len != limits::kTrailerBytes) {
+            if (*pt_len != limits::TrailerBytes) {
                 return std::unexpected(Error::Format);
             }
-            const auto tr_span = std::span<const std::uint8_t, limits::kTrailerBytes>{
-                plain_slice.data(), limits::kTrailerBytes};
+            const auto tr_span = std::span<const std::uint8_t, limits::TrailerBytes>{
+                plain_slice.data(), limits::TrailerBytes};
             const StreamTrailer expected_tr = decode_trailer(tr_span);
 
-            std::array<std::uint8_t, limits::kDigestBytes> actual_digest{};
+            std::array<std::uint8_t, limits::DigestBytes> actual_digest{};
             if (auto st = (*hasher)->finalize(actual_digest); !st.has_value()) {
                 return st;
             }
