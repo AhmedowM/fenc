@@ -10,9 +10,9 @@
 #include <vector>
 
 int main() {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     if (!engine) {
-        std::cerr << "EngineFactory::make_default failed: " << fenc::error_message(engine.error())
+        std::cerr << "Engine::make_default failed: " << fenc::error_message(engine.error())
                   << '\n';
         return 1;
     }

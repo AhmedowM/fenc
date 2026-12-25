@@ -48,7 +48,7 @@ class VecReader final : public fenc::Reader {
 };
 
 void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
-    auto engine = fenc::EngineFactory::make_default({.backend = fenc::BackendKind::Sodium});
+    auto engine = fenc::Engine::make_default({.backend = fenc::BackendKind::Sodium});
     check(engine.has_value());
     const auto alloc = engine->allocator();
     const fenc::sign::Signer signer{alg, *engine};

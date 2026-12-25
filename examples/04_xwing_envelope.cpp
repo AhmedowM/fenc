@@ -12,7 +12,7 @@
 #include <vector>
 
 int main() {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     if (!engine) {
         return 1;
     }

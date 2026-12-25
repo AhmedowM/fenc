@@ -130,7 +130,7 @@ void test_compress_round_trip_and_caps() noexcept {
 }
 
 void test_compress_then_encrypt_pipeline() noexcept {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
 
     std::vector<std::uint8_t> plain(40000U, static_cast<std::uint8_t>('Z'));

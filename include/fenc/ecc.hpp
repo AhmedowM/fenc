@@ -34,14 +34,8 @@ class ReedSolomon {
     ReedSolomon(std::size_t data_shards, std::size_t parity_shards, AllocatorPort alloc) noexcept
         : data_shards_(data_shards), parity_shards_(parity_shards), alloc_(alloc) {}
 
-    [[nodiscard]] std::size_t data_shards() const noexcept { return data_shards_; }
-    [[nodiscard]] std::size_t parity_shards() const noexcept { return parity_shards_; }
-    [[nodiscard]] std::size_t total_shards() const noexcept {
-        return data_shards_ + parity_shards_;
-    }
-
     /**
-     * @brief Computes `parity_shards()` parity shards from `data_shards()` data shards.
+     * @brief Computes `parity_shards` parity shards from `data_shards` data shards.
      */
     [[nodiscard]] Status encode(
         std::size_t shard_size,

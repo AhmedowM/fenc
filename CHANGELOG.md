@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-26
+
+### Changed (Breaking — pre-1.0, no deprecation shims)
+- Folded `fenc::EngineFactory::make_default` directly into `fenc::Engine::make_default` (declared in `include/fenc/engine.hpp`, inline-defined in `include/fenc/backend.hpp`), removing the `EngineFactory` class.
+- Demoted `fenc::fallback_secure_zero` into `namespace fenc::detail`.
+- Removed unused public members: `fenc::envelope::RecipientSlot`, `fenc::sign::Signer::algorithm()`, and `fenc::ecc::ReedSolomon::{data_shards, parity_shards, total_shards}()`.
+
 ## [0.15.0] - 2026-12-26
 
 ### Changed (Breaking — pre-1.0, no deprecation shims)

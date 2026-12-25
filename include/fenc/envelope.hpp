@@ -37,15 +37,6 @@ using PublicKey = std::array<std::uint8_t, limits::XWingPublicKeyBytes>;
 /** @brief Recipient compact `X-Wing` RAII auto-wiping secret key (32 bytes). */
 using SecretKey = SecretArray<limits::XWingSecretKeyBytes>;
 
-/** @brief Single recipient slot header entry serialized in the envelope preamble. */
-struct RecipientSlot {
-    std::array<std::uint8_t, limits::XWingCiphertextBytes> kem_ct{}; ///< X-Wing KEM ciphertext.
-    std::array<std::uint8_t, limits::StreamHeaderBytes>
-        wrap_header{}; ///< Per-slot AEAD stream header.
-    std::array<std::uint8_t, limits::KeyBytes + limits::AeadTagBytes>
-        wrapped_dek{}; ///< Encrypted 256-bit DEK + AEAD tag.
-};
-
 /** @brief Options for @ref Envelope::encrypt. */
 struct EncryptOptions {
     std::uint32_t chunk_size = limits::DefaultChunkSize; ///< Payload chunk size in bytes.

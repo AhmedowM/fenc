@@ -107,9 +107,6 @@ class Signer {
     /** @brief Constructs a signer pinned to @p alg and referencing @p engine. */
     Signer(SignatureId alg, const Engine& engine) noexcept : alg_(alg), engine_(engine) {}
 
-    /** @brief Returns the pinned @ref SignatureId. */
-    [[nodiscard]] SignatureId algorithm() const noexcept { return alg_; }
-
     /** @brief Generates a fresh post-quantum signing keypair via native OpenSSL 3.5+. */
     [[nodiscard]] Status generate_keypair(std::span<std::uint8_t> out_pk,
                                           std::span<std::uint8_t> out_sk) const noexcept;

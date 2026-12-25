@@ -405,7 +405,7 @@ void fenc_memzero(void* ptr, size_t len) {
     if (backend.has_value()) {
         (*backend)->secure_zero(view);
     } else {
-        fenc::fallback_secure_zero(view);
+        fenc::detail::fallback_secure_zero(view);
     }
 }
 

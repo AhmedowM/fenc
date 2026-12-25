@@ -1,7 +1,7 @@
 /**
  * @file backend.hpp
- * @brief Backend-agnostic factories for the built-in cryptographic backend, allocator, and @ref
- * fenc::Engine.
+ * @brief Backend-agnostic factories for the built-in cryptographic backend, allocator, and
+ *        @ref fenc::Engine::make_default.
  *
  * Concrete third-party backend details remain strictly private inside `src/`.
  */
@@ -57,29 +57,21 @@ class Allocator {
     [[nodiscard]] static AllocatorPort system() noexcept;
 };
 
-/**
- * @brief Convenience factory constructing an @ref Engine with default dependencies.
- */
-class EngineFactory {
-  public:
-    EngineFactory() = delete;
-
-    /**
-     * @brief Creates an @ref Engine bound to @ref Backend::get_default and @p alloc.
-     * @param cfg Optional backend configuration.
-     * @param alloc Allocator port (defaults to @ref Allocator::system).
-     * @return Ready-to-use @ref Engine instance, or backend initialization error.
-     */
-    [[nodiscard]] static Result<Engine>
-    make_default(const BackendConfig& cfg = {},
-                 AllocatorPort alloc = Allocator::system()) noexcept {
-        auto crypto = Backend::get_default(cfg);
-        if (!crypto.has_value()) {
-            return std::unexpected(crypto.error());
-        }
-        return Engine{**crypto, alloc};
+inline Result<Engine> Engine::make_default(const BackendConfig& cfg, AllocatorPort alloc) noexcept {
+    auto crypto = Backend::get_default(cfg);
+    if (!crypto.has_value()) {
+        return std::unexpected(crypto.error());
     }
-};
+    return Engine{**crypto, alloc};
+}
+
+inline Result<Engine> Engine::make_default(const BackendConfig& cfg) noexcept {
+    return make_default(cfg, Allocator::system());
+}
+
+inline Result<Engine> Engine::make_default() noexcept {
+    return make_default(BackendConfig{}, Allocator::system());
+}
 
 } // namespace fenc
 

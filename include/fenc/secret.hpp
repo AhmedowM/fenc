@@ -16,6 +16,8 @@
 
 namespace fenc {
 
+namespace detail {
+
 /**
  * @brief Volatile byte-wise memory wipe used when no backend `secure_zero` callback is supplied.
  * @param buf Buffer to overwrite with zeroes.
@@ -26,6 +28,8 @@ inline void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept {
         p[i] = 0U;
     }
 }
+
+} // namespace detail
 
 /**
  * @brief Non-copyable, movable RAII byte buffer that securely wipes memory on destruction.
@@ -98,7 +102,7 @@ class SecretBuffer {
         if (zero_fn_ != nullptr) {
             zero_fn_(view);
         } else {
-            fallback_secure_zero(view);
+            detail::fallback_secure_zero(view);
         }
     }
 
@@ -165,7 +169,7 @@ template <std::size_t N> class SecretArray {
     }
 
     /** @brief Overwrites all bytes with zeroes in a way the compiler cannot optimize away. */
-    void wipe() noexcept { fallback_secure_zero(data_); }
+    void wipe() noexcept { detail::fallback_secure_zero(data_); }
 
     [[nodiscard]] std::span<std::uint8_t, N> span() noexcept { return data_; }
     [[nodiscard]] std::span<const std::uint8_t, N> span() const noexcept { return data_; }

@@ -16,6 +16,8 @@
 
 namespace fenc {
 
+struct BackendConfig;
+
 /**
  * @brief Configuration options passed to @ref Engine::encrypt_stream and @ref
  * Engine::encrypt_buffer.
@@ -56,7 +58,7 @@ struct DecryptOptions {
  *
  * Pure core class with zero OS, filesystem, or third-party dependencies. Binds a
  * caller-supplied @ref CryptoPort and @ref AllocatorPort; for the built-in default
- * backend, use @ref EngineFactory::make_default from `<fenc/backend.hpp>`.
+ * backend, use @ref Engine::make_default (defined in `<fenc/backend.hpp>`).
  */
 class Engine {
   public:
@@ -66,6 +68,25 @@ class Engine {
      * @param alloc Allocator callbacks used for internal buffers and handles.
      */
     Engine(CryptoPort& crypto, AllocatorPort alloc) noexcept : crypto_(crypto), alloc_(alloc) {}
+
+    /**
+     * @brief Creates an @ref Engine bound to the default backend and system allocator.
+     * @note Requires including `<fenc/backend.hpp>` and linking a crypto backend target.
+     */
+    [[nodiscard]] static Result<Engine> make_default() noexcept;
+
+    /**
+     * @brief Creates an @ref Engine bound to @p cfg and the system allocator.
+     * @note Requires including `<fenc/backend.hpp>` and linking a crypto backend target.
+     */
+    [[nodiscard]] static Result<Engine> make_default(const BackendConfig& cfg) noexcept;
+
+    /**
+     * @brief Creates an @ref Engine bound to @p cfg and @p alloc.
+     * @note Requires including `<fenc/backend.hpp>` and linking a crypto backend target.
+     */
+    [[nodiscard]] static Result<Engine> make_default(const BackendConfig& cfg,
+                                                     AllocatorPort alloc) noexcept;
 
     /**
      * @brief Computes the exact upper-bound ciphertext size for @p plain_len bytes.

@@ -22,7 +22,7 @@ void check_impl(bool cond, int line) noexcept {
 
 // BLAKE2b-256 empty input known-answer vector (RFC 7693).
 void test_blake2b_empty_kat() noexcept {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
     auto crypto = fenc::Backend::get_default();
     check(crypto.has_value());
@@ -44,7 +44,7 @@ void test_blake2b_empty_kat() noexcept {
 }
 
 void test_real_password_round_trip() noexcept {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
 
     constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
@@ -111,7 +111,7 @@ void test_real_password_round_trip() noexcept {
 }
 
 void test_real_raw_key_round_trip() noexcept {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
     auto crypto = fenc::Backend::get_default();
     check(crypto.has_value());
@@ -149,7 +149,7 @@ void test_real_raw_key_round_trip() noexcept {
 }
 
 void test_password_keyfile_mfa() noexcept {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
 
     const std::array<std::uint8_t, 12> pw = {
@@ -206,7 +206,7 @@ void test_password_keyfile_mfa() noexcept {
 }
 
 void test_xwing_round_trip() noexcept {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
 
     std::array<std::uint8_t, fenc::limits::XWingPublicKeyBytes> pk{};
@@ -270,7 +270,7 @@ void test_xwing_round_trip() noexcept {
 }
 
 void test_scratch_buffer_boundaries() noexcept {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
 
     constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;

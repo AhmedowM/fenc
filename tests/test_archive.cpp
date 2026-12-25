@@ -92,7 +92,7 @@ void test_round_trip_and_encrypted_compose() noexcept {
     check(aw.finish().has_value());
 
     // Compose directly with fenc::Engine (encrypt -> decrypt).
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     check(engine.has_value());
     const std::array<std::uint8_t, fenc::limits::KeyBytes> key = {5, 4, 3, 2, 1};
     fenc::EncryptOptions eopts{};

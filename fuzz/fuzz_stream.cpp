@@ -53,7 +53,7 @@ public:
 class FuzzCrypto final : public fenc::CryptoPort {
 public:
     void secure_zero(std::span<std::uint8_t> buf) noexcept override {
-        fenc::fallback_secure_zero(buf);
+        fenc::detail::fallback_secure_zero(buf);
     }
     fenc::Status random_bytes(std::span<std::uint8_t> out) noexcept override {
         std::fill(out.begin(), out.end(), std::uint8_t{0});
