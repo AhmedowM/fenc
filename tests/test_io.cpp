@@ -99,6 +99,34 @@ int main() {
     auto missing = fenc::io::inspect_file((dir / "nope.fenc").string());
     check(!missing.has_value() && missing.error() == fenc::Error::Io);
 
+    // 7. Empty (0-byte) file round-trip.
+    const auto empty_plain = dir / "empty.bin";
+    const auto empty_enc = dir / "empty.bin.fenc";
+    const auto empty_dec = dir / "empty_restored.bin";
+    write_bytes(empty_plain, {});
+    eopts.secret = key;
+    dopts.secret = key;
+    check(fenc::io::encrypt_file(**crypto, alloc, eopts, empty_plain.string(), empty_enc.string())
+              .has_value());
+    check(fenc::io::decrypt_file(**crypto, alloc, dopts, empty_enc.string(), empty_dec.string())
+              .has_value());
+    check(read_bytes(empty_dec).empty());
+
+    // 8. Multi-chunk (>2 * MinChunkSize) file round-trip.
+    const auto big_plain = dir / "big.bin";
+    const auto big_enc = dir / "big.bin.fenc";
+    const auto big_dec = dir / "big_restored.bin";
+    std::vector<std::uint8_t> big_payload(fenc::limits::MinChunkSize * 2U + 777U);
+    for (std::size_t i = 0; i < big_payload.size(); ++i) {
+        big_payload[i] = static_cast<std::uint8_t>((i * 131U + 17U) & 0xFFU);
+    }
+    write_bytes(big_plain, big_payload);
+    check(fenc::io::encrypt_file(**crypto, alloc, eopts, big_plain.string(), big_enc.string())
+              .has_value());
+    check(fenc::io::decrypt_file(**crypto, alloc, dopts, big_enc.string(), big_dec.string())
+              .has_value());
+    check(read_bytes(big_dec) == big_payload);
+
     std::filesystem::remove_all(dir, ec);
     return g_failures == 0 ? 0 : 1;
 }

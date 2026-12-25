@@ -83,6 +83,50 @@ void test_compress_round_trip_and_caps() noexcept {
     VecWriter out_bad{};
     auto bad_st = fenc::compress::decompress_stream(r_bad, out_bad);
     check(!bad_st.has_value() && bad_st.error() == fenc::Error::Format);
+
+    // Exact max_decompressed_bytes boundary succeeds; cap - 1 rejects with Error::NoMem.
+    {
+        VecReader r_eq{compressed.data};
+        VecWriter eq_out{};
+        check(fenc::compress::decompress_stream(r_eq, eq_out, plain.size()).has_value());
+        check(eq_out.data == plain);
+
+        VecReader r_m1{compressed.data};
+        VecWriter m1_out{};
+        auto m1_st = fenc::compress::decompress_stream(r_m1, m1_out, plain.size() - 1U);
+        check(!m1_st.has_value() && m1_st.error() == fenc::Error::NoMem);
+    }
+
+    // Incompressible pseudo-random payload round-trip.
+    {
+        std::vector<std::uint8_t> rand_data(50000U);
+        std::uint32_t state = 0x12345678U;
+        for (auto& b : rand_data) {
+            state ^= state << 13U;
+            state ^= state >> 17U;
+            state ^= state << 5U;
+            b = static_cast<std::uint8_t>(state & 0xFFU);
+        }
+        VecReader r_rand{rand_data};
+        VecWriter c_rand{};
+        check(fenc::compress::compress_stream(r_rand, c_rand).has_value());
+        VecReader r_crand{c_rand.data};
+        VecWriter out_rand{};
+        check(fenc::compress::decompress_stream(r_crand, out_rand, rand_data.size()).has_value());
+        check(out_rand.data == rand_data);
+    }
+
+    // Truncated zstd frame fails Format.
+    {
+        auto trunc = compressed.data;
+        if (trunc.size() > 2U) {
+            trunc.resize(trunc.size() / 2U);
+        }
+        VecReader r_tr{trunc};
+        VecWriter out_tr{};
+        auto tr_st = fenc::compress::decompress_stream(r_tr, out_tr);
+        check(!tr_st.has_value() && tr_st.error() == fenc::Error::Format);
+    }
 }
 
 void test_compress_then_encrypt_pipeline() noexcept {

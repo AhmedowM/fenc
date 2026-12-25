@@ -184,6 +184,71 @@ void test_limits_and_malformed() noexcept {
     check(ar_lim.next_entry(pbuf, meta).has_value());
     auto lim_st = ar_lim.next_entry(pbuf, meta);
     check(!lim_st.has_value() && lim_st.error() == fenc::Error::NoMem);
+
+    // Path exceeding MaxPathBytes must be rejected.
+    std::string too_long(fenc::archive::MaxPathBytes + 1U, 'a');
+    check(!fenc::archive::validate_entry_path(too_long).has_value());
+
+    // skip_entry_data discards payload and advances cleanly to next entry.
+    VecWriter skip_w{};
+    fenc::archive::ArchiveWriter skip_aw{skip_w};
+    check(skip_aw.begin().has_value());
+    const std::string_view skip_body = "skip these bytes please";
+    VecReader r_skip_body{std::span<const std::uint8_t>{
+        reinterpret_cast<const std::uint8_t*>(skip_body.data()), skip_body.size()}};
+    check(skip_aw.add_file("skip.bin", skip_body.size(), r_skip_body).has_value());
+    const std::string_view keep_body = "keep me";
+    VecReader r_keep_body{std::span<const std::uint8_t>{
+        reinterpret_cast<const std::uint8_t*>(keep_body.data()), keep_body.size()}};
+    check(skip_aw.add_file("keep.txt", keep_body.size(), r_keep_body).has_value());
+    check(skip_aw.finish().has_value());
+
+    VecReader r_skip_arch{skip_w.data};
+    fenc::archive::ArchiveReader ar_skip{r_skip_arch};
+    check(ar_skip.begin().has_value());
+    check(ar_skip.next_entry(pbuf, meta).has_value() && meta.path == "skip.bin");
+    check(ar_skip.skip_entry_data().has_value());
+    check(ar_skip.next_entry(pbuf, meta).has_value() && meta.path == "keep.txt");
+    VecWriter keep_out{};
+    check(ar_skip.read_entry_data(keep_out).has_value());
+    const std::string_view got_keep{reinterpret_cast<const char*>(keep_out.data.data()),
+                                    keep_out.data.size()};
+    check(got_keep == keep_body);
+    check(ar_skip.next_entry(pbuf, meta).has_value() &&
+          meta.kind == fenc::archive::EntryKind::EndOfArchive);
+
+    // max_entry_bytes cap rejects oversized entry.
+    {
+        VecReader r_cap{skip_w.data};
+        fenc::archive::ArchiveLimits cap{};
+        cap.max_entry_bytes = skip_body.size() - 1U;
+        fenc::archive::ArchiveReader ar_cap{r_cap, cap};
+        check(ar_cap.begin().has_value());
+        auto st_cap = ar_cap.next_entry(pbuf, meta);
+        check(!st_cap.has_value() && st_cap.error() == fenc::Error::NoMem);
+    }
+
+    // max_total_bytes cap rejects cumulative overflow across entries.
+    {
+        VecReader r_tot{skip_w.data};
+        fenc::archive::ArchiveLimits tot{};
+        tot.max_total_bytes = skip_body.size() + 1U;
+        fenc::archive::ArchiveReader ar_tot{r_tot, tot};
+        check(ar_tot.begin().has_value());
+        check(ar_tot.next_entry(pbuf, meta).has_value());
+        check(ar_tot.skip_entry_data().has_value());
+        auto st_tot = ar_tot.next_entry(pbuf, meta);
+        check(!st_tot.has_value() && st_tot.error() == fenc::Error::NoMem);
+    }
+
+    // Truncated header fails Format.
+    {
+        std::vector<std::uint8_t> trunc = {'F', 'A', 'R'};
+        VecReader r_trunc{trunc};
+        fenc::archive::ArchiveReader ar_trunc{r_trunc};
+        auto st_trunc = ar_trunc.begin();
+        check(!st_trunc.has_value() && st_trunc.error() == fenc::Error::Format);
+    }
 }
 
 } // namespace

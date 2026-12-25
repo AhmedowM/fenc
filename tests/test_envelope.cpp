@@ -123,6 +123,65 @@ void test_multi_recipient_round_trip() noexcept {
         );
         check(!st.has_value() && st.error() == fenc::Error::Usage);
     }
+
+    // MaxRecipients + 1 rejected with Error::Usage.
+    {
+        std::vector<fenc::envelope::PublicKey> too_many(fenc::envelope::MaxRecipients + 1U);
+        VecReader r_in{plain};
+        VecWriter r_out{};
+        auto st = fenc::envelope::encrypt_multi_recipient(
+            **crypto, alloc, eopts, too_many, r_in, r_out
+        );
+        check(!st.has_value() && st.error() == fenc::Error::Usage);
+    }
+
+    // Exactly MaxRecipients succeeds; first and last recipient can decrypt.
+    {
+        std::vector<fenc::envelope::PublicKey> max_pks(fenc::envelope::MaxRecipients);
+        fenc::envelope::SecretKey first_sk{};
+        fenc::envelope::SecretKey last_sk{};
+        for (std::size_t i = 0; i < fenc::envelope::MaxRecipients; ++i) {
+            fenc::envelope::SecretKey tmp_sk{};
+            check(engine.generate_xwing_keypair(max_pks[i], tmp_sk).has_value());
+            if (i == 0U) {
+                first_sk = tmp_sk;
+            }
+            if (i + 1U == fenc::envelope::MaxRecipients) {
+                last_sk = tmp_sk;
+            }
+        }
+        const std::vector<std::uint8_t> msg = {1, 2, 3, 4, 5, 6, 7};
+        VecReader r_in{msg};
+        VecWriter max_env{};
+        check(fenc::envelope::encrypt_multi_recipient(
+                  **crypto, alloc, eopts, max_pks, r_in, max_env
+              )
+                  .has_value());
+        VecReader r_first{max_env.data};
+        VecWriter out_first{};
+        check(fenc::envelope::decrypt_multi_recipient(
+                  **crypto, alloc, dopts, first_sk, r_first, out_first
+              )
+                  .has_value());
+        check(out_first.data == msg);
+
+        VecReader r_last{max_env.data};
+        VecWriter out_last{};
+        check(fenc::envelope::decrypt_multi_recipient(
+                  **crypto, alloc, dopts, last_sk, r_last, out_last
+              )
+                  .has_value());
+        check(out_last.data == msg);
+    }
+
+    // Truncated preamble fails Format.
+    {
+        std::vector<std::uint8_t> trunc = {'F', 'E', 'N', 'V', 1};
+        VecReader r{trunc};
+        VecWriter out{};
+        auto st = fenc::envelope::decrypt_multi_recipient(**crypto, alloc, dopts, sks[0], r, out);
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
 }
 
 } // namespace

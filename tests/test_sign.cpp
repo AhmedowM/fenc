@@ -184,6 +184,52 @@ void test_mldsa65_embedded_round_trip() noexcept {
         auto st = fenc::sign::verify_and_unwrap_signed_stream(**crypto, alloc, pk, r_s, out);
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
+
+    // Empty (0-byte) payload detached + embedded round-trip.
+    {
+        const std::span<const std::uint8_t> empty{};
+        VecReader r_empty{empty};
+        VecWriter dsig{};
+        check(fenc::sign::sign_stream(**crypto, alloc, sk, r_empty, dsig).has_value());
+        VecReader r_ev{empty};
+        VecReader r_dsig{dsig.data};
+        check(fenc::sign::verify_stream(**crypto, alloc, pk, r_ev, r_dsig).has_value());
+
+        // Truncated detached .sig fails Format.
+        auto trunc_sig = dsig.data;
+        trunc_sig.pop_back();
+        VecReader r_ev2{empty};
+        VecReader r_ts{trunc_sig};
+        auto st_t = fenc::sign::verify_stream(**crypto, alloc, pk, r_ev2, r_ts);
+        check(!st_t.has_value() && st_t.error() == fenc::Error::Format);
+
+        // Trailing byte on detached .sig fails Format.
+        auto extra_sig = dsig.data;
+        extra_sig.push_back(0x00U);
+        VecReader r_ev3{empty};
+        VecReader r_es{extra_sig};
+        auto st_e = fenc::sign::verify_stream(**crypto, alloc, pk, r_ev3, r_es);
+        check(!st_e.has_value() && st_e.error() == fenc::Error::Format);
+
+        // Embedded empty payload.
+        VecReader r_ew{empty};
+        VecWriter ewrap{};
+        check(fenc::sign::wrap_signed_stream(**crypto, alloc, sk, 0U, r_ew, ewrap).has_value());
+        VecReader r_eu{ewrap.data};
+        VecWriter eout{};
+        check(fenc::sign::verify_and_unwrap_signed_stream(**crypto, alloc, pk, r_eu, eout)
+                  .has_value());
+        check(eout.data.empty());
+    }
+
+    // Truncated FSGE header fails Format.
+    {
+        std::vector<std::uint8_t> trunc_hdr = {'F', 'S', 'G', 'E', 1};
+        VecReader r_th{trunc_hdr};
+        VecWriter out{};
+        auto st = fenc::sign::verify_and_unwrap_signed_stream(**crypto, alloc, pk, r_th, out);
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
 }
 
 } // namespace
