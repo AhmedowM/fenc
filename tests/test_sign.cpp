@@ -120,9 +120,76 @@ void test_mldsa65_detached_round_trip() noexcept {
     }
 }
 
+void test_mldsa65_embedded_round_trip() noexcept {
+    auto crypto = fenc::Backend::get_default();
+    check(crypto.has_value());
+    const auto alloc = fenc::Allocator::system();
+
+    fenc::sign::PublicKey pk{};
+    fenc::sign::SecretKey sk{};
+    fenc::sign::PublicKey wrong_pk{};
+    fenc::sign::SecretKey wrong_sk{};
+    check(fenc::sign::generate_mldsa65_keypair(pk, sk).has_value());
+    check(fenc::sign::generate_mldsa65_keypair(wrong_pk, wrong_sk).has_value());
+
+    std::vector<std::uint8_t> payload(33333U);
+    for (std::size_t i = 0; i < payload.size(); ++i) {
+        payload[i] = static_cast<std::uint8_t>((i * 53U + 7U) & 0xFFU);
+    }
+
+    VecReader r_in{payload};
+    VecWriter wrapped{};
+    check(fenc::sign::wrap_signed_stream(
+              **crypto, alloc, sk, payload.size(), r_in, wrapped
+          )
+              .has_value());
+    check(wrapped.data.size() == fenc::sign::EmbeddedHeaderBytes + payload.size() +
+                                     fenc::sign::MlDsa65SignatureBytes);
+
+    // Valid unwrap.
+    {
+        VecReader r_s{wrapped.data};
+        VecWriter out{};
+        check(fenc::sign::verify_and_unwrap_signed_stream(**crypto, alloc, pk, r_s, out)
+                  .has_value());
+        check(out.data == payload);
+    }
+
+    // Wrong key fails Auth.
+    {
+        VecReader r_s{wrapped.data};
+        VecWriter out{};
+        auto st = fenc::sign::verify_and_unwrap_signed_stream(**crypto, alloc, wrong_pk, r_s, out);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Tampered payload byte fails Auth.
+    {
+        auto bad = wrapped.data;
+        if (bad.size() > 30U) {
+            bad[30] ^= 0x01U;
+        }
+        VecReader r_s{bad};
+        VecWriter out{};
+        auto st = fenc::sign::verify_and_unwrap_signed_stream(**crypto, alloc, pk, r_s, out);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Trailing byte fails Format.
+    {
+        auto bad = wrapped.data;
+        bad.push_back(0xAAU);
+        VecReader r_s{bad};
+        VecWriter out{};
+        auto st = fenc::sign::verify_and_unwrap_signed_stream(**crypto, alloc, pk, r_s, out);
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
+}
+
 } // namespace
 
 int main() {
     test_mldsa65_detached_round_trip();
+    test_mldsa65_embedded_round_trip();
     return g_failures == 0 ? 0 : 1;
 }

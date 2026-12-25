@@ -78,6 +78,39 @@ using DetachedSignature = std::array<std::uint8_t, DetachedSigBytes>;
     Reader& sig_reader
 ) noexcept;
 
+/** @brief Fixed magic bytes identifying a single-file signed container (`"FSGE"`). */
+inline constexpr std::array<std::uint8_t, 4> EmbeddedMagic = {0x46, 0x53, 0x47, 0x45};
+
+/** @brief Single-file signed container header length (`Magic(4)+Ver(1)+SigId(1)+Len(8)`). */
+inline constexpr std::size_t EmbeddedHeaderBytes = 14U;
+
+/**
+ * @brief Wraps @p payload_len bytes (e.g. an encrypted `.fenc` stream) in a single-file
+ *        `ML-DSA-65`-signed container (`"FSGE"` v1).
+ */
+[[nodiscard]] Status wrap_signed_stream(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const SecretKey& sk,
+    std::uint64_t payload_len,
+    Reader& payload_reader,
+    Writer& out_writer
+) noexcept;
+
+/**
+ * @brief Verifies an embedded `ML-DSA-65` signed container (`"FSGE"` v1) and streams
+ *        the authenticated payload to @p out_writer.
+ * @warning Callers consuming sensitive output should verify into a staging buffer/temp file
+ *          and discard it if this function returns @ref Error::Auth.
+ */
+[[nodiscard]] Status verify_and_unwrap_signed_stream(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const PublicKey& pk,
+    Reader& signed_reader,
+    Writer& out_writer
+) noexcept;
+
 } // namespace fenc::sign
 
 #endif // FENC_SIGN_HPP

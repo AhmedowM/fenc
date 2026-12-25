@@ -20,7 +20,25 @@ namespace {
 constexpr std::array<std::uint8_t, 16> SigDomain = {
     'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '6', '5', '-', 'v', '1', '\0'
 };
+constexpr std::array<std::uint8_t, 25> EmbeddedSigDomain = {
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '6', '5', '-',
+    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
+};
 constexpr std::size_t IoChunkBytes = 16384U;
+
+void put_u64_le(std::span<std::uint8_t, 8> dst, std::uint64_t v) noexcept {
+    for (std::size_t i = 0; i < 8U; ++i) {
+        dst[i] = static_cast<std::uint8_t>((v >> (i * 8U)) & 0xFFU);
+    }
+}
+
+std::uint64_t get_u64_le(std::span<const std::uint8_t, 8> src) noexcept {
+    std::uint64_t v = 0U;
+    for (std::size_t i = 0; i < 8U; ++i) {
+        v |= static_cast<std::uint64_t>(src[i]) << (i * 8U);
+    }
+    return v;
+}
 
 struct PkeyDeleter {
     void operator()(EVP_PKEY* p) const noexcept {
@@ -224,6 +242,180 @@ Status verify_stream(
     }
     const int rc = EVP_DigestVerify(md_ctx.get(), sig_buf.data() + 5U, MlDsa65SignatureBytes,
                                     digest.data(), digest.size());
+    if (rc != 1) {
+        return std::unexpected(Error::Auth);
+    }
+    return {};
+}
+
+Status wrap_signed_stream(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const SecretKey& sk,
+    std::uint64_t payload_len,
+    Reader& payload_reader,
+    Writer& out_writer
+) noexcept {
+    std::array<std::uint8_t, EmbeddedHeaderBytes> hdr{};
+    std::copy(EmbeddedMagic.begin(), EmbeddedMagic.end(), hdr.begin());
+    hdr[4] = FormatVersion;
+    hdr[5] = static_cast<std::uint8_t>(SignatureId::MlDsa65);
+    put_u64_le(std::span<std::uint8_t, 8>{hdr.data() + 6U, 8U}, payload_len);
+
+    auto hasher = crypto.create_blake2b_256(alloc);
+    if (!hasher.has_value()) {
+        return std::unexpected(hasher.error());
+    }
+    if (auto st = (*hasher)->update(EmbeddedSigDomain); !st.has_value()) {
+        return st;
+    }
+    if (auto st = (*hasher)->update(hdr); !st.has_value()) {
+        return st;
+    }
+    if (auto st = out_writer.write(hdr); !st.has_value()) {
+        return st;
+    }
+
+    std::array<std::uint8_t, IoChunkBytes> buf{};
+    std::uint64_t remaining = payload_len;
+    while (remaining > 0U) {
+        const std::size_t want = static_cast<std::size_t>(
+            std::min<std::uint64_t>(remaining, buf.size())
+        );
+        auto got = payload_reader.read(std::span<std::uint8_t>{buf.data(), want});
+        if (!got.has_value()) {
+            return std::unexpected(got.error());
+        }
+        if (*got == 0U || *got > want) {
+            return std::unexpected(Error::Format);
+        }
+        const auto slice = std::span<const std::uint8_t>{buf.data(), *got};
+        if (auto st = (*hasher)->update(slice); !st.has_value()) {
+            return st;
+        }
+        if (auto st = out_writer.write(slice); !st.has_value()) {
+            return st;
+        }
+        remaining -= *got;
+    }
+
+    std::array<std::uint8_t, limits::DigestBytes> digest{};
+    if (auto st = (*hasher)->finalize(digest); !st.has_value()) {
+        return st;
+    }
+
+    UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
+        EVP_PKEY_new_raw_private_key_ex(nullptr, "ML-DSA-65", nullptr, sk.data(), sk.size())
+    };
+    if (!pkey) {
+        return std::unexpected(Error::Usage);
+    }
+    UniquePtr<EVP_MD_CTX, MdCtxDeleter> md_ctx{EVP_MD_CTX_new()};
+    if (!md_ctx) {
+        return std::unexpected(Error::NoMem);
+    }
+    if (EVP_DigestSignInit_ex(md_ctx.get(), nullptr, nullptr, nullptr, nullptr, pkey.get(),
+                              nullptr) <= 0) {
+        return std::unexpected(Error::Internal);
+    }
+
+    std::array<std::uint8_t, MlDsa65SignatureBytes> sig{};
+    std::size_t sig_len = sig.size();
+    if (EVP_DigestSign(md_ctx.get(), sig.data(), &sig_len, digest.data(), digest.size()) <= 0 ||
+        sig_len != sig.size()) {
+        return std::unexpected(Error::Internal);
+    }
+    return out_writer.write(sig);
+}
+
+Status verify_and_unwrap_signed_stream(
+    CryptoPort& crypto,
+    AllocatorPort alloc,
+    const PublicKey& pk,
+    Reader& signed_reader,
+    Writer& out_writer
+) noexcept {
+    std::array<std::uint8_t, EmbeddedHeaderBytes> hdr{};
+    if (auto st = read_exact(signed_reader, hdr); !st.has_value()) {
+        return st;
+    }
+    if (!std::equal(EmbeddedMagic.begin(), EmbeddedMagic.end(), hdr.begin())) {
+        return std::unexpected(Error::Format);
+    }
+    if (hdr[4] != FormatVersion || hdr[5] != static_cast<std::uint8_t>(SignatureId::MlDsa65)) {
+        return std::unexpected(Error::Unsupported);
+    }
+    const std::uint64_t payload_len =
+        get_u64_le(std::span<const std::uint8_t, 8>{hdr.data() + 6U, 8U});
+
+    auto hasher = crypto.create_blake2b_256(alloc);
+    if (!hasher.has_value()) {
+        return std::unexpected(hasher.error());
+    }
+    if (auto st = (*hasher)->update(EmbeddedSigDomain); !st.has_value()) {
+        return st;
+    }
+    if (auto st = (*hasher)->update(hdr); !st.has_value()) {
+        return st;
+    }
+
+    std::array<std::uint8_t, IoChunkBytes> buf{};
+    std::uint64_t remaining = payload_len;
+    while (remaining > 0U) {
+        const std::size_t want = static_cast<std::size_t>(
+            std::min<std::uint64_t>(remaining, buf.size())
+        );
+        auto got = signed_reader.read(std::span<std::uint8_t>{buf.data(), want});
+        if (!got.has_value()) {
+            return std::unexpected(got.error());
+        }
+        if (*got == 0U || *got > want) {
+            return std::unexpected(Error::Format);
+        }
+        const auto slice = std::span<const std::uint8_t>{buf.data(), *got};
+        if (auto st = (*hasher)->update(slice); !st.has_value()) {
+            return st;
+        }
+        if (auto st = out_writer.write(slice); !st.has_value()) {
+            return st;
+        }
+        remaining -= *got;
+    }
+
+    std::array<std::uint8_t, MlDsa65SignatureBytes> sig{};
+    if (auto st = read_exact(signed_reader, sig); !st.has_value()) {
+        return st;
+    }
+    std::array<std::uint8_t, 1> extra{};
+    auto trailing = signed_reader.read(extra);
+    if (!trailing.has_value()) {
+        return std::unexpected(trailing.error());
+    }
+    if (*trailing != 0U) {
+        return std::unexpected(Error::Format);
+    }
+
+    std::array<std::uint8_t, limits::DigestBytes> digest{};
+    if (auto st = (*hasher)->finalize(digest); !st.has_value()) {
+        return st;
+    }
+
+    UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
+        EVP_PKEY_new_raw_public_key_ex(nullptr, "ML-DSA-65", nullptr, pk.data(), pk.size())
+    };
+    if (!pkey) {
+        return std::unexpected(Error::Usage);
+    }
+    UniquePtr<EVP_MD_CTX, MdCtxDeleter> md_ctx{EVP_MD_CTX_new()};
+    if (!md_ctx) {
+        return std::unexpected(Error::NoMem);
+    }
+    if (EVP_DigestVerifyInit_ex(md_ctx.get(), nullptr, nullptr, nullptr, nullptr, pkey.get(),
+                                nullptr) <= 0) {
+        return std::unexpected(Error::Internal);
+    }
+    const int rc =
+        EVP_DigestVerify(md_ctx.get(), sig.data(), sig.size(), digest.data(), digest.size());
     if (rc != 1) {
         return std::unexpected(Error::Auth);
     }

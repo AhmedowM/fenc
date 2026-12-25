@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Added
+- Embedded single-file `ML-DSA-65` signed container layer (`"FSGE"` v1): `fenc::sign::wrap_signed_stream` and `fenc::sign::verify_and_unwrap_signed_stream` in `include/fenc/sign.hpp`.
+- Enabled `SignatureId::MlDsa65 = 1` enumerator in `include/fenc/types.hpp`.
+- Added embedded signed container round-trip, wrong-key, tamper, and trailing-byte tests to `test_sign`.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

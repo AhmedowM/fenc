@@ -49,8 +49,8 @@ enum class CompressionId : std::uint8_t {
  * @brief Identifies the digital signature algorithm associated with an archive.
  */
 enum class SignatureId : std::uint8_t {
-    None = 0, ///< Unsigned container.
-    // MlDsa65 = 1, // Reserved for v2 FIPS 204 ML-DSA-65 signatures.
+    None = 0,    ///< Unsigned container.
+    MlDsa65 = 1, ///< FIPS 204 `ML-DSA-65` post-quantum signature (OpenSSL 3.5+).
 };
 
 /**
