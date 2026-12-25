@@ -29,12 +29,45 @@ if(TARGET fenc_cli)
     )
 endif()
 
+if(WIN32 AND FENC_WITH_SODIUM)
+    set(_fenc_sodium_dll "")
+    if(DEFINED _VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET
+       AND EXISTS "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/libsodium.dll")
+        set(_fenc_sodium_dll "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/libsodium.dll")
+    elseif(DEFINED VCPKG_SODIUM_LIBRARY_RELEASE)
+        get_filename_component(_fenc_sodium_lib_dir "${VCPKG_SODIUM_LIBRARY_RELEASE}" DIRECTORY)
+        if(EXISTS "${_fenc_sodium_lib_dir}/../bin/libsodium.dll")
+            set(_fenc_sodium_dll "${_fenc_sodium_lib_dir}/../bin/libsodium.dll")
+        endif()
+    endif()
+    if(_fenc_sodium_dll)
+        install(FILES "${_fenc_sodium_dll}"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}"
+            CONFIGURATIONS Release RelWithDebInfo MinSizeRel
+        )
+    endif()
+endif()
+
+if(DEFINED FENC_SODIUM_ROOT AND NOT FENC_SODIUM_ROOT STREQUAL ""
+   AND DEFINED _fenc_sodium_lib AND NOT FENC_BUILD_SHARED_C_API)
+    install(FILES "${_fenc_sodium_lib}"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    )
+endif()
+
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
     FILES_MATCHING
     PATTERN "*.hpp"
     PATTERN "*.h"
+    PATTERN "io.hpp" EXCLUDE
 )
+
+if(TARGET fenc_io)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/io.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
+    )
+endif()
 
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/fenc/version.hpp"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"

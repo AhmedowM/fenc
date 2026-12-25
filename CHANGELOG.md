@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Windows CI/Release workflows now fetch the `vcpkg` registry baseline on shallow clones and fail fast on non-zero `$LASTEXITCODE`.
+- Windows release packages now build the shared C ABI (`fenc.dll`) and install runtime DLLs (including `libsodium.dll`) into `bin/`.
+- WASM release packages now bundle `libsodium.a` into `lib/` when using `FENC_SODIUM_ROOT`.
+- Gated installation of `include/fenc/io.hpp` on `if(TARGET fenc_io)` so Android and WASM packages omit the unbuilt header.
 
 ## [0.3.1] - 2026-12-24
 
