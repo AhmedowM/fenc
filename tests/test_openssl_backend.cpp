@@ -88,7 +88,9 @@ void test_aes256gcm_round_trip() noexcept {
 
         // Tampered byte must fail Auth.
         auto bad = ct;
-        bad.back() ^= 0x01U;
+        if (!bad.empty()) {
+            bad.back() ^= 0x01U;
+        }
         auto bad_st = engine.decrypt_buffer(dopts, std::span<const std::uint8_t>{bad.data(), *written}, pt);
         check(!bad_st.has_value() && bad_st.error() == fenc::Error::Auth);
     }
