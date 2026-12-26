@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-26
+
+### Changed
+- Moved `fenc::detail::fallback_secure_zero` body from `include/fenc/secret.hpp` into `src/core/error.cpp`.
+- Moved `fenc::Engine::make_default` definitions from `include/fenc/backend.hpp` into `src/crypto_sodium/sodium_backend.cpp`, leaving `backend.hpp` purely declarations.
+
 ## [0.16.0] - 2026-12-26
 
 ### Changed (Breaking — pre-1.0, no deprecation shims)

@@ -22,12 +22,7 @@ namespace detail {
  * @brief Volatile byte-wise memory wipe used when no backend `secure_zero` callback is supplied.
  * @param buf Buffer to overwrite with zeroes.
  */
-inline void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept {
-    volatile std::uint8_t* p = buf.data();
-    for (std::size_t i = 0; i < buf.size(); ++i) {
-        p[i] = 0U;
-    }
-}
+void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept;
 
 } // namespace detail
 

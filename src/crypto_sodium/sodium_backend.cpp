@@ -364,4 +364,20 @@ AllocatorPort Allocator::system() noexcept {
     };
 }
 
+Result<Engine> Engine::make_default(const BackendConfig& cfg, AllocatorPort alloc) noexcept {
+    auto crypto = Backend::get_default(cfg);
+    if (!crypto.has_value()) {
+        return std::unexpected(crypto.error());
+    }
+    return Engine{**crypto, alloc};
+}
+
+Result<Engine> Engine::make_default(const BackendConfig& cfg) noexcept {
+    return make_default(cfg, Allocator::system());
+}
+
+Result<Engine> Engine::make_default() noexcept {
+    return make_default(BackendConfig{}, Allocator::system());
+}
+
 } // namespace fenc

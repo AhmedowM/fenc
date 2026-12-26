@@ -1,6 +1,18 @@
 #include <fenc/error.hpp>
+#include <fenc/secret.hpp>
 
 namespace fenc {
+
+namespace detail {
+
+void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept {
+    volatile std::uint8_t* p = buf.data();
+    for (std::size_t i = 0; i < buf.size(); ++i) {
+        p[i] = 0U;
+    }
+}
+
+} // namespace detail
 
 std::string_view error_message(Error err) noexcept {
     switch (err) {
