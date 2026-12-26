@@ -16,12 +16,11 @@ namespace {
 using wire::get_u16_le;
 using wire::get_u32_le;
 using wire::get_u64_le;
+using wire::IoChunkBytes;
 using wire::put_u16_le;
 using wire::put_u32_le;
 using wire::put_u64_le;
 using wire::read_exact;
-
-constexpr std::size_t IoChunkBytes = 16384U;
 
 bool is_ascii_alpha(char c) noexcept {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');

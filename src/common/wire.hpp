@@ -10,6 +10,14 @@
 
 namespace fenc::wire {
 
+inline constexpr std::size_t IoChunkBytes = 16384U;
+
+struct KeyWiper {
+    CryptoPort& crypto;
+    std::span<std::uint8_t> buf;
+    ~KeyWiper() noexcept { crypto.secure_zero(buf); }
+};
+
 inline void put_u16_le(std::span<std::uint8_t, 2> dst, std::uint16_t v) noexcept {
     dst[0] = static_cast<std::uint8_t>(v & 0xFFU);
     dst[1] = static_cast<std::uint8_t>((v >> 8U) & 0xFFU);

@@ -26,10 +26,9 @@ using ossl::PkeyCtxDeleter;
 using ossl::PkeyDeleter;
 using ossl::UniquePtr;
 using wire::get_u64_le;
+using wire::IoChunkBytes;
 using wire::put_u64_le;
 using wire::read_exact;
-
-constexpr std::size_t IoChunkBytes = 16384U;
 
 struct AlgSpec {
     const char* ossl_name = nullptr;

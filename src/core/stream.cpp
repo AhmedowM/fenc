@@ -195,10 +195,10 @@ Status Engine::encrypt_stream(
 
     // Derive/copy 256-bit key into wipe-on-drop buffer.
     std::array<std::uint8_t, limits::KeyBytes> key{};
-    struct KeyWiper {
+    struct EncKeyWiper {
         CryptoPort& c;
         std::span<std::uint8_t> k;
-        ~KeyWiper() noexcept { c.secure_zero(k); }
+        ~EncKeyWiper() noexcept { c.secure_zero(k); }
     } key_wiper{crypto, key};
 
     std::array<std::uint8_t, limits::XWingCiphertextBytes> kem_ct{};
@@ -317,10 +317,10 @@ Status Engine::decrypt_stream(
 
     // Derive/copy key (strictly enforces max_mem_kib before allocation).
     std::array<std::uint8_t, limits::KeyBytes> key{};
-    struct KeyWiper {
+    struct DecKeyWiper {
         CryptoPort& c;
         std::span<std::uint8_t> k;
-        ~KeyWiper() noexcept { c.secure_zero(k); }
+        ~DecKeyWiper() noexcept { c.secure_zero(k); }
     } key_wiper{crypto, key};
 
     if (parsed->info.key_mode == KeyMode::HybridXWing) {

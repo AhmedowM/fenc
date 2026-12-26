@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-26
+
+### Added
+- Amalgamation generator `tools/amalgamate.py` producing standalone 1-header (`fenc.hpp`) + 1-source (`fenc.cpp`) output (verified in both `lite` GCC and `full` MSVC builds with warnings-as-errors).
+
+### Changed
+- Merged duplicate `IoChunkBytes` and `KeyWiper` helpers into `src/common/wire.hpp` (and renamed local wipers in `src/core/stream.cpp` to `EncKeyWiper`/`DecKeyWiper`).
+
 ## [0.16.1] - 2026-12-26
 
 ### Changed

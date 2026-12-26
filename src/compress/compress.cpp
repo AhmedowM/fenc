@@ -1,5 +1,7 @@
 #include <fenc/compress.hpp>
 
+#include "../common/wire.hpp"
+
 #include <zstd.h>
 
 #include <array>
@@ -11,7 +13,7 @@ namespace fenc::compress {
 
 namespace {
 
-constexpr std::size_t IoChunkBytes = 16384U;
+using wire::IoChunkBytes;
 
 struct CCtxGuard {
     ZSTD_CCtx* ctx = nullptr;

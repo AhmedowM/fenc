@@ -14,6 +14,7 @@ namespace fenc::envelope {
 namespace {
 
 using wire::get_u16_le;
+using wire::KeyWiper;
 using wire::put_u16_le;
 using wire::read_exact;
 
@@ -22,12 +23,6 @@ constexpr std::size_t SlotBytes =
     limits::XWingCiphertextBytes + limits::StreamHeaderBytes + limits::KeyBytes +
     limits::AeadTagBytes;
 constexpr std::size_t WrapAadBytes = PreambleBytes + 2U; // Preamble || recipient_index(u16 LE)
-
-struct KeyWiper {
-    CryptoPort& crypto;
-    std::span<std::uint8_t> buf;
-    ~KeyWiper() noexcept { crypto.secure_zero(buf); }
-};
 
 void build_wrap_aad(
     std::uint16_t recipient_count,
