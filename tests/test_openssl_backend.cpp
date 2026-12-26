@@ -1,6 +1,7 @@
 #include <fenc/fenc.hpp>
 #include "openssl_backend.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -131,11 +132,56 @@ void test_argon2id_and_cap() noexcept {
     check(!cap.has_value() && cap.error() == fenc::Error::NoMem);
 }
 
+#if defined(FENC_TEST_HAS_DEFAULT_BACKEND)
+void test_default_engine_routes_aes256gcm() noexcept {
+    auto engine = fenc::Engine::make_default();
+    check(engine.has_value());
+    if (!engine.has_value()) {
+        return;
+    }
+
+    // Default engine supports both XChaCha20-Poly1305 and AES-256-GCM transparently,
+    // while retaining X-Wing keypair generation on the same Engine instance.
+    std::array<std::uint8_t, fenc::limits::XWingPublicKeyBytes> pk{};
+    fenc::SecretArray<fenc::limits::XWingSecretKeyBytes> sk{};
+    check(engine->generate_xwing_keypair(pk, sk.span()).has_value());
+
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
+    check(engine->crypto().random_bytes(key).has_value());
+    const std::array<std::uint8_t, 5> plain = {'r', 'o', 'u', 't', 'e'};
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize);
+    check(max_ct.has_value());
+    std::vector<std::uint8_t> ct(*max_ct);
+    std::vector<std::uint8_t> pt(plain.size());
+
+    for (const auto aead : {fenc::AeadId::XChaCha20Poly1305, fenc::AeadId::Aes256Gcm}) {
+        fenc::EncryptOptions eo{};
+        eo.key_mode = fenc::KeyMode::RawKey256;
+        eo.aead_id = aead;
+        eo.chunk_size = fenc::limits::MinChunkSize;
+        eo.secret = key;
+        auto written = engine->encrypt_buffer(eo, plain, ct);
+        check(written.has_value() && *written == *max_ct);
+
+        fenc::DecryptOptions dopts{};
+        dopts.key_mode = fenc::KeyMode::RawKey256;
+        dopts.secret = key;
+        auto pt_len = engine->decrypt_buffer(
+            dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
+        check(pt_len.has_value() && *pt_len == plain.size() &&
+              std::equal(plain.begin(), plain.end(), pt.begin()));
+    }
+}
+#endif
+
 } // namespace
 
 int main() {
     test_blake2b_empty_kat();
     test_aes256gcm_round_trip();
     test_argon2id_and_cap();
+#if defined(FENC_TEST_HAS_DEFAULT_BACKEND)
+    test_default_engine_routes_aes256gcm();
+#endif
     return g_failures == 0 ? 0 : 1;
 }

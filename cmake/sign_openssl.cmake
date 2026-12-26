@@ -57,3 +57,10 @@ set_target_properties(fenc_crypto_openssl PROPERTIES
 )
 
 fenc_apply_cxx_flags(fenc_crypto_openssl)
+
+# Route AeadId::Aes256Gcm through the default CryptoPort when both backends are built.
+if(TARGET fenc_crypto_sodium)
+    target_link_libraries(fenc_crypto_sodium PRIVATE fenc::crypto_openssl)
+    target_include_directories(fenc_crypto_sodium PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/crypto_openssl")
+    target_compile_definitions(fenc_crypto_sodium PRIVATE FENC_WITH_OPENSSL=1)
+endif()

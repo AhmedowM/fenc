@@ -1,5 +1,9 @@
 #include <fenc/backend.hpp>
 
+#if defined(FENC_WITH_OPENSSL)
+#include "openssl_backend.hpp"
+#endif
+
 #include <sodium.h>
 
 #include <algorithm>
@@ -276,6 +280,17 @@ public:
         std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header,
         AllocatorPort alloc
     ) noexcept override {
+        if (aead == AeadId::Aes256Gcm) {
+#if defined(FENC_WITH_OPENSSL)
+            auto ossl = OpenSslBackend::get();
+            if (!ossl.has_value()) {
+                return std::unexpected(ossl.error());
+            }
+            return (*ossl)->create_stream_encryptor(aead, key, out_stream_header, alloc);
+#else
+            return std::unexpected(Error::Unsupported);
+#endif
+        }
         if (aead != AeadId::XChaCha20Poly1305) {
             return std::unexpected(Error::Unsupported);
         }
@@ -296,6 +311,17 @@ public:
         std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header,
         AllocatorPort alloc
     ) noexcept override {
+        if (aead == AeadId::Aes256Gcm) {
+#if defined(FENC_WITH_OPENSSL)
+            auto ossl = OpenSslBackend::get();
+            if (!ossl.has_value()) {
+                return std::unexpected(ossl.error());
+            }
+            return (*ossl)->create_stream_decryptor(aead, key, stream_header, alloc);
+#else
+            return std::unexpected(Error::Unsupported);
+#endif
+        }
         if (aead != AeadId::XChaCha20Poly1305) {
             return std::unexpected(Error::Unsupported);
         }

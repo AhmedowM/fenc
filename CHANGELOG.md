@@ -9,10 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.17.3] - 2026-12-26
 
+### Added
+- Composite internal routing inside `Backend::get_default()` (`Engine::make_default()`): when OpenSSL 3.5+ is compiled in (`FENC_WITH_OPENSSL=ON`), `AeadId::Aes256Gcm` is transparently routed alongside `AeadId::XChaCha20Poly1305` and `X-Wing` on a single `Engine` instance without exposing any backend header or vendor enum in `include/fenc/`.
+- Added `test_default_engine_routes_aes256gcm` coverage in `test_openssl_backend`.
+
 ### Changed (Breaking — pre-1.0)
 - Removed `include/fenc/openssl_backend.hpp` from the public API and moved it to internal `src/crypto_openssl/openssl_backend.hpp` (no longer installed; `test_openssl_backend` includes it privately matching `test_codec`).
 - Removed vendor/implementation-detail mentions (`OpenSSL 3.5+`, `libsodium`, `ZSTD_*`, `FENC_WITH_*`, `liboqs`) from public header doc comments in `backend.hpp`, `compress.hpp`, `sign.hpp`, `mlkem.hpp`, `types.hpp`, and `fenc.h`.
-- Updated `tools/amalgamate.py` and `cmake/install.cmake` accordingly.
+- Updated `tools/amalgamate.py` (ordering OpenSSL units before `sodium_backend.cpp` for composite routing) and `cmake/install.cmake` accordingly.
 
 ## [0.17.2] - 2026-12-26
 

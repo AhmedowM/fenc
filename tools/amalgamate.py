@@ -178,14 +178,9 @@ def build_source(ver: str, commit: str) -> str:
     for rel in core_units:
         parts.append(f"// ===== {rel} =====")
         parts.append(read_src(rel))
-    for macro, rel in optional_units:
-        parts.append(f"#ifdef {macro}")
-        parts.append(f"// ===== {rel} =====")
-        parts.append(read_src(rel))
-        parts.append(f"#endif // {macro}")
-        parts.append("")
 
-    # OpenSSL 3.5+ units share ossl_util.hpp
+    # OpenSSL 3.5+ units share ossl_util.hpp; placed before sodium_backend.cpp so
+    # Backend::get_default() can route AeadId::Aes256Gcm when both macros are enabled.
     parts.append("#ifdef FENC_WITH_OPENSSL")
     for rel in (
         "src/sign_openssl/ossl_util.hpp",
@@ -197,6 +192,13 @@ def build_source(ver: str, commit: str) -> str:
         parts.append(f"// ===== {rel} =====")
         parts.append(read_src(rel))
     parts.append("#endif // FENC_WITH_OPENSSL\n")
+
+    for macro, rel in optional_units:
+        parts.append(f"#ifdef {macro}")
+        parts.append(f"// ===== {rel} =====")
+        parts.append(read_src(rel))
+        parts.append(f"#endif // {macro}")
+        parts.append("")
 
     # Filesystem adapter selects Win32 or POSIX implementation
     parts.append("#ifdef FENC_BUILD_FS")
