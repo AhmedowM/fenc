@@ -47,6 +47,10 @@ if(TARGET fenc_ecc)
     list(APPEND _fenc_install_targets fenc_ecc)
     set_target_properties(fenc_ecc PROPERTIES EXPORT_NAME ecc)
 endif()
+if(TARGET fenc_seekable)
+    list(APPEND _fenc_install_targets fenc_seekable)
+    set_target_properties(fenc_seekable PROPERTIES EXPORT_NAME seekable)
+endif()
 
 install(TARGETS ${_fenc_install_targets}
     EXPORT fencTargets

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-26
+
+### Added
+- Seekable / random-access and parallel multi-threaded chunked AEAD layer (`fenc::seekable`, `FENC_BUILD_SEEKABLE=OFF` by default matching optional layers): `include/fenc/seekable.hpp`, `src/seekable/seekable.cpp`, `cmake/seekable.cmake`, and `tests/test_seekable.cpp`.
+- `"FSK2"` v1 wire format with per-chunk headers, `header(64) || chunk_index(u64 LE)` AAD binding (preventing chunk reordering/swapping), O(1) `decrypt_chunk`, and multi-threaded `encrypt_buffer` / `decrypt_buffer`.
+- Updated `docs/DEFERRED.md` and `cmake/install.cmake` (`fenc::seekable` target).
+
 ## [0.18.3] - 2026-12-26
 
 ### Added

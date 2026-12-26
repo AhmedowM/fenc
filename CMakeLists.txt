@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(fenc
-    VERSION 0.18.3
+    VERSION 0.19.0
     DESCRIPTION "Misuse-resistant, PQ-ready C++23 streaming encryption library"
     LANGUAGES CXX
 )
@@ -17,6 +17,7 @@ option(FENC_BUILD_ENVELOPE "Build optional multi-recipient X-Wing envelope layer
 option(FENC_WITH_OPENSSL "Build optional ML-DSA-65 PQ signature layer (OpenSSL 3.5+)" OFF)
 option(FENC_WITH_ZSTD "Build optional single-pass streaming zstd compression layer" OFF)
 option(FENC_BUILD_ECC "Build optional GF(2^8) Reed-Solomon erasure-coding layer" OFF)
+option(FENC_BUILD_SEEKABLE "Build optional seekable / parallel chunked AEAD layer" OFF)
 option(FENC_BUILD_CLI "Build optional desktop CLI" OFF)
 option(FENC_BUILD_FUZZ "Build fuzz targets (header, framing, stream)" OFF)
 option(FENC_USE_LIBFUZZER "Link fuzz targets with libFuzzer + ASan/UBSan (Linux/Clang)" OFF)
@@ -69,6 +70,10 @@ endif()
 
 if(FENC_BUILD_ECC)
     include(ecc)
+endif()
+
+if(FENC_BUILD_SEEKABLE)
+    include(seekable)
 endif()
 
 if(FENC_BUILD_CLI)

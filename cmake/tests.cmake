@@ -149,6 +149,16 @@ if(FENC_BUILD_ECC)
     add_test(NAME test_ecc COMMAND test_ecc)
 endif()
 
+# 8g. Optional seekable / parallel chunked AEAD tests
+if(FENC_BUILD_SEEKABLE AND FENC_WITH_SODIUM)
+    add_executable(test_seekable
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_seekable.cpp"
+    )
+    target_link_libraries(test_seekable PRIVATE fenc::seekable fenc::crypto_sodium)
+    fenc_apply_cxx_flags(test_seekable)
+    add_test(NAME test_seekable COMMAND test_seekable)
+endif()
+
 # 9. Optional desktop CLI smoke tests
 if(FENC_BUILD_CLI)
     add_test(NAME cli_version COMMAND fenc_cli --version)

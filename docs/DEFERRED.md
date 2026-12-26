@@ -19,7 +19,7 @@ This document tracks every feature and design choice intentionally deferred out 
 | **WASM build preset & JS/TS wrapper** | v0.11.0 (implemented) | `bindings/wasm/` | Thin ESM/TS wrapper over Emscripten exports. |
 | **Mobile bindings (Android Kotlin/JNI, iOS Swift) + toolchains** | v0.11.0 Android, v0.18.3 iOS Swift (implemented) | `bindings/android/`, `bindings/ios/` | Kotlin + JNI bridge over `libfenc.so`; SwiftPM wrapper + `xcframework` guide over `include/fenc/fenc.h`. |
 | **Embedded 32-bit ARM/RTOS toolchain verification** | v2+ | `FENC_BUILD_FS=OFF`, `FENC_BUILD_CLI=OFF` | Nice-to-have static/custom-allocator core build. |
-| **Seekable / random-access chunked AEAD** | v2+ | Separate format mode/version | Only if range-request / media playback use cases emerge. |
+| **Seekable / random-access & parallel chunked AEAD** | v0.19.0 (implemented behind `FENC_BUILD_SEEKABLE`) | `include/fenc/seekable.hpp` + `src/seekable/` | `"FSK2"` v1 container with per-chunk headers, `header \|\| chunk_index` AAD, O(1) `decrypt_chunk`, and multi-threaded `encrypt_buffer`/`decrypt_buffer`. |
 | **Keyfile / password + keyfile MFA** | v0.4.0 (implemented) | Domain-separated BLAKE2b-256 mixing | Optional `keyfile` span/ptr in Password mode + `--mfa` CLI flag. |
 | **Error correction (Reed-Solomon)** | v0.13.0 (implemented behind `FENC_BUILD_ECC`) | `include/fenc/ecc.hpp` + `src/ecc/` | Pure C++23 `GF(2^8)` Cauchy RS erasure-coding layer (up to 255 total shards). |
 | **GUI, Explorer integration, persistent config, threads, legacy 0.5.x reader** | Non-goal | — | Explicitly out of scope unless spec changes. |
