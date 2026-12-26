@@ -60,6 +60,10 @@ void test_secret_buffer() noexcept {
         auto buf = fenc::SecretBuffer::create(32, alloc);
         check(buf.has_value());
         check(live == 1U);
+        if (!buf.has_value() || buf->size() != 32U) {
+            check(false);
+            return;
+        }
         check(buf->size() == 32U);
 
         // Must be zero-initialized on creation.
@@ -68,8 +72,9 @@ void test_secret_buffer() noexcept {
         }
 
         // Write non-zero data and verify move transfers ownership without leak.
-        buf->span()[0] = 0xABU;
-        buf->span()[31] = 0xCDU;
+        auto view = buf->span();
+        view[0] = 0xABU;
+        view[31] = 0xCDU;
 
         auto moved = std::move(*buf);
         check(buf->empty());
