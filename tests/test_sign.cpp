@@ -201,6 +201,39 @@ void test_secret_array_and_mlkem1024() noexcept {
     check(ss_bad != ss_enc);
 }
 
+void test_mlkem_kem_id(fenc::mlkem::KemId id) noexcept {
+    const auto alloc = fenc::Allocator::system();
+    std::vector<std::uint8_t> pk(fenc::mlkem::public_key_bytes(id));
+    auto sk = fenc::SecretBuffer::create(fenc::mlkem::secret_key_bytes(id), alloc);
+    std::vector<std::uint8_t> wrong_pk(fenc::mlkem::public_key_bytes(id));
+    auto wrong_sk = fenc::SecretBuffer::create(fenc::mlkem::secret_key_bytes(id), alloc);
+    check(sk.has_value() && wrong_sk.has_value());
+    if (!sk.has_value() || !wrong_sk.has_value()) {
+        return;
+    }
+    check(fenc::mlkem::generate_keypair(id, pk, sk->span()).has_value());
+    check(fenc::mlkem::generate_keypair(id, wrong_pk, wrong_sk->span()).has_value());
+
+    std::vector<std::uint8_t> ct(fenc::mlkem::ciphertext_bytes(id));
+    fenc::mlkem::SharedSecret ss_enc{};
+    fenc::mlkem::SharedSecret ss_dec{};
+    check(fenc::mlkem::encapsulate(id, pk, ct, ss_enc).has_value());
+    check(fenc::mlkem::decapsulate(id, sk->span(), ct, ss_dec).has_value());
+    check(ss_enc == ss_dec);
+
+    fenc::mlkem::SharedSecret ss_wrong{};
+    check(fenc::mlkem::decapsulate(id, wrong_sk->span(), ct, ss_wrong).has_value());
+    check(ss_wrong != ss_enc);
+
+    auto bad_ct = ct;
+    if (!bad_ct.empty()) {
+        bad_ct[0] ^= 0x01U;
+    }
+    fenc::mlkem::SharedSecret ss_bad{};
+    check(fenc::mlkem::decapsulate(id, sk->span(), bad_ct, ss_bad).has_value());
+    check(ss_bad != ss_enc);
+}
+
 } // namespace
 
 int main() {
@@ -210,5 +243,8 @@ int main() {
     test_algorithm_round_trip(fenc::SignatureId::SlhDsaSha2_128f);
     test_algorithm_round_trip(fenc::SignatureId::SlhDsaSha2_128s);
     test_secret_array_and_mlkem1024();
+    test_mlkem_kem_id(fenc::mlkem::KemId::MlKem512);
+    test_mlkem_kem_id(fenc::mlkem::KemId::MlKem768);
+    test_mlkem_kem_id(fenc::mlkem::KemId::MlKem1024);
     return g_failures == 0 ? 0 : 1;
 }

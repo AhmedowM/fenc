@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-26
+
+### Added
+- `fenc::mlkem::KemId` (`MlKem512`, `MlKem768`, `MlKem1024`), `constexpr` size helpers, and enum-dispatched `generate_keypair`, `encapsulate`, and `decapsulate` overloads in `include/fenc/mlkem.hpp` (keeping existing typed `ML-KEM-1024` overloads intact).
+- Extended `test_sign` to verify all 3 FIPS 203 `ML-KEM` parameter sets with wrong-key and tampered-ciphertext implicit rejection.
+
 ## [0.17.1] - 2026-12-26
 
 ### Added
