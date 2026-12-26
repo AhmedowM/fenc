@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-26
+
+### Added
+- Additional OpenSSL 3.5+ PQ signature variants on `fenc::SignatureId`: `MlDsa44` (`"FM44"`), `MlDsa87` (`"FM87"`), and `SlhDsaSha2_128s` (`"FSLS"`), with matching byte-size constants and `test_sign` coverage.
+
 ## [0.17.0] - 2026-12-26
 
 ### Added

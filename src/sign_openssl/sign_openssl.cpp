@@ -56,8 +56,41 @@ constexpr std::array<std::uint8_t, 29> SlhDsaEmbeddedDomain = {
     'f', '-', 'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
 };
 
+constexpr std::array<std::uint8_t, 16> MlDsa44DetachedDomain = {
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '4', '4', '-', 'v', '1', '\0'
+};
+constexpr std::array<std::uint8_t, 25> MlDsa44EmbeddedDomain = {
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '4', '4', '-',
+    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
+};
+constexpr std::array<std::uint8_t, 16> MlDsa87DetachedDomain = {
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '8', '7', '-', 'v', '1', '\0'
+};
+constexpr std::array<std::uint8_t, 25> MlDsa87EmbeddedDomain = {
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '8', '7', '-',
+    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
+};
+constexpr std::array<std::uint8_t, 20> SlhDsa128sDetachedDomain = {
+    'f', 'e', 'n', 'c', '-', 's', 'l', 'h', 'd', 's',
+    'a', '-', '1', '2', '8', 's', '-', 'v', '1', '\0'
+};
+constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
+    'f', 'e', 'n', 'c', '-', 's', 'l', 'h', 'd', 's', 'a', '-', '1', '2', '8',
+    's', '-', 'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
+};
+
 [[nodiscard]] Result<AlgSpec> lookup_alg(SignatureId alg) noexcept {
     switch (alg) {
+    case SignatureId::MlDsa44:
+        return AlgSpec{
+            .ossl_name = "ML-DSA-44",
+            .magic = MlDsa44Magic,
+            .detached_domain = MlDsa44DetachedDomain,
+            .embedded_domain = MlDsa44EmbeddedDomain,
+            .pk_bytes = MlDsa44PublicKeyBytes,
+            .sk_bytes = MlDsa44SecretKeyBytes,
+            .sig_bytes = MlDsa44SignatureBytes,
+        };
     case SignatureId::MlDsa65:
         return AlgSpec{
             .ossl_name = "ML-DSA-65",
@@ -68,6 +101,16 @@ constexpr std::array<std::uint8_t, 29> SlhDsaEmbeddedDomain = {
             .sk_bytes = MlDsa65SecretKeyBytes,
             .sig_bytes = MlDsa65SignatureBytes,
         };
+    case SignatureId::MlDsa87:
+        return AlgSpec{
+            .ossl_name = "ML-DSA-87",
+            .magic = MlDsa87Magic,
+            .detached_domain = MlDsa87DetachedDomain,
+            .embedded_domain = MlDsa87EmbeddedDomain,
+            .pk_bytes = MlDsa87PublicKeyBytes,
+            .sk_bytes = MlDsa87SecretKeyBytes,
+            .sig_bytes = MlDsa87SignatureBytes,
+        };
     case SignatureId::SlhDsaSha2_128f:
         return AlgSpec{
             .ossl_name = "SLH-DSA-SHA2-128f",
@@ -77,6 +120,16 @@ constexpr std::array<std::uint8_t, 29> SlhDsaEmbeddedDomain = {
             .pk_bytes = SlhDsa128fPublicKeyBytes,
             .sk_bytes = SlhDsa128fSecretKeyBytes,
             .sig_bytes = SlhDsa128fSignatureBytes,
+        };
+    case SignatureId::SlhDsaSha2_128s:
+        return AlgSpec{
+            .ossl_name = "SLH-DSA-SHA2-128s",
+            .magic = SlhDsa128sMagic,
+            .detached_domain = SlhDsa128sDetachedDomain,
+            .embedded_domain = SlhDsa128sEmbeddedDomain,
+            .pk_bytes = SlhDsa128sPublicKeyBytes,
+            .sk_bytes = SlhDsa128sSecretKeyBytes,
+            .sig_bytes = SlhDsa128sSignatureBytes,
         };
     default:
         return std::unexpected(Error::Unsupported);

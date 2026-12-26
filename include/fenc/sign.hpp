@@ -28,6 +28,15 @@ inline constexpr std::array<std::uint8_t, 4> Magic = {0x46, 0x53, 0x49, 0x47};
 /** @brief Fixed magic bytes identifying a detached `SLH-DSA-SHA2-128f` signature file (`"FSLH"`). */
 inline constexpr std::array<std::uint8_t, 4> SlhDsaMagic = {0x46, 0x53, 0x4C, 0x48};
 
+/** @brief Fixed magic bytes identifying a detached `SLH-DSA-SHA2-128s` signature file (`"FSLS"`). */
+inline constexpr std::array<std::uint8_t, 4> SlhDsa128sMagic = {0x46, 0x53, 0x4C, 0x53};
+
+/** @brief Fixed magic bytes identifying a detached `ML-DSA-44` signature file (`"FM44"`). */
+inline constexpr std::array<std::uint8_t, 4> MlDsa44Magic = {0x46, 0x4D, 0x34, 0x34};
+
+/** @brief Fixed magic bytes identifying a detached `ML-DSA-87` signature file (`"FM87"`). */
+inline constexpr std::array<std::uint8_t, 4> MlDsa87Magic = {0x46, 0x4D, 0x38, 0x37};
+
 /** @brief Fixed magic bytes identifying a single-file signed container (`"FSGE"`). */
 inline constexpr std::array<std::uint8_t, 4> EmbeddedMagic = {0x46, 0x53, 0x47, 0x45};
 
@@ -49,6 +58,24 @@ inline constexpr std::size_t SlhDsa128fSecretKeyBytes = 64U;
 inline constexpr std::size_t SlhDsa128fSignatureBytes = 17088U;
 inline constexpr std::size_t SlhDsa128fDetachedSigBytes = 5U + SlhDsa128fSignatureBytes;
 
+/** @brief FIPS 204 `ML-DSA-44` byte lengths. */
+inline constexpr std::size_t MlDsa44PublicKeyBytes = 1312U;
+inline constexpr std::size_t MlDsa44SecretKeyBytes = 2560U;
+inline constexpr std::size_t MlDsa44SignatureBytes = 2420U;
+inline constexpr std::size_t MlDsa44DetachedSigBytes = 5U + MlDsa44SignatureBytes;
+
+/** @brief FIPS 204 `ML-DSA-87` byte lengths. */
+inline constexpr std::size_t MlDsa87PublicKeyBytes = 2592U;
+inline constexpr std::size_t MlDsa87SecretKeyBytes = 4896U;
+inline constexpr std::size_t MlDsa87SignatureBytes = 4627U;
+inline constexpr std::size_t MlDsa87DetachedSigBytes = 5U + MlDsa87SignatureBytes;
+
+/** @brief FIPS 205 `SLH-DSA-SHA2-128s` byte lengths. */
+inline constexpr std::size_t SlhDsa128sPublicKeyBytes = 32U;
+inline constexpr std::size_t SlhDsa128sSecretKeyBytes = 64U;
+inline constexpr std::size_t SlhDsa128sSignatureBytes = 7856U;
+inline constexpr std::size_t SlhDsa128sDetachedSigBytes = 5U + SlhDsa128sSignatureBytes;
+
 /** @brief `ML-DSA-65` public key and RAII auto-wiping secret key. */
 using MlDsa65PublicKey = std::array<std::uint8_t, MlDsa65PublicKeyBytes>;
 using MlDsa65SecretKey = SecretArray<MlDsa65SecretKeyBytes>;
@@ -60,10 +87,16 @@ using SlhDsa128fSecretKey = SecretArray<SlhDsa128fSecretKeyBytes>;
 /** @brief Returns the public key byte length for @p alg, or `0` if unsupported. */
 [[nodiscard]] constexpr std::size_t public_key_bytes(SignatureId alg) noexcept {
     switch (alg) {
+    case SignatureId::MlDsa44:
+        return MlDsa44PublicKeyBytes;
     case SignatureId::MlDsa65:
         return MlDsa65PublicKeyBytes;
+    case SignatureId::MlDsa87:
+        return MlDsa87PublicKeyBytes;
     case SignatureId::SlhDsaSha2_128f:
         return SlhDsa128fPublicKeyBytes;
+    case SignatureId::SlhDsaSha2_128s:
+        return SlhDsa128sPublicKeyBytes;
     default:
         return 0U;
     }
@@ -72,10 +105,16 @@ using SlhDsa128fSecretKey = SecretArray<SlhDsa128fSecretKeyBytes>;
 /** @brief Returns the secret key byte length for @p alg, or `0` if unsupported. */
 [[nodiscard]] constexpr std::size_t secret_key_bytes(SignatureId alg) noexcept {
     switch (alg) {
+    case SignatureId::MlDsa44:
+        return MlDsa44SecretKeyBytes;
     case SignatureId::MlDsa65:
         return MlDsa65SecretKeyBytes;
+    case SignatureId::MlDsa87:
+        return MlDsa87SecretKeyBytes;
     case SignatureId::SlhDsaSha2_128f:
         return SlhDsa128fSecretKeyBytes;
+    case SignatureId::SlhDsaSha2_128s:
+        return SlhDsa128sSecretKeyBytes;
     default:
         return 0U;
     }
@@ -84,10 +123,16 @@ using SlhDsa128fSecretKey = SecretArray<SlhDsa128fSecretKeyBytes>;
 /** @brief Returns the raw signature byte length for @p alg, or `0` if unsupported. */
 [[nodiscard]] constexpr std::size_t signature_bytes(SignatureId alg) noexcept {
     switch (alg) {
+    case SignatureId::MlDsa44:
+        return MlDsa44SignatureBytes;
     case SignatureId::MlDsa65:
         return MlDsa65SignatureBytes;
+    case SignatureId::MlDsa87:
+        return MlDsa87SignatureBytes;
     case SignatureId::SlhDsaSha2_128f:
         return SlhDsa128fSignatureBytes;
+    case SignatureId::SlhDsaSha2_128s:
+        return SlhDsa128sSignatureBytes;
     default:
         return 0U;
     }

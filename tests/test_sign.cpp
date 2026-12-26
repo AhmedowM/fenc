@@ -204,8 +204,11 @@ void test_secret_array_and_mlkem1024() noexcept {
 } // namespace
 
 int main() {
+    test_algorithm_round_trip(fenc::SignatureId::MlDsa44);
     test_algorithm_round_trip(fenc::SignatureId::MlDsa65);
+    test_algorithm_round_trip(fenc::SignatureId::MlDsa87);
     test_algorithm_round_trip(fenc::SignatureId::SlhDsaSha2_128f);
+    test_algorithm_round_trip(fenc::SignatureId::SlhDsaSha2_128s);
     test_secret_array_and_mlkem1024();
     return g_failures == 0 ? 0 : 1;
 }
