@@ -19,7 +19,7 @@ namespace fenc {
  */
 enum class BackendKind : std::uint8_t {
     Auto = 0,   ///< Pick the default compiled-in backend.
-    Sodium = 1, ///< `libsodium` backend (`XChaCha20-Poly1305`, `Argon2id`, `X-Wing`).
+    Sodium = 1, ///< Primary streaming backend (`XChaCha20-Poly1305`, `Argon2id`, `X-Wing`).
 };
 
 /**

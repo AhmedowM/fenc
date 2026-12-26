@@ -123,7 +123,6 @@ def build_header(ver: str, major: int, minor: int, patch: int, commit: str) -> s
         ("FENC_BUILD_ENVELOPE", "include/fenc/envelope.hpp"),
         ("FENC_WITH_OPENSSL", "include/fenc/sign.hpp"),
         ("FENC_WITH_OPENSSL", "include/fenc/mlkem.hpp"),
-        ("FENC_WITH_OPENSSL", "include/fenc/openssl_backend.hpp"),
         ("FENC_WITH_ZSTD", "include/fenc/compress.hpp"),
         ("FENC_BUILD_ECC", "include/fenc/ecc.hpp"),
         ("FENC_BUILD_C_API", "include/fenc/fenc.h"),
@@ -192,6 +191,7 @@ def build_source(ver: str, commit: str) -> str:
         "src/sign_openssl/ossl_util.hpp",
         "src/sign_openssl/sign_openssl.cpp",
         "src/sign_openssl/mlkem_openssl.cpp",
+        "src/crypto_openssl/openssl_backend.hpp",
         "src/crypto_openssl/openssl_backend.cpp",
     ):
         parts.append(f"// ===== {rel} =====")

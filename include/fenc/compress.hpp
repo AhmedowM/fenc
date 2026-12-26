@@ -1,6 +1,6 @@
 /**
  * @file compress.hpp
- * @brief Optional single-pass streaming `zstd` compression layer (`FENC_WITH_ZSTD=ON`).
+ * @brief Optional single-pass streaming compression layer.
  *
  * Strictly outside `fenc_core`: operates purely over @ref fenc::Reader and @ref fenc::Writer
  * in constant memory so callers can compose `archive -> compress -> encrypt` in one pass.
@@ -15,17 +15,17 @@
 
 namespace fenc::compress {
 
-/** @brief Default `zstd` compression level (`3`, balanced speed/ratio). */
+/** @brief Default compression level (`3`, balanced speed and ratio). */
 inline constexpr int DefaultLevel = 3;
 
 /** @brief Default decompression bomb cap (64 GiB). */
 inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 
 /**
- * @brief Compresses @p reader into @p writer using single-pass `ZSTD_compressStream2`.
+ * @brief Compresses @p reader into @p writer in a single pass with constant memory.
  * @param reader Uncompressed input stream.
  * @param writer Compressed output stream.
- * @param level `zstd` compression level (e.g. `1..19`; default @ref DefaultLevel).
+ * @param level Compression level (e.g. `1..19`; default @ref DefaultLevel).
  */
 [[nodiscard]] Status compress_stream(
     Reader& reader,
@@ -34,7 +34,7 @@ inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1
 ) noexcept;
 
 /**
- * @brief Decompresses @p reader into @p writer using single-pass `ZSTD_decompressStream`.
+ * @brief Decompresses @p reader into @p writer in a single pass with constant memory.
  * @param reader Compressed input stream.
  * @param writer Decompressed output stream.
  * @param max_decompressed_bytes Hard cap on emitted output bytes (returns @ref Error::NoMem

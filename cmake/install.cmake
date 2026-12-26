@@ -129,7 +129,6 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "envelope.hpp" EXCLUDE
     PATTERN "sign.hpp" EXCLUDE
     PATTERN "mlkem.hpp" EXCLUDE
-    PATTERN "openssl_backend.hpp" EXCLUDE
     PATTERN "compress.hpp" EXCLUDE
     PATTERN "ecc.hpp" EXCLUDE
 )
@@ -160,12 +159,6 @@ endif()
 
 if(TARGET fenc_mlkem_openssl)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/mlkem.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
-    )
-endif()
-
-if(TARGET fenc_crypto_openssl)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/openssl_backend.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()

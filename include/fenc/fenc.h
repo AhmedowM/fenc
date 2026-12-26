@@ -162,7 +162,7 @@ typedef struct fenc_header_info {
 } fenc_header_info;
 
 /**
- * @brief Creates a new opaque `fenc_ctx` (requires `FENC_WITH_SODIUM=ON`).
+ * @brief Creates a new opaque `fenc_ctx` (requires a compiled-in cryptographic backend).
  * @param alloc Optional custom allocator (pass NULL for standard allocator).
  * @param[out] out_ctx Receives the allocated context handle on success.
  */

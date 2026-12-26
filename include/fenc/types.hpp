@@ -48,11 +48,11 @@ enum class CompressionId : std::uint8_t {
  */
 enum class SignatureId : std::uint8_t {
     None = 0,            ///< Unsigned container.
-    MlDsa65 = 1,         ///< FIPS 204 `ML-DSA-65` post-quantum signature (OpenSSL 3.5+).
-    SlhDsaSha2_128f = 2, ///< FIPS 205 `SLH-DSA-SHA2-128f` stateless hash-based PQ signature (OpenSSL 3.5+).
-    MlDsa44 = 3,         ///< FIPS 204 `ML-DSA-44` post-quantum signature (OpenSSL 3.5+).
-    MlDsa87 = 4,         ///< FIPS 204 `ML-DSA-87` post-quantum signature (OpenSSL 3.5+).
-    SlhDsaSha2_128s = 5, ///< FIPS 205 `SLH-DSA-SHA2-128s` compact hash-based PQ signature (OpenSSL 3.5+).
+    MlDsa65 = 1,         ///< FIPS 204 `ML-DSA-65` post-quantum signature.
+    SlhDsaSha2_128f = 2, ///< FIPS 205 `SLH-DSA-SHA2-128f` stateless hash-based PQ signature.
+    MlDsa44 = 3,         ///< FIPS 204 `ML-DSA-44` post-quantum signature.
+    MlDsa87 = 4,         ///< FIPS 204 `ML-DSA-87` post-quantum signature.
+    SlhDsaSha2_128s = 5, ///< FIPS 205 `SLH-DSA-SHA2-128s` compact hash-based PQ signature.
 };
 
 /**
@@ -62,8 +62,7 @@ struct KdfParams {
     std::uint32_t mem_kib = limits::DefaultKdfMemKiB; ///< Memory cost in KiB (must be >=
                                                        ///< `MinKdfMemKiB` in Password mode).
     std::uint32_t iterations = limits::DefaultKdfIterations;   ///< Time cost (number of passes).
-    std::uint32_t parallelism = limits::DefaultKdfParallelism; ///< Degree of parallelism (must be
-                                                                ///< `1` with libsodium backend).
+    std::uint32_t parallelism = limits::DefaultKdfParallelism; ///< Degree of parallelism (`1` default).
 
     /** @brief Returns the desktop default Argon2id parameters. */
     [[nodiscard]] static constexpr KdfParams defaults() noexcept { return {}; }

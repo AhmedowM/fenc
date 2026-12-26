@@ -1,10 +1,10 @@
 /**
  * @file sign.hpp
- * @brief Optional post-quantum signature facade (`FENC_WITH_OPENSSL=ON`, target `fenc::sign`).
+ * @brief Optional post-quantum signature facade (`fenc::sign`).
  *
- * Supports FIPS 204 `ML-DSA-65` and FIPS 205 `SLH-DSA-SHA2-128f` behind @ref fenc::sign::Signer,
- * pinning @ref fenc::SignatureId once at construction. Backed strictly by native OpenSSL 3.5+
- * (never `liboqs` or `oqs-provider`). Strictly outside `fenc_core`.
+ * Supports FIPS 204 `ML-DSA-{44,65,87}` and FIPS 205 `SLH-DSA-SHA2-{128f,128s}` behind
+ * @ref fenc::sign::Signer, pinning @ref fenc::SignatureId once at construction.
+ * Strictly outside `fenc_core`.
  */
 #ifndef FENC_SIGN_HPP
 #define FENC_SIGN_HPP
@@ -152,7 +152,7 @@ class Signer {
     /** @brief Constructs a signer pinned to @p alg and referencing @p engine. */
     Signer(SignatureId alg, const Engine& engine) noexcept : alg_(alg), engine_(engine) {}
 
-    /** @brief Generates a fresh post-quantum signing keypair via native OpenSSL 3.5+. */
+    /** @brief Generates a fresh post-quantum signing keypair for the pinned algorithm. */
     [[nodiscard]] Status generate_keypair(std::span<std::uint8_t> out_pk,
                                           std::span<std::uint8_t> out_sk) const noexcept;
 

@@ -1,10 +1,8 @@
 /**
  * @file mlkem.hpp
- * @brief Optional post-quantum FIPS 203 `ML-KEM` key encapsulation mechanism
- *        (`FENC_WITH_OPENSSL=ON`, target `fenc::mlkem`).
+ * @brief Optional post-quantum FIPS 203 `ML-KEM` key encapsulation mechanism (`fenc::mlkem`).
  *
- * Supports `ML-KEM-512`, `ML-KEM-768`, and `ML-KEM-1024` backed strictly by native
- * OpenSSL 3.5+ (never `liboqs` or `oqs-provider`). Strictly outside `fenc_core`.
+ * Supports `ML-KEM-512`, `ML-KEM-768`, and `ML-KEM-1024`. Strictly outside `fenc_core`.
  */
 #ifndef FENC_MLKEM_HPP
 #define FENC_MLKEM_HPP
@@ -85,7 +83,7 @@ using SharedSecret = SecretArray<SharedSecretBytes>;
     return public_key_bytes(id) == 0U ? 0U : SharedSecretBytes;
 }
 
-/** @brief Generates a fresh FIPS 203 keypair for @p id via native OpenSSL 3.5+. */
+/** @brief Generates a fresh FIPS 203 keypair for @p id. */
 [[nodiscard]] Status generate_keypair(KemId id, std::span<std::uint8_t> out_pk,
                                       std::span<std::uint8_t> out_sk) noexcept;
 
@@ -99,7 +97,7 @@ using SharedSecret = SecretArray<SharedSecretBytes>;
                                  std::span<const std::uint8_t> ct,
                                  std::span<std::uint8_t> out_ss) noexcept;
 
-/** @brief Generates a fresh FIPS 203 `ML-KEM-1024` keypair via native OpenSSL 3.5+. */
+/** @brief Generates a fresh FIPS 203 `ML-KEM-1024` keypair. */
 [[nodiscard]] Status generate_keypair(PublicKey& out_pk, SecretKey& out_sk) noexcept;
 
 /** @brief Encapsulates a fresh 256-bit shared secret to @p pk (`ML-KEM-1024`). */

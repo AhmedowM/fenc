@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-26
+
+### Changed (Breaking — pre-1.0)
+- Removed `include/fenc/openssl_backend.hpp` from the public API and moved it to internal `src/crypto_openssl/openssl_backend.hpp` (no longer installed; `test_openssl_backend` includes it privately matching `test_codec`).
+- Removed vendor/implementation-detail mentions (`OpenSSL 3.5+`, `libsodium`, `ZSTD_*`, `FENC_WITH_*`, `liboqs`) from public header doc comments in `backend.hpp`, `compress.hpp`, `sign.hpp`, `mlkem.hpp`, `types.hpp`, and `fenc.h`.
+- Updated `tools/amalgamate.py` and `cmake/install.cmake` accordingly.
+
 ## [0.17.2] - 2026-12-26
 
 ### Added

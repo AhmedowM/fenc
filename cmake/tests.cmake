@@ -114,11 +114,12 @@ if(FENC_WITH_OPENSSL AND FENC_WITH_SODIUM)
     add_test(NAME test_sign COMMAND test_sign)
 endif()
 
-# 8d2. Optional OpenSSL 3.5+ CryptoPort backend (AES-256-GCM, Argon2id, BLAKE2b-256)
+# 8d2. Optional AES-256-GCM / Argon2id / BLAKE2b-256 CryptoPort backend tests
 if(FENC_WITH_OPENSSL)
     add_executable(test_openssl_backend
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_openssl_backend.cpp"
     )
+    target_include_directories(test_openssl_backend PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/crypto_openssl")
     target_link_libraries(test_openssl_backend PRIVATE fenc::crypto_openssl)
     fenc_apply_cxx_flags(test_openssl_backend)
     add_test(NAME test_openssl_backend COMMAND test_openssl_backend)

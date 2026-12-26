@@ -1,5 +1,5 @@
 #include <fenc/fenc.hpp>
-#include <fenc/openssl_backend.hpp>
+#include "openssl_backend.hpp"
 
 #include <array>
 #include <cstddef>
