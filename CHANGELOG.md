@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-27
+
+### Added
+- Strict RFC 4648 Base64 and PEM-style ASCII armor encoding/decoding (`fenc::armor`: `encode_base64`, `decode_base64`, `encode_armor`, `decode_armor`, `base64_encoded_size`, `armor_encoded_size`) in pure `fenc::core` (`include/fenc/armor.hpp`, `src/core/armor.cpp`), rejecting non-canonical padding bits, invalid labels, and trailing garbage.
+- Zero-coupling atomic filesystem helpers `FileEngine::transform` and `FileEngine::with_reader` in `include/fenc/io.hpp` (`src/io/platform_win32.cpp`, `src/io/platform_posix.cpp`) so `Envelope`, `SeekableContainer`, `Signer`, `Archive`, and `compress` operations gain durable temp-then-rename publication in one call without adding dependencies to `fenc::io`.
+- Added unit tests (`tests/test_armor.cpp` with RFC 4648 §10 vectors and negative checks, plus `FileEngine::transform`/`with_reader` checks in `tests/test_io.cpp`).
+
 ## [0.20.0] - 2026-12-27
 
 ### Added

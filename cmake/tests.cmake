@@ -27,6 +27,14 @@ target_link_libraries(test_core PRIVATE fenc::core)
 fenc_apply_cxx_flags(test_core)
 add_test(NAME test_core COMMAND test_core)
 
+# 3b. Pure core Base64 / ASCII armor tests
+add_executable(test_armor
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_armor.cpp"
+)
+target_link_libraries(test_armor PRIVATE fenc::core)
+fenc_apply_cxx_flags(test_armor)
+add_test(NAME test_armor COMMAND test_armor)
+
 # 4. Codec, header, and framing tests (uses private src/core/ headers)
 add_executable(test_codec
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_codec.cpp"

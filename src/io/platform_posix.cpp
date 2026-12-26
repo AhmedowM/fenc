@@ -231,4 +231,43 @@ Status FileEngine::verify(
     return engine_.verify_stream(opts, reader);
 }
 
+Status FileEngine::transform(
+    std::string_view src_path,
+    std::string_view dst_path,
+    Status (*fn)(void* ctx, Reader& reader, Writer& writer) noexcept,
+    void* ctx
+) const noexcept {
+    if (fn == nullptr) {
+        return std::unexpected(Error::Usage);
+    }
+    PosixFileReader reader;
+    if (auto st = reader.open(src_path); !st.has_value()) {
+        return st;
+    }
+    PosixAtomicFileWriter writer;
+    if (auto st = writer.open(engine_.crypto(), dst_path); !st.has_value()) {
+        return st;
+    }
+    if (auto st = fn(ctx, reader, writer); !st.has_value()) {
+        writer.abort();
+        return st;
+    }
+    return writer.commit();
+}
+
+Status FileEngine::with_reader(
+    std::string_view src_path,
+    Status (*fn)(void* ctx, Reader& reader) noexcept,
+    void* ctx
+) noexcept {
+    if (fn == nullptr) {
+        return std::unexpected(Error::Usage);
+    }
+    PosixFileReader reader;
+    if (auto st = reader.open(src_path); !st.has_value()) {
+        return st;
+    }
+    return fn(ctx, reader);
+}
+
 } // namespace fenc::io

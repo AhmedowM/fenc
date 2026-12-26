@@ -51,6 +51,29 @@ class FileEngine {
      */
     [[nodiscard]] static Result<HeaderInfo> inspect(std::string_view path) noexcept;
 
+    /**
+     * @brief Atomically transforms @p src_path into @p dst_path via caller callback @p fn.
+     *
+     * Opens @p src_path safely (rejecting symlinks/reparse points), creates a unique sibling
+     * temporary file (`0600` on POSIX), invokes `fn(ctx, reader, writer)`, durably flushes,
+     * and publishes atomically without replacement. On any failure, removes the temporary file
+     * and leaves @p dst_path untouched.
+     *
+     * Decouples `fenc::io` from optional layers such as `Envelope`, `SeekableContainer`,
+     * `Signer`, `Archive`, and `compress`.
+     */
+    [[nodiscard]] Status transform(std::string_view src_path, std::string_view dst_path,
+                                   Status (*fn)(void* ctx, Reader& reader,
+                                                Writer& writer) noexcept,
+                                   void* ctx) const noexcept;
+
+    /**
+     * @brief Opens @p src_path safely and invokes read-only callback @p fn.
+     */
+    [[nodiscard]] static Status with_reader(std::string_view src_path,
+                                            Status (*fn)(void* ctx, Reader& reader) noexcept,
+                                            void* ctx) noexcept;
+
   private:
     const Engine& engine_;
 };

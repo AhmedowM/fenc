@@ -9,6 +9,7 @@
 #ifndef FENC_HPP
 #define FENC_HPP
 
+#include <fenc/armor.hpp>
 #include <fenc/buffer.hpp>
 #include <fenc/engine.hpp>
 #include <fenc/error.hpp>

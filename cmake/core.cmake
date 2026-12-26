@@ -10,6 +10,7 @@ add_library(fenc_core STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/kdf.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/packet.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/ratchet.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/armor.cpp"
 )
 add_library(fenc::core ALIAS fenc_core)
 

@@ -126,6 +126,58 @@ int main() {
     check(files.decrypt(dopts, big_enc.string(), big_dec.string()).has_value());
     check(read_bytes(big_dec) == big_payload);
 
+    // 9. FileEngine::transform and FileEngine::with_reader atomic helpers.
+    const auto xf_out = dir / "xf_copy.bin";
+    const auto xf_fail = dir / "xf_fail.bin";
+    auto copy_fn = [](void*, fenc::Reader& r, fenc::Writer& w) noexcept -> fenc::Status {
+        std::array<std::uint8_t, 128> buf{};
+        for (;;) {
+            auto n = r.read(buf);
+            if (!n.has_value()) {
+                return std::unexpected(n.error());
+            }
+            if (*n == 0U) {
+                break;
+            }
+            if (auto st = w.write({buf.data(), *n}); !st.has_value()) {
+                return st;
+            }
+        }
+        return {};
+    };
+    check(files.transform(plain_path.string(), xf_out.string(), copy_fn, nullptr).has_value());
+    check(read_bytes(xf_out) == payload);
+
+    // Failed transform must abort temp file and leave no destination file.
+    auto fail_fn = [](void*, fenc::Reader&, fenc::Writer& w) noexcept -> fenc::Status {
+        const std::uint8_t b = 0x42U;
+        (void)w.write({&b, 1U});
+        return std::unexpected(fenc::Error::Auth);
+    };
+    auto xferr = files.transform(plain_path.string(), xf_fail.string(), fail_fn, nullptr);
+    check(!xferr.has_value() && xferr.error() == fenc::Error::Auth);
+    check(!std::filesystem::exists(xf_fail, ec));
+
+    // with_reader counts total bytes.
+    std::size_t counted = 0U;
+    auto count_fn = [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+        auto* total = static_cast<std::size_t*>(ctx);
+        std::array<std::uint8_t, 128> buf{};
+        for (;;) {
+            auto n = r.read(buf);
+            if (!n.has_value()) {
+                return std::unexpected(n.error());
+            }
+            if (*n == 0U) {
+                break;
+            }
+            *total += *n;
+        }
+        return {};
+    };
+    check(fenc::io::FileEngine::with_reader(plain_path.string(), count_fn, &counted).has_value());
+    check(counted == payload.size());
+
     std::filesystem::remove_all(dir, ec);
     return g_failures == 0 ? 0 : 1;
 }
