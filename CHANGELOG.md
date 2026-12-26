@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-26
+
+### Added
+- `CompressionId::Zstd = 1` in `include/fenc/types.hpp`, `src/core/header.cpp`, and `FENC_COMPRESSION_ZSTD = 1` in `include/fenc/fenc.h` so container headers can authenticate pre-encryption `zstd` compression.
+
+### Changed (Breaking — pre-1.0)
+- Renamed `BackendKind::Sodium` to `BackendKind::Default` in `include/fenc/backend.hpp` (removing the last vendor library name from public C++23 headers).
+- Updated `docs/DEFERRED.md` to reflect implemented `AES-256-GCM` routing, `ML-DSA-{44,65,87}`, `SLH-DSA-SHA2-{128f,128s}`, `ML-KEM-{512,768,1024}`, and `CompressionId::Zstd`.
+
 ## [0.17.3] - 2026-12-26
 
 ### Added

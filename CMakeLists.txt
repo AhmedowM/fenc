@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(fenc
-    VERSION 0.17.3
+    VERSION 0.17.4
     DESCRIPTION "Misuse-resistant, PQ-ready C++23 streaming encryption library"
     LANGUAGES CXX
 )

@@ -18,9 +18,9 @@ namespace fenc {
  * @brief Selects which compiled-in cryptographic backend to initialize.
  */
 enum class BackendKind : std::uint8_t {
-    Auto = 0,   ///< Pick the default backend, routing across compiled-in streaming AEAD providers
-                ///< (`XChaCha20-Poly1305` and, when enabled, `AES-256-GCM`).
-    Sodium = 1, ///< Primary streaming backend (`XChaCha20-Poly1305`, `Argon2id`, `X-Wing`).
+    Auto = 0,    ///< Pick the default backend, routing across compiled-in streaming AEAD providers
+                 ///< (`XChaCha20-Poly1305` and, when enabled, `AES-256-GCM`).
+    Default = 1, ///< Primary streaming backend (`XChaCha20-Poly1305`, `Argon2id`, `X-Wing`).
 };
 
 /**

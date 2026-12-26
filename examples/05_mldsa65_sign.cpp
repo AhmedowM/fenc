@@ -12,7 +12,7 @@
 #include <vector>
 
 int main() {
-    auto engine = fenc::Engine::make_default({.backend = fenc::BackendKind::Sodium});
+    auto engine = fenc::Engine::make_default({.backend = fenc::BackendKind::Default});
     if (!engine) {
         return 1;
     }

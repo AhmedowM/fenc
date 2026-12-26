@@ -82,7 +82,8 @@ typedef enum fenc_aead_id {
 
 /** @brief External pre-encryption compression identifier. */
 typedef enum fenc_compression_id {
-    FENC_COMPRESSION_NONE = 0 /**< No compression applied. */
+    FENC_COMPRESSION_NONE = 0, /**< No compression applied. */
+    FENC_COMPRESSION_ZSTD = 1  /**< Single-pass streaming `zstd` compression. */
 } fenc_compression_id;
 
 /** @brief Optional caller-provided allocator callbacks. */

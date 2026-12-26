@@ -42,7 +42,7 @@ Status validate_header(const HeaderInfo& info,
     if (info.aead_id != AeadId::XChaCha20Poly1305 && info.aead_id != AeadId::Aes256Gcm) {
         return std::unexpected(Error::Unsupported);
     }
-    if (info.compression_id != CompressionId::None) {
+    if (info.compression_id != CompressionId::None && info.compression_id != CompressionId::Zstd) {
         return std::unexpected(Error::Unsupported);
     }
     if (info.signature_id != SignatureId::None) {

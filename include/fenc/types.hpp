@@ -40,7 +40,8 @@ enum class AeadId : std::uint8_t {
  * @note Compression is performed outside `fenc_core`; this tag prevents silent mismatch.
  */
 enum class CompressionId : std::uint8_t {
-    None = 0, ///< No compression applied (external streaming `zstd` uses `fenc::compress`).
+    None = 0, ///< No compression applied.
+    Zstd = 1, ///< Single-pass streaming `zstd` compression (`fenc::compress`).
 };
 
 /**

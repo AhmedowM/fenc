@@ -123,10 +123,13 @@ void test_header_rejections_and_bit_flips() noexcept {
             flipped[byte_idx] ^= static_cast<std::uint8_t>(1U << bit);
             auto res = fenc::decode_metadata_header(flipped);
 
+            const bool allowed_compression_flip = (byte_idx == 8U && bit == 0U);
             const bool structural_field =
-                (byte_idx < 12U) || (byte_idx >= 44U);
+                ((byte_idx < 12U) || (byte_idx >= 44U)) && !allowed_compression_flip;
             if (structural_field) {
                 check(!res.has_value());
+            } else if (allowed_compression_flip) {
+                check(res.has_value() && res->info.compression_id == fenc::CompressionId::Zstd);
             } else if (byte_idx >= 28U && byte_idx < 44U) {
                 // Salt bytes are arbitrary in Password mode (authenticated as AAD).
                 check(res.has_value());

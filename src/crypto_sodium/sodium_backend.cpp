@@ -372,7 +372,7 @@ public:
 } // namespace
 
 Result<CryptoPort*> Backend::get_default(const BackendConfig& cfg) noexcept {
-    if (cfg.backend != BackendKind::Auto && cfg.backend != BackendKind::Sodium) {
+    if (cfg.backend != BackendKind::Auto && cfg.backend != BackendKind::Default) {
         return std::unexpected(Error::Unsupported);
     }
     if (sodium_init() < 0) {
