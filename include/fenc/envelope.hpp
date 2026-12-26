@@ -40,6 +40,7 @@ using SecretKey = SecretArray<limits::XWingSecretKeyBytes>;
 /** @brief Options for @ref Envelope::encrypt. */
 struct EncryptOptions {
     std::uint32_t chunk_size = limits::DefaultChunkSize; ///< Payload chunk size in bytes.
+    AeadId aead_id = AeadId::XChaCha20Poly1305;          ///< Bulk payload streaming AEAD cipher.
     CompressionId compression_id = CompressionId::None;  ///< Pre-encryption compression tag.
     std::span<std::uint8_t> scratch{}; ///< Optional caller-owned scratch buffer.
 };

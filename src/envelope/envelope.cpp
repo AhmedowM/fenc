@@ -103,7 +103,7 @@ Status Envelope::encrypt(
 
     fenc::EncryptOptions stream_opts{};
     stream_opts.key_mode = KeyMode::RawKey256;
-    stream_opts.aead_id = AeadId::XChaCha20Poly1305;
+    stream_opts.aead_id = opts.aead_id;
     stream_opts.compression_id = opts.compression_id;
     stream_opts.chunk_size = opts.chunk_size;
     stream_opts.secret = dek;

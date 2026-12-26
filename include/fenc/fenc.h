@@ -282,9 +282,11 @@ FENC_API fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const ui
 
 /**
  * @brief Encrypts @p reader into a multi-recipient `X-Wing` envelope (`"FENV"` v1).
+ * @param aead_id Bulk payload streaming AEAD cipher (`0` => `FENC_AEAD_XCHACHA20_POLY1305`).
  * @param recipient_pks Contiguous buffer of `recipient_count * FENC_XWING_PUBLIC_KEY_BYTES` bytes.
  */
 FENC_API fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
+                                          fenc_aead_id aead_id,
                                           fenc_compression_id compression_id,
                                           const uint8_t* recipient_pks, size_t recipient_count,
                                           fenc_reader reader, fenc_writer writer);

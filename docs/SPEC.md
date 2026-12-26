@@ -23,13 +23,13 @@
 | 0 | 4 | `magic` | `"FENC"` (`0x46 0x45 0x4E 0x43`) |
 | 4 | 1 | `version` | `0x01` (unknown -> `Error::Unsupported`) |
 | 5 | 1 | `payload_mode` | `0x01` = Raw Blob (`0x02` reserved) |
-| 6 | 1 | `key_mode` | `0x01` = Password/Argon2id, `0x02` = Raw 256-bit Key (`0x03` reserved) |
-| 7 | 1 | `aead_id` | `0x01` = `XChaCha20-Poly1305` secretstream (`0x02` reserved) |
-| 8 | 1 | `compression_id` | `0x00` = None (`0x01` reserved for external `zstd`) |
-| 9 | 1 | `sig_id` | `0x00` = None (`0x01` reserved for `ML-DSA-65`) |
+| 6 | 1 | `key_mode` | `0x01` = Password/Argon2id, `0x02` = Raw 256-bit Key, `0x03` = Hybrid PQ `X-Wing` (`X25519 + ML-KEM-768`) |
+| 7 | 1 | `aead_id` | `0x01` = `XChaCha20-Poly1305` secretstream, `0x02` = `AES-256-GCM` streaming AEAD (trailing `stream_header[12..23]` MUST be zero) |
+| 8 | 1 | `compression_id` | `0x00` = None, `0x01` = `zstd` (external streaming layer) |
+| 9 | 1 | `sig_id` | `0x00` = None, `0x01` = `ML-DSA-65`, `0x02` = `SLH-DSA-SHA2-128f`, `0x03` = `ML-DSA-44`, `0x04` = `ML-DSA-87`, `0x05` = `SLH-DSA-SHA2-128s` |
 | 10 | 2 | `flags` | `0x0000` (must be zero in v1) |
 | 12 | 4 | `chunk_size` | `u32` LE plaintext record size (`65536` .. `8388608`, default `1048576`) |
-| 16 | 4 | `kdf_m_kib` | `u32` LE Argon2id memory in KiB (`0` in Raw Key mode) |
+| 16 | 4 | `kdf_m_kib` | `u32` LE Argon2id memory in KiB (`8192` .. `67108864` [64 GiB] in Password mode; `0` otherwise) |
 | 20 | 4 | `kdf_t` | `u32` LE Argon2id iterations (`0` in Raw Key mode) |
 | 24 | 4 | `kdf_p` | `u32` LE Argon2id parallelism (`0` in Raw Key mode) |
 | 28 | 16 | `salt` | Random 128-bit salt (all zeros in Raw Key mode) |

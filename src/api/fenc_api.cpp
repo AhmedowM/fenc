@@ -606,6 +606,7 @@ fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* sk
 }
 
 fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
+                                 fenc_aead_id aead_id,
                                  fenc_compression_id compression_id,
                                  const uint8_t* recipient_pks, size_t recipient_count,
                                  fenc_reader reader, fenc_writer writer) {
@@ -625,6 +626,8 @@ fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
     }
     fenc::envelope::EncryptOptions opts{};
     opts.chunk_size = chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
+    opts.aead_id = aead_id == 0 ? fenc::AeadId::XChaCha20Poly1305
+                                : static_cast<fenc::AeadId>(aead_id);
     opts.compression_id = static_cast<fenc::CompressionId>(compression_id);
     const fenc::Engine engine{*ctx->crypto, ctx->alloc};
     const fenc::envelope::Envelope env{engine};
@@ -634,6 +637,7 @@ fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)chunk_size;
+    (void)aead_id;
     (void)compression_id;
     return record_error(ctx, fenc::Error::Unsupported);
 #endif

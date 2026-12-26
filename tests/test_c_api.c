@@ -658,7 +658,8 @@ static void test_c_api_parity(fenc_ctx* ctx) {
         fenc_reader r = {mem_read, &ri};
         fenc_writer w = {mem_write, &we};
         const fenc_error evrc =
-            fenc_envelope_encrypt(ctx, 65536U, FENC_COMPRESSION_NONE, pk, 1, r, w);
+            fenc_envelope_encrypt(ctx, 65536U, FENC_AEAD_XCHACHA20_POLY1305,
+                                  FENC_COMPRESSION_NONE, pk, 1, r, w);
         if (evrc == FENC_OK) {
             mem_reader_state re = {env_buf, we.len, 0U, 0U, FENC_OK};
             mem_writer_state wp = {pt_buf, sizeof(pt_buf), 0U, FENC_OK};

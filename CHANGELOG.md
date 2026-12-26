@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
+### Added
+- `Envelope::EncryptOptions::aead_id` (default `AeadId::XChaCha20Poly1305`) allowing multi-recipient `X-Wing` envelopes to select `AeadId::Aes256Gcm` for the bulk payload stream (`include/fenc/envelope.hpp`, `src/envelope/envelope.cpp`, `tests/test_envelope.cpp`).
+- Updated `fenc_envelope_encrypt` in the C11 ABI (`include/fenc/fenc.h`, `src/api/fenc_api.cpp`) with explicit `fenc_aead_id aead_id` (`0` => default).
+
+### Changed
+- Synced `docs/SPEC.md` wire-format table with `KeyMode::HybridXWing`, `AeadId::Aes256Gcm`, `CompressionId::Zstd`, `SignatureId` `1..5`, `stream_header[12..23] == 0`, and the `64 GiB` `kdf_mem_kib` sanity bound.
+
 ## [0.17.9] - 2026-12-26
 
 ### Changed

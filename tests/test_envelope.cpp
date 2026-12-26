@@ -161,6 +161,23 @@ void test_multi_recipient_round_trip() noexcept {
         auto st = envelope.decrypt(dopts, sks[0], r, out);
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
+
+    // Optional AES-256-GCM bulk payload inside X-Wing envelope (succeeds when OpenSSL built).
+    {
+        fenc::envelope::EncryptOptions aes_opts = eopts;
+        aes_opts.aead_id = fenc::AeadId::Aes256Gcm;
+        VecReader r_in{plain};
+        VecWriter aes_env{};
+        auto enc_st = envelope.encrypt(aes_opts, std::span<const fenc::envelope::PublicKey>{pks.data(), 1U}, r_in, aes_env);
+        if (enc_st.has_value()) {
+            VecReader r_dec{aes_env.data};
+            VecWriter out_aes{};
+            check(envelope.decrypt(dopts, sks[0], r_dec, out_aes).has_value());
+            check(out_aes.data == plain);
+        } else {
+            check(enc_st.error() == fenc::Error::Unsupported);
+        }
+    }
 }
 
 } // namespace
