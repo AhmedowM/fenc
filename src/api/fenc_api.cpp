@@ -20,6 +20,7 @@
 #endif
 
 #include <cstring>
+#include <limits>
 #include <new>
 #include <vector>
 
@@ -699,6 +700,11 @@ fenc_error fenc_ecc_encode(fenc_ctx* ctx, size_t data_shards, size_t parity_shar
         return record_error(ctx, fenc::Error::Usage);
     }
 #if defined(FENC_C_API_HAS_ECC)
+    if (data_shards == 0U || parity_shards == 0U || shard_size == 0U ||
+        shard_size > (std::numeric_limits<std::size_t>::max() / data_shards) ||
+        shard_size > (std::numeric_limits<std::size_t>::max() / parity_shards)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
     const fenc::ecc::ReedSolomon rs{data_shards, parity_shards, ctx->alloc};
     auto st = rs.encode(
         shard_size,
@@ -720,8 +726,13 @@ fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size_t parity
         return record_error(ctx, fenc::Error::Usage);
     }
 #if defined(FENC_C_API_HAS_ECC)
+    if (data_shards == 0U || parity_shards == 0U || shard_size == 0U ||
+        data_shards > fenc::ecc::MaxTotalShards || parity_shards > fenc::ecc::MaxTotalShards) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
     const std::size_t total = data_shards + parity_shards;
-    if (total > fenc::ecc::MaxTotalShards) {
+    if (total > fenc::ecc::MaxTotalShards ||
+        shard_size > (std::numeric_limits<std::size_t>::max() / total)) {
         return record_error(ctx, fenc::Error::Usage);
     }
     bool flags[fenc::ecc::MaxTotalShards]{};

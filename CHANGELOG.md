@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.7] - 2026-12-26
+
+### Security
+- **FIND-002:** Created CLI output and secret-key files exclusively with `0600` + `O_NOFOLLOW` on POSIX (`open_file_new_wb`) and randomized sibling temporary filenames via `CryptoPort::random_bytes()` for `--compress zstd`.
+- **FIND-003:** Added overflow-checked `data_shards * shard_size`, `parity_shards * shard_size`, and `total * shard_size` guards in `fenc_ecc_encode` / `fenc_ecc_reconstruct` before constructing any `std::span`.
+- **FIND-004:** Prevented 32-bit `params.mem_kib * 1024U` integer overflow in `SodiumCryptoPort::derive_key_argon2id` (WASM32 / ARMv7 / x86).
+
 ## [0.17.6] - 2026-12-26
 
 ### Added

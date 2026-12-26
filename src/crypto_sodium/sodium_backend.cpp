@@ -239,6 +239,9 @@ public:
         if (max_mem_kib > 0U && params.mem_kib > max_mem_kib) {
             return std::unexpected(Error::NoMem);
         }
+        if (params.mem_kib > (std::numeric_limits<std::size_t>::max() / 1024U)) {
+            return std::unexpected(Error::NoMem);
+        }
         const std::size_t mem_bytes = static_cast<std::size_t>(params.mem_kib) * 1024U;
         if (mem_bytes < crypto_pwhash_MEMLIMIT_MIN || params.iterations < crypto_pwhash_OPSLIMIT_MIN) {
             return std::unexpected(Error::Format);

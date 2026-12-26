@@ -637,6 +637,10 @@ static void test_c_api_parity(fenc_ctx* ctx) {
             const uint8_t present[3] = {0, 1, 1};
             CHECK(fenc_ecc_reconstruct(ctx, 2, 1, 8, shards, present) == FENC_OK);
             CHECK(memcmp(shards, saved, 8) == 0);
+            /* Overflowing shard_size must be rejected before span construction (FIND-003). */
+            const uint8_t dummy_p[3] = {1, 1, 1};
+            CHECK(fenc_ecc_encode(ctx, 2, 1, (size_t)-1, shards, shards + 16) == FENC_E_USAGE);
+            CHECK(fenc_ecc_reconstruct(ctx, 2, 1, (size_t)-1, shards, dummy_p) == FENC_E_USAGE);
         } else {
             CHECK(erc == FENC_E_UNSUPPORTED);
         }

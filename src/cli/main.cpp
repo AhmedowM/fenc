@@ -19,6 +19,11 @@
 #include <string_view>
 #include <vector>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace {
 
 void print_usage(std::FILE* out) noexcept {
@@ -248,9 +253,32 @@ std::FILE* open_file_new_wb(std::string_view path) noexcept {
         return nullptr;
     }
 #else
-    f = std::fopen(p.c_str(), "wbx");
+    // Create exclusively with owner-only permissions (0600) and never follow symlinks.
+    const int fd = ::open(p.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return nullptr;
+    }
+    f = ::fdopen(fd, "wb");
+    if (f == nullptr) {
+        ::close(fd);
+        ::unlink(p.c_str());
+        return nullptr;
+    }
 #endif
     return f;
+}
+
+std::string make_random_tmp_path(std::string_view base, fenc::CryptoPort& crypto) noexcept {
+    std::array<std::uint8_t, 8> rnd{};
+    (void)crypto.random_bytes(rnd);
+    static constexpr char Hex[] = "0123456789abcdef";
+    std::string out{base};
+    out += ".fenc-tmp-";
+    for (const auto b : rnd) {
+        out.push_back(Hex[(b >> 4U) & 0x0FU]);
+        out.push_back(Hex[b & 0x0FU]);
+    }
+    return out;
 }
 
 fenc::Status write_bytes_new(std::string_view path,
@@ -585,8 +613,7 @@ int main(int argc, char** argv) {
             const fenc::io::FileEngine files{engine};
             if (flags.compression_id == fenc::CompressionId::Zstd) {
 #if defined(FENC_CLI_HAS_COMPRESS)
-                std::string tmp_path{src_path};
-                tmp_path += ".fenc.zstd.tmp";
+                const std::string tmp_path = make_random_tmp_path(src_path, **crypto);
                 std::FILE* in_f = open_file_ro(src_path);
                 std::FILE* tmp_f = open_file_new_wb(tmp_path);
                 if (in_f == nullptr || tmp_f == nullptr) {
@@ -645,8 +672,7 @@ int main(int argc, char** argv) {
         auto hdr = fenc::io::FileEngine::inspect(src_path);
         if (hdr.has_value() && hdr->compression_id == fenc::CompressionId::Zstd) {
 #if defined(FENC_CLI_HAS_COMPRESS)
-            std::string tmp_path{dst_path};
-            tmp_path += ".fenc.zstd.tmp";
+            const std::string tmp_path = make_random_tmp_path(dst_path, **crypto);
             auto dst_st = files.decrypt(opts, src_path, tmp_path);
             if (!dst_st.has_value()) {
                 std::remove(tmp_path.c_str());
