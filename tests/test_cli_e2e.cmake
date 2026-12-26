@@ -165,6 +165,17 @@ execute_process(
     ERROR_VARIABLE _kg_err
 )
 if(_kg_rc EQUAL 0)
+    if(UNIX)
+        execute_process(
+            COMMAND stat -c %a "${WORK_DIR}/ds.sk"
+            OUTPUT_VARIABLE _sk_mode
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+        if(_sk_mode AND NOT _sk_mode STREQUAL "600")
+            message(FATAL_ERROR "test_cli_e2e [keygen-perms]: expected mode 600 on ds.sk, got '${_sk_mode}'")
+        endif()
+    endif()
     _run_expect_zero("sign-mldsa44" sign mldsa44 "${WORK_DIR}/ds.sk" "${_plain}" "${WORK_DIR}/in.sig")
     _run_expect_zero("verify-sig-mldsa44" verify-sig mldsa44 "${WORK_DIR}/ds.pk" "${_plain}" "${WORK_DIR}/in.sig")
     _run_expect_nonzero("verify-sig-tampered" verify-sig mldsa44 "${WORK_DIR}/ds.pk" "${_garbage}" "${WORK_DIR}/in.sig")

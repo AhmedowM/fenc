@@ -9,6 +9,7 @@
 #endif
 #if defined(FENC_CLI_HAS_COMPRESS)
 #include <fenc/compress.hpp>
+#include <zstd.h>
 #endif
 
 #include <array>
@@ -268,18 +269,127 @@ std::FILE* open_file_new_wb(std::string_view path) noexcept {
     return f;
 }
 
-std::string make_random_tmp_path(std::string_view base, fenc::CryptoPort& crypto) noexcept {
-    std::array<std::uint8_t, 8> rnd{};
-    (void)crypto.random_bytes(rnd);
-    static constexpr char Hex[] = "0123456789abcdef";
-    std::string out{base};
-    out += ".fenc-tmp-";
-    for (const auto b : rnd) {
-        out.push_back(Hex[(b >> 4U) & 0x0FU]);
-        out.push_back(Hex[b & 0x0FU]);
+#if defined(FENC_CLI_HAS_COMPRESS)
+// Single-pass in-process zstd compressing Reader (zero unencrypted temp files on disk).
+class ZstdCompressingReader final : public fenc::Reader {
+  public:
+    explicit ZstdCompressingReader(fenc::Reader& src, int level = fenc::compress::DefaultLevel) noexcept
+        : src_(src), ctx_(ZSTD_createCCtx()) {
+        if (ctx_ != nullptr &&
+            ZSTD_isError(ZSTD_CCtx_setParameter(ctx_, ZSTD_c_compressionLevel, level)) != 0U) {
+            ZSTD_freeCCtx(ctx_);
+            ctx_ = nullptr;
+        }
     }
-    return out;
-}
+    ~ZstdCompressingReader() noexcept override {
+        if (ctx_ != nullptr) {
+            ZSTD_freeCCtx(ctx_);
+        }
+    }
+
+    fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
+        if (ctx_ == nullptr) {
+            return std::unexpected(fenc::Error::NoMem);
+        }
+        if (dst.empty() || done_) {
+            return std::size_t{0};
+        }
+        ZSTD_outBuffer out{dst.data(), dst.size(), 0U};
+        while (out.pos == 0U && !done_) {
+            if (in_pos_ == in_len_ && !src_eof_) {
+                auto got = src_.read(in_buf_);
+                if (!got.has_value()) {
+                    return std::unexpected(got.error());
+                }
+                in_pos_ = 0U;
+                in_len_ = *got;
+                src_eof_ = (*got == 0U);
+            }
+            ZSTD_inBuffer in{in_buf_.data(), in_len_, in_pos_};
+            const ZSTD_EndDirective mode = src_eof_ ? ZSTD_e_end : ZSTD_e_continue;
+            const std::size_t rem = ZSTD_compressStream2(ctx_, &out, &in, mode);
+            if (ZSTD_isError(rem) != 0U) {
+                return std::unexpected(fenc::Error::Internal);
+            }
+            in_pos_ = in.pos;
+            if (src_eof_ && rem == 0U) {
+                done_ = true;
+                break;
+            }
+        }
+        return out.pos;
+    }
+
+  private:
+    fenc::Reader& src_;
+    ZSTD_CCtx* ctx_ = nullptr;
+    std::array<std::uint8_t, 65536> in_buf_{};
+    std::size_t in_pos_ = 0U;
+    std::size_t in_len_ = 0U;
+    bool src_eof_ = false;
+    bool done_ = false;
+};
+
+// Single-pass in-process zstd decompressing Writer with bomb cap.
+class ZstdDecompressingWriter final : public fenc::Writer {
+  public:
+    explicit ZstdDecompressingWriter(
+        fenc::Writer& dst,
+        std::uint64_t max_bytes = fenc::compress::DefaultMaxDecompressedBytes) noexcept
+        : dst_(dst), max_bytes_(max_bytes), ctx_(ZSTD_createDCtx()) {}
+    ~ZstdDecompressingWriter() noexcept override {
+        if (ctx_ != nullptr) {
+            ZSTD_freeDCtx(ctx_);
+        }
+    }
+
+    fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
+        if (ctx_ == nullptr) {
+            return std::unexpected(fenc::Error::NoMem);
+        }
+        if (src.empty()) {
+            return {};
+        }
+        seen_any_ = true;
+        ZSTD_inBuffer in{src.data(), src.size(), 0U};
+        while (in.pos < in.size) {
+            ZSTD_outBuffer out{out_buf_.data(), out_buf_.size(), 0U};
+            const std::size_t ret = ZSTD_decompressStream(ctx_, &out, &in);
+            if (ZSTD_isError(ret) != 0U) {
+                return std::unexpected(fenc::Error::Format);
+            }
+            last_ret_ = ret;
+            if (out.pos > 0U) {
+                if (out.pos > max_bytes_ || total_out_ > max_bytes_ - out.pos) {
+                    return std::unexpected(fenc::Error::NoMem);
+                }
+                total_out_ += out.pos;
+                if (auto st = dst_.write(std::span<const std::uint8_t>{out_buf_.data(), out.pos});
+                    !st.has_value()) {
+                    return st;
+                }
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] fenc::Status finish() const noexcept {
+        if (!seen_any_ || last_ret_ != 0U) {
+            return std::unexpected(fenc::Error::Format);
+        }
+        return {};
+    }
+
+  private:
+    fenc::Writer& dst_;
+    std::uint64_t max_bytes_ = 0U;
+    std::uint64_t total_out_ = 0U;
+    ZSTD_DCtx* ctx_ = nullptr;
+    std::array<std::uint8_t, 65536> out_buf_{};
+    std::size_t last_ret_ = 0U;
+    bool seen_any_ = false;
+};
+#endif
 
 fenc::Status write_bytes_new(std::string_view path,
                              std::span<const std::uint8_t> bytes) noexcept {
@@ -613,31 +723,25 @@ int main(int argc, char** argv) {
             const fenc::io::FileEngine files{engine};
             if (flags.compression_id == fenc::CompressionId::Zstd) {
 #if defined(FENC_CLI_HAS_COMPRESS)
-                const std::string tmp_path = make_random_tmp_path(src_path, **crypto);
                 std::FILE* in_f = open_file_ro(src_path);
-                std::FILE* tmp_f = open_file_new_wb(tmp_path);
-                if (in_f == nullptr || tmp_f == nullptr) {
-                    if (in_f != nullptr) {
-                        std::fclose(in_f);
-                    }
-                    if (tmp_f != nullptr) {
-                        std::fclose(tmp_f);
-                    }
-                    return print_err("compress open", fenc::Error::Io);
+                if (in_f == nullptr) {
+                    return print_err("encrypt open", fenc::Error::Io);
                 }
-                StdFileReader r{in_f};
-                StdFileWriter w{tmp_f};
-                auto cst = fenc::compress::compress_stream(r, w);
+                std::FILE* out_f = open_file_new_wb(dst_path);
+                if (out_f == nullptr) {
+                    std::fclose(in_f);
+                    return print_err("encrypt output", fenc::Error::Exists);
+                }
+                StdFileReader raw_in{in_f};
+                ZstdCompressingReader z_in{raw_in};
+                StdFileWriter raw_out{out_f};
+                auto st = engine.encrypt_stream(opts, z_in, raw_out);
                 std::fclose(in_f);
-                const bool tmp_ok = std::fclose(tmp_f) == 0;
-                if (!cst.has_value() || !tmp_ok) {
-                    std::remove(tmp_path.c_str());
-                    return print_err("compress", cst.has_value() ? fenc::Error::Io : cst.error());
-                }
-                auto st = files.encrypt(opts, tmp_path, dst_path);
-                std::remove(tmp_path.c_str());
-                if (!st.has_value()) {
-                    return print_err("encrypt", st.error());
+                const bool close_ok = std::fclose(out_f) == 0;
+                if (!st.has_value() || !close_ok) {
+                    std::string dp{dst_path};
+                    std::remove(dp.c_str());
+                    return print_err("encrypt", st.has_value() ? fenc::Error::Io : st.error());
                 }
                 return 0;
 #else
@@ -672,35 +776,26 @@ int main(int argc, char** argv) {
         auto hdr = fenc::io::FileEngine::inspect(src_path);
         if (hdr.has_value() && hdr->compression_id == fenc::CompressionId::Zstd) {
 #if defined(FENC_CLI_HAS_COMPRESS)
-            const std::string tmp_path = make_random_tmp_path(dst_path, **crypto);
-            auto dst_st = files.decrypt(opts, src_path, tmp_path);
-            if (!dst_st.has_value()) {
-                std::remove(tmp_path.c_str());
-                return print_err("decrypt", dst_st.error());
+            std::FILE* in_f = open_file_ro(src_path);
+            if (in_f == nullptr) {
+                return print_err("decrypt open", fenc::Error::Io);
             }
-            std::FILE* in_f = open_file_ro(tmp_path);
             std::FILE* out_f = open_file_new_wb(dst_path);
-            if (in_f == nullptr || out_f == nullptr) {
-                if (in_f != nullptr) {
-                    std::fclose(in_f);
-                }
-                if (out_f != nullptr) {
-                    std::fclose(out_f);
-                }
-                std::remove(tmp_path.c_str());
-                return print_err("decompress open", fenc::Error::Io);
+            if (out_f == nullptr) {
+                std::fclose(in_f);
+                return print_err("decrypt output", fenc::Error::Exists);
             }
-            StdFileReader r{in_f};
-            StdFileWriter w{out_f};
-            auto dst_comp = fenc::compress::decompress_stream(r, w);
+            StdFileReader raw_in{in_f};
+            StdFileWriter raw_out{out_f};
+            ZstdDecompressingWriter z_out{raw_out};
+            auto st = engine.decrypt_stream(opts, raw_in, z_out);
             std::fclose(in_f);
-            const bool out_ok = std::fclose(out_f) == 0;
-            std::remove(tmp_path.c_str());
-            if (!dst_comp.has_value() || !out_ok) {
+            const auto fin_st = st.has_value() ? z_out.finish() : st;
+            const bool close_ok = std::fclose(out_f) == 0;
+            if (!fin_st.has_value() || !close_ok) {
                 std::string dp{dst_path};
                 std::remove(dp.c_str());
-                return print_err("decompress",
-                                 dst_comp.has_value() ? fenc::Error::Io : dst_comp.error());
+                return print_err("decrypt", fin_st.has_value() ? fenc::Error::Io : fin_st.error());
             }
             return 0;
 #else

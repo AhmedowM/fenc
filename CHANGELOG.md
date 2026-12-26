@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.9] - 2026-12-26
+
+### Changed
+- Replaced temporary `.fenc-tmp-*` files in CLI `--compress zstd` encrypt/decrypt with true single-pass in-process `zstd` streaming adapters (`ZstdCompressingReader` / `ZstdDecompressingWriter` with bomb cap) so unencrypted intermediate data never touches disk.
+- Added a `64 GiB` upper sanity bound on `kdf_mem_kib` in `src/core/header.cpp` (`validate_header`) so malformed headers are rejected during `inspect_header()` as well as decryption.
+- Added POSIX `0600` mode check on generated `ds.sk` secret keys in `tests/test_cli_e2e.cmake`.
+
 ## [0.17.8] - 2026-12-26
 
 ### Security

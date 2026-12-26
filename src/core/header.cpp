@@ -53,12 +53,15 @@ Status validate_header(const HeaderInfo& info,
     }
 
     switch (info.key_mode) {
-    case KeyMode::Password:
-        if (info.kdf.mem_kib < limits::MinKdfMemKiB || info.kdf.iterations == 0U ||
-            info.kdf.parallelism == 0U) {
+    case KeyMode::Password: {
+        // Reject absurdly large headers early (64 GiB sanity cap on metadata inspection).
+        constexpr std::uint32_t MaxKdfMemKiB = 64U * 1024U * 1024U;
+        if (info.kdf.mem_kib < limits::MinKdfMemKiB || info.kdf.mem_kib > MaxKdfMemKiB ||
+            info.kdf.iterations == 0U || info.kdf.parallelism == 0U) {
             return std::unexpected(Error::Format);
         }
         return {};
+    }
     case KeyMode::RawKey256:
     case KeyMode::HybridXWing:
         if (info.kdf.mem_kib != 0U || info.kdf.iterations != 0U || info.kdf.parallelism != 0U) {
