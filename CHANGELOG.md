@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-26
+
+### Added
+- Unconditional CLI subcommands `envelope` (`encrypt`/`decrypt`), `archive` (`pack`/`unpack`), and `ecc` (`encode`/`reconstruct`) in `src/cli/main.cpp` (always registered regardless of build flags; print `unsupported` cleanly when a module is compiled out).
+- Added E2E tests for `envelope`, `archive`, and `ecc` CLI subcommands in `tests/test_cli_e2e.cmake`.
+
 ## [0.18.0] - 2026-12-26
 
 ### Added

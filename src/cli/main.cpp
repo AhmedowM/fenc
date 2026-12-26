@@ -11,13 +11,25 @@
 #include <fenc/compress.hpp>
 #include <zstd.h>
 #endif
+#if defined(FENC_CLI_HAS_ENVELOPE)
+#include <fenc/envelope.hpp>
+#endif
+#if defined(FENC_CLI_HAS_ARCHIVE)
+#include <fenc/archive.hpp>
+#endif
+#if defined(FENC_CLI_HAS_ECC)
+#include <fenc/ecc.hpp>
+#endif
 
 #include <array>
 #include <charconv>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #ifndef _WIN32
@@ -43,6 +55,12 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc keygen <xwing|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <sec>\n"
         "  fenc sign <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <sec> <input> <sig>\n"
         "  fenc verify-sig <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <input> <sig>\n"
+        "  fenc envelope encrypt <input> <output> --recipient <pub>... [--aead xchacha20|aes256gcm]\n"
+        "  fenc envelope decrypt <input> <output> --key-file <sec>\n"
+        "  fenc archive pack <dir> <output.farc>\n"
+        "  fenc archive unpack <input.farc> <dir>\n"
+        "  fenc ecc encode <data-shards> <parity-shards> <input> <out-prefix>\n"
+        "  fenc ecc reconstruct <data-shards> <parity-shards> <output> <shard-prefix>\n"
         "\n"
         "Passwords are never accepted on argv or via environment variables.\n",
         out
@@ -673,6 +691,366 @@ int main(int argc, char** argv) {
         return 0;
 #else
         return print_err("sign", fenc::Error::Unsupported);
+#endif
+    }
+
+    if (cmd == "envelope") {
+        if (argc < 5) {
+            print_usage(stderr);
+            return 2;
+        }
+        const std::string_view sub{argv[2]};
+        const std::string_view src_path{argv[3]};
+        const std::string_view dst_path{argv[4]};
+#if defined(FENC_CLI_HAS_ENVELOPE)
+        const fenc::Engine engine{**crypto, alloc};
+        const fenc::envelope::Envelope env{engine};
+        if (sub == "encrypt") {
+            std::vector<fenc::envelope::PublicKey> pks;
+            fenc::AeadId aead = fenc::AeadId::XChaCha20Poly1305;
+            for (int i = 5; i < argc; ++i) {
+                const std::string_view fl{argv[i]};
+                if (fl == "--recipient" && i + 1 < argc) {
+                    std::size_t pk_len = 0U;
+                    auto pk_buf = fenc::cli::read_key_file(
+                        argv[++i], fenc::limits::XWingPublicKeyBytes, **crypto, alloc, pk_len);
+                    if (!pk_buf.has_value() || pk_len != fenc::limits::XWingPublicKeyBytes) {
+                        return print_err("envelope recipient",
+                                         pk_buf.has_value() ? fenc::Error::Usage : pk_buf.error());
+                    }
+                    fenc::envelope::PublicKey pk{};
+                    std::memcpy(pk.data(), pk_buf->data(), pk.size());
+                    pks.push_back(pk);
+                } else if (fl == "--aead" && i + 1 < argc) {
+                    if (!parse_aead(argv[++i], aead)) {
+                        return print_err("envelope --aead", fenc::Error::Usage);
+                    }
+                } else {
+                    print_usage(stderr);
+                    return 2;
+                }
+            }
+            if (pks.empty()) {
+                return print_err("envelope", fenc::Error::Usage);
+            }
+            std::FILE* in_f = open_file_ro(src_path);
+            if (in_f == nullptr) {
+                return print_err("envelope input", fenc::Error::Io);
+            }
+            std::FILE* out_f = open_file_new_wb(dst_path);
+            if (out_f == nullptr) {
+                std::fclose(in_f);
+                return print_err("envelope output", fenc::Error::Exists);
+            }
+            StdFileReader r{in_f};
+            StdFileWriter w{out_f};
+            fenc::envelope::EncryptOptions eopts{};
+            eopts.aead_id = aead;
+            auto st = env.encrypt(eopts, pks, r, w);
+            std::fclose(in_f);
+            const bool ok = std::fclose(out_f) == 0;
+            if (!st.has_value() || !ok) {
+                std::string dp{dst_path};
+                std::remove(dp.c_str());
+                return print_err("envelope encrypt", st.has_value() ? fenc::Error::Io : st.error());
+            }
+            return 0;
+        }
+        if (sub == "decrypt") {
+            if (argc != 7 || std::string_view{argv[5]} != "--key-file") {
+                print_usage(stderr);
+                return 2;
+            }
+            std::size_t sk_len = 0U;
+            auto sk_buf = fenc::cli::read_key_file(
+                argv[6], fenc::limits::XWingSecretKeyBytes, **crypto, alloc, sk_len);
+            if (!sk_buf.has_value() || sk_len != fenc::limits::XWingSecretKeyBytes) {
+                return print_err("envelope key",
+                                 sk_buf.has_value() ? fenc::Error::Usage : sk_buf.error());
+            }
+            fenc::envelope::SecretKey sk{};
+            std::memcpy(sk.data(), sk_buf->data(), fenc::limits::XWingSecretKeyBytes);
+            std::FILE* in_f = open_file_ro(src_path);
+            if (in_f == nullptr) {
+                return print_err("envelope input", fenc::Error::Io);
+            }
+            std::FILE* out_f = open_file_new_wb(dst_path);
+            if (out_f == nullptr) {
+                std::fclose(in_f);
+                return print_err("envelope output", fenc::Error::Exists);
+            }
+            StdFileReader r{in_f};
+            StdFileWriter w{out_f};
+            auto st = env.decrypt({}, sk, r, w);
+            std::fclose(in_f);
+            const bool ok = std::fclose(out_f) == 0;
+            if (!st.has_value() || !ok) {
+                std::string dp{dst_path};
+                std::remove(dp.c_str());
+                return print_err("envelope decrypt", st.has_value() ? fenc::Error::Io : st.error());
+            }
+            return 0;
+        }
+        print_usage(stderr);
+        return 2;
+#else
+        (void)sub;
+        (void)src_path;
+        (void)dst_path;
+        return print_err("envelope", fenc::Error::Unsupported);
+#endif
+    }
+
+    if (cmd == "archive") {
+        if (argc != 5) {
+            print_usage(stderr);
+            return 2;
+        }
+        const std::string_view sub{argv[2]};
+        const std::string_view p1{argv[3]};
+        const std::string_view p2{argv[4]};
+#if defined(FENC_CLI_HAS_ARCHIVE)
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        if (sub == "pack") {
+            const fs::path root{p1};
+            if (!fs::is_directory(root, ec) || ec) {
+                return print_err("archive pack", fenc::Error::Io);
+            }
+            std::FILE* out_f = open_file_new_wb(p2);
+            if (out_f == nullptr) {
+                return print_err("archive output", fenc::Error::Exists);
+            }
+            StdFileWriter w{out_f};
+            fenc::archive::ArchiveWriter aw{w};
+            if (auto st = aw.begin(); !st.has_value()) {
+                std::fclose(out_f);
+                std::string dp{p2};
+                std::remove(dp.c_str());
+                return print_err("archive begin", st.error());
+            }
+            fs::recursive_directory_iterator it{
+                root, fs::directory_options::skip_permission_denied, ec};
+            for (; !ec && it != fs::recursive_directory_iterator{}; it.increment(ec)) {
+                const auto& entry = *it;
+                if (entry.is_symlink(ec) || ec) {
+                    continue;
+                }
+                const fs::path rel = entry.path().lexically_relative(root);
+                std::string rel_str = rel.generic_string();
+                if (entry.is_directory(ec)) {
+                    if (auto st = aw.add_directory(rel_str); !st.has_value()) {
+                        std::fclose(out_f);
+                        std::string dp{p2};
+                        std::remove(dp.c_str());
+                        return print_err("archive dir", st.error());
+                    }
+                } else if (entry.is_regular_file(ec)) {
+                    const auto fsz = static_cast<std::uint64_t>(entry.file_size(ec));
+                    std::FILE* inf = open_file_ro(entry.path().string());
+                    if (inf == nullptr || ec) {
+                        if (inf != nullptr) {
+                            std::fclose(inf);
+                        }
+                        std::fclose(out_f);
+                        std::string dp{p2};
+                        std::remove(dp.c_str());
+                        return print_err("archive file", fenc::Error::Io);
+                    }
+                    StdFileReader fr{inf};
+                    auto st = aw.add_file(rel_str, fsz, fr);
+                    std::fclose(inf);
+                    if (!st.has_value()) {
+                        std::fclose(out_f);
+                        std::string dp{p2};
+                        std::remove(dp.c_str());
+                        return print_err("archive add", st.error());
+                    }
+                }
+            }
+            auto fin = aw.finish();
+            const bool close_ok = std::fclose(out_f) == 0;
+            if (!fin.has_value() || !close_ok) {
+                std::string dp{p2};
+                std::remove(dp.c_str());
+                return print_err("archive finish", fin.has_value() ? fenc::Error::Io : fin.error());
+            }
+            return 0;
+        }
+        if (sub == "unpack") {
+            const fs::path dst_root{p2};
+            fs::create_directories(dst_root, ec);
+            if (ec) {
+                return print_err("archive mkdir", fenc::Error::Io);
+            }
+            std::FILE* in_f = open_file_ro(p1);
+            if (in_f == nullptr) {
+                return print_err("archive input", fenc::Error::Io);
+            }
+            StdFileReader r{in_f};
+            fenc::archive::ArchiveReader ar{r};
+            if (auto st = ar.begin(); !st.has_value()) {
+                std::fclose(in_f);
+                return print_err("archive begin", st.error());
+            }
+            std::vector<char> path_buf(fenc::archive::MaxPathBytes);
+            for (;;) {
+                fenc::archive::EntryMeta meta{};
+                if (auto st = ar.next_entry(path_buf, meta); !st.has_value()) {
+                    std::fclose(in_f);
+                    return print_err("archive entry", st.error());
+                }
+                if (meta.kind == fenc::archive::EntryKind::EndOfArchive) {
+                    break;
+                }
+                const fs::path target = dst_root / fs::path{std::string{meta.path}};
+                if (meta.kind == fenc::archive::EntryKind::Directory) {
+                    fs::create_directories(target, ec);
+                    if (ec) {
+                        std::fclose(in_f);
+                        return print_err("archive mkdir", fenc::Error::Io);
+                    }
+                } else {
+                    fs::create_directories(target.parent_path(), ec);
+                    std::FILE* outf = open_file_new_wb(target.string());
+                    if (outf == nullptr) {
+                        std::fclose(in_f);
+                        return print_err("archive extract", fenc::Error::Exists);
+                    }
+                    StdFileWriter fw{outf};
+                    auto st = ar.read_entry_data(fw);
+                    const bool ok = std::fclose(outf) == 0;
+                    if (!st.has_value() || !ok) {
+                        std::fclose(in_f);
+                        return print_err("archive data", st.has_value() ? fenc::Error::Io : st.error());
+                    }
+                }
+            }
+            std::fclose(in_f);
+            return 0;
+        }
+        print_usage(stderr);
+        return 2;
+#else
+        (void)sub;
+        (void)p1;
+        (void)p2;
+        return print_err("archive", fenc::Error::Unsupported);
+#endif
+    }
+
+    if (cmd == "ecc") {
+        if (argc != 7) {
+            print_usage(stderr);
+            return 2;
+        }
+        const std::string_view sub{argv[2]};
+        std::uint32_t k = 0U;
+        std::uint32_t m = 0U;
+        if (!parse_u32(argv[3], k) || !parse_u32(argv[4], m) || k == 0U || m == 0U ||
+            k + m > 255U) {
+            return print_err("ecc shards", fenc::Error::Usage);
+        }
+        const std::string_view file_arg{argv[5]};
+        const std::string_view prefix_arg{argv[6]};
+#if defined(FENC_CLI_HAS_ECC)
+        const std::size_t total = static_cast<std::size_t>(k) + static_cast<std::size_t>(m);
+        if (sub == "encode") {
+            std::error_code ec;
+            const auto file_sz = std::filesystem::file_size(std::filesystem::path{file_arg}, ec);
+            if (ec) {
+                return print_err("ecc input", fenc::Error::Io);
+            }
+            const std::size_t shard_sz =
+                file_sz == 0U ? 1U : static_cast<std::size_t>((file_sz + k - 1U) / k);
+            std::vector<std::uint8_t> buf(total * shard_sz, 0U);
+            std::FILE* inf = open_file_ro(file_arg);
+            if (inf == nullptr) {
+                return print_err("ecc input", fenc::Error::Io);
+            }
+            const std::size_t got = std::fread(buf.data(), 1U, static_cast<std::size_t>(file_sz), inf);
+            std::fclose(inf);
+            if (got != static_cast<std::size_t>(file_sz)) {
+                return print_err("ecc read", fenc::Error::Io);
+            }
+            const fenc::ecc::ReedSolomon rs{k, m, alloc};
+            if (auto st = rs.encode(
+                    shard_sz,
+                    std::span<const std::uint8_t>{buf.data(), k * shard_sz},
+                    std::span<std::uint8_t>{buf.data() + k * shard_sz, m * shard_sz});
+                !st.has_value()) {
+                return print_err("ecc encode", st.error());
+            }
+            for (std::size_t i = 0U; i < total; ++i) {
+                std::string sp{prefix_arg};
+                sp += "." + std::to_string(i);
+                if (auto st = write_bytes_new(sp, std::span<const std::uint8_t>{
+                                                      buf.data() + i * shard_sz, shard_sz});
+                    !st.has_value()) {
+                    return print_err("ecc write", st.error());
+                }
+            }
+            return 0;
+        }
+        if (sub == "reconstruct") {
+            std::size_t shard_sz = 0U;
+            std::vector<std::uint8_t> buf;
+            std::vector<bool> present(total, false);
+            std::error_code ec;
+            for (std::size_t i = 0U; i < total; ++i) {
+                std::string sp{prefix_arg};
+                sp += "." + std::to_string(i);
+                const std::filesystem::path p{sp};
+                if (!std::filesystem::exists(p, ec) || ec) {
+                    ec.clear();
+                    continue;
+                }
+                const auto sz = static_cast<std::size_t>(std::filesystem::file_size(p, ec));
+                if (ec || sz == 0U) {
+                    return print_err("ecc shard", fenc::Error::Io);
+                }
+                if (shard_sz == 0U) {
+                    shard_sz = sz;
+                    buf.assign(total * shard_sz, 0U);
+                } else if (sz != shard_sz) {
+                    return print_err("ecc shard size", fenc::Error::Format);
+                }
+                std::FILE* sf = open_file_ro(sp);
+                if (sf == nullptr || std::fread(buf.data() + i * shard_sz, 1U, shard_sz, sf) != shard_sz) {
+                    if (sf != nullptr) {
+                        std::fclose(sf);
+                    }
+                    return print_err("ecc read", fenc::Error::Io);
+                }
+                std::fclose(sf);
+                present[i] = true;
+            }
+            if (shard_sz == 0U) {
+                return print_err("ecc missing shards", fenc::Error::Format);
+            }
+            bool flags[fenc::ecc::MaxTotalShards]{};
+            for (std::size_t i = 0U; i < total; ++i) {
+                flags[i] = present[i];
+            }
+            const fenc::ecc::ReedSolomon rs{k, m, alloc};
+            if (auto st = rs.reconstruct(shard_sz, buf, std::span<const bool>{flags, total});
+                !st.has_value()) {
+                return print_err("ecc reconstruct", st.error());
+            }
+            if (auto st = write_bytes_new(
+                    file_arg, std::span<const std::uint8_t>{buf.data(), k * shard_sz});
+                !st.has_value()) {
+                return print_err("ecc write", st.error());
+            }
+            return 0;
+        }
+        print_usage(stderr);
+        return 2;
+#else
+        (void)sub;
+        (void)file_arg;
+        (void)prefix_arg;
+        return print_err("ecc", fenc::Error::Unsupported);
 #endif
     }
 

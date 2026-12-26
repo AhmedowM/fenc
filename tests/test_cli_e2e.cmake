@@ -181,6 +181,53 @@ if(_kg_rc EQUAL 0)
     _run_expect_nonzero("verify-sig-tampered" verify-sig mldsa44 "${WORK_DIR}/ds.pk" "${_garbage}" "${WORK_DIR}/in.sig")
 endif()
 
+# envelope encrypt / decrypt (always present; succeeds when FENC_BUILD_ENVELOPE=ON)
+set(_env_file "${WORK_DIR}/msg.fenv")
+set(_env_out "${WORK_DIR}/msg_env.txt")
+execute_process(
+    COMMAND "${FENC_EXE}" envelope encrypt "${_plain}" "${_env_file}" --recipient "${WORK_DIR}/xw.pk" --aead aes256gcm
+    RESULT_VARIABLE _ev_rc
+)
+if(_ev_rc EQUAL 0)
+    _run_expect_zero("envelope-decrypt" envelope decrypt "${_env_file}" "${_env_out}" --key-file "${WORK_DIR}/xw.sk")
+    file(READ "${_env_out}" _env_hex HEX)
+    if(NOT _orig_hex STREQUAL _env_hex)
+        message(FATAL_ERROR "test_cli_e2e [envelope-decrypt]: mismatch")
+    endif()
+endif()
+
+# archive pack / unpack (always present; succeeds when FENC_BUILD_ARCHIVE=ON)
+set(_arc_src "${WORK_DIR}/arc_src")
+set(_arc_dst "${WORK_DIR}/arc_dst")
+set(_arc_file "${WORK_DIR}/dir.farc")
+file(MAKE_DIRECTORY "${_arc_src}/sub")
+file(WRITE "${_arc_src}/sub/hello.txt" "hello archive")
+execute_process(
+    COMMAND "${FENC_EXE}" archive pack "${_arc_src}" "${_arc_file}"
+    RESULT_VARIABLE _ar_rc
+)
+if(_ar_rc EQUAL 0)
+    _run_expect_zero("archive-unpack" archive unpack "${_arc_file}" "${_arc_dst}")
+    if(NOT EXISTS "${_arc_dst}/sub/hello.txt")
+        message(FATAL_ERROR "test_cli_e2e [archive-unpack]: missing extracted file")
+    endif()
+endif()
+
+# ecc encode / reconstruct (always present; succeeds when FENC_BUILD_ECC=ON)
+set(_ecc_prefix "${WORK_DIR}/shard")
+set(_ecc_out "${WORK_DIR}/ecc_rebuilt.bin")
+execute_process(
+    COMMAND "${FENC_EXE}" ecc encode 2 1 "${_plain}" "${_ecc_prefix}"
+    RESULT_VARIABLE _ec_rc
+)
+if(_ec_rc EQUAL 0)
+    file(REMOVE "${_ecc_prefix}.0")
+    _run_expect_zero("ecc-reconstruct" ecc reconstruct 2 1 "${_ecc_out}" "${_ecc_prefix}")
+    if(NOT EXISTS "${_ecc_out}")
+        message(FATAL_ERROR "test_cli_e2e [ecc-reconstruct]: missing rebuilt output")
+    endif()
+endif()
+
 # Malformed file info & verify
 _run_expect_nonzero("info-garbage" info "${_garbage}")
 _run_expect_nonzero("verify-garbage" verify "${_garbage}" --key-file "${_key}")
