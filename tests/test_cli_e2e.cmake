@@ -114,6 +114,62 @@ if(NOT LAST_STDOUT MATCHES "chunk_size:[ ]+65536")
 endif()
 _run_expect_zero("decrypt-chunk-size" decrypt "${_enc_chunk}" "${_dec_chunk}" --key-file "${_key}")
 
+# --aead aes256gcm (when OpenSSL is compiled into CLI)
+set(_enc_aes "${WORK_DIR}/input_aes.fenc")
+set(_dec_aes "${WORK_DIR}/output_aes.txt")
+execute_process(
+    COMMAND "${FENC_EXE}" encrypt "${_plain}" "${_enc_aes}" --key-file "${_key}" --aead aes256gcm
+    RESULT_VARIABLE _aes_rc
+    OUTPUT_VARIABLE _aes_out
+    ERROR_VARIABLE _aes_err
+)
+if(_aes_rc EQUAL 0)
+    _run_expect_zero("info-aes" info "${_enc_aes}")
+    if(NOT LAST_STDOUT MATCHES "aes256gcm")
+        message(FATAL_ERROR "test_cli_e2e [info-aes]: expected aes256gcm in:\n${LAST_STDOUT}")
+    endif()
+    _run_expect_zero("decrypt-aes" decrypt "${_enc_aes}" "${_dec_aes}" --key-file "${_key}")
+    file(READ "${_dec_aes}" _aes_hex HEX)
+    if(NOT _orig_hex STREQUAL _aes_hex)
+        message(FATAL_ERROR "test_cli_e2e [decrypt-aes]: mismatch")
+    endif()
+endif()
+
+# --compress zstd (when zstd is compiled into CLI)
+set(_enc_zstd "${WORK_DIR}/input_zstd.fenc")
+set(_dec_zstd "${WORK_DIR}/output_zstd.txt")
+execute_process(
+    COMMAND "${FENC_EXE}" encrypt "${_plain}" "${_enc_zstd}" --key-file "${_key}" --compress zstd
+    RESULT_VARIABLE _z_rc
+    OUTPUT_VARIABLE _z_out
+    ERROR_VARIABLE _z_err
+)
+if(_z_rc EQUAL 0)
+    _run_expect_zero("info-zstd" info "${_enc_zstd}")
+    if(NOT LAST_STDOUT MATCHES "zstd")
+        message(FATAL_ERROR "test_cli_e2e [info-zstd]: expected zstd in:\n${LAST_STDOUT}")
+    endif()
+    _run_expect_zero("decrypt-zstd" decrypt "${_enc_zstd}" "${_dec_zstd}" --key-file "${_key}")
+    file(READ "${_dec_zstd}" _z_hex HEX)
+    if(NOT _orig_hex STREQUAL _z_hex)
+        message(FATAL_ERROR "test_cli_e2e [decrypt-zstd]: mismatch")
+    endif()
+endif()
+
+# keygen / sign / verify-sig (X-Wing always, ML-DSA-44 when OpenSSL is built)
+_run_expect_zero("keygen-xwing" keygen xwing "${WORK_DIR}/xw.pk" "${WORK_DIR}/xw.sk")
+execute_process(
+    COMMAND "${FENC_EXE}" keygen mldsa44 "${WORK_DIR}/ds.pk" "${WORK_DIR}/ds.sk"
+    RESULT_VARIABLE _kg_rc
+    OUTPUT_VARIABLE _kg_out
+    ERROR_VARIABLE _kg_err
+)
+if(_kg_rc EQUAL 0)
+    _run_expect_zero("sign-mldsa44" sign mldsa44 "${WORK_DIR}/ds.sk" "${_plain}" "${WORK_DIR}/in.sig")
+    _run_expect_zero("verify-sig-mldsa44" verify-sig mldsa44 "${WORK_DIR}/ds.pk" "${_plain}" "${WORK_DIR}/in.sig")
+    _run_expect_nonzero("verify-sig-tampered" verify-sig mldsa44 "${WORK_DIR}/ds.pk" "${_garbage}" "${WORK_DIR}/in.sig")
+endif()
+
 # Malformed file info & verify
 _run_expect_nonzero("info-garbage" info "${_garbage}")
 _run_expect_nonzero("verify-garbage" verify "${_garbage}" --key-file "${_key}")

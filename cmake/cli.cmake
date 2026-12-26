@@ -23,4 +23,13 @@ target_link_libraries(fenc_cli
         fenc::crypto_sodium
 )
 
+if(TARGET fenc_sign_openssl)
+    target_link_libraries(fenc_cli PRIVATE fenc::sign)
+    target_compile_definitions(fenc_cli PRIVATE FENC_CLI_HAS_SIGN=1)
+endif()
+if(TARGET fenc_compress)
+    target_link_libraries(fenc_cli PRIVATE fenc::compress)
+    target_compile_definitions(fenc_cli PRIVATE FENC_CLI_HAS_COMPRESS=1)
+endif()
+
 fenc_apply_cxx_flags(fenc_cli)

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.6] - 2026-12-26
+
+### Added
+- CLI parity in `src/cli/main.cpp` and `cmake/cli.cmake`:
+  - `--aead xchacha20|aes256gcm` on `encrypt`
+  - `--compress none|zstd` on `encrypt` (auto-decompressing on `decrypt` when the authenticated header carries `CompressionId::Zstd`)
+  - `keygen <xwing|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <sec>`
+  - `sign <alg> <sec> <input> <sig>` and `verify-sig <alg> <pub> <input> <sig>`
+  - Human-readable `aead_id` and `compression_id` labels in `fenc info`
+- Extended `tests/test_cli_e2e.cmake` for `--aead aes256gcm`, `--compress zstd`, `keygen`, `sign`, and `verify-sig`.
+
 ## [0.17.5] - 2026-12-26
 
 ### Added

@@ -4,10 +4,18 @@
 #include <fenc/fenc.hpp>
 #include <fenc/io.hpp>
 
+#if defined(FENC_CLI_HAS_SIGN)
+#include <fenc/sign.hpp>
+#endif
+#if defined(FENC_CLI_HAS_COMPRESS)
+#include <fenc/compress.hpp>
+#endif
+
 #include <array>
 #include <charconv>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -22,9 +30,13 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc info <archive>\n"
         "  fenc verify <archive> [--key-file <path>] [--mfa] [--max-mem-kib <n>]\n"
         "  fenc encrypt <input> <output> [--key-file <path>] [--mfa] [--chunk-size <bytes>]\n"
+        "                                [--aead xchacha20|aes256gcm] [--compress none|zstd]\n"
         "                                [--kdf-mem-kib <n>] [--kdf-iterations <n>]\n"
         "                                [--kdf-parallelism <n>]\n"
         "  fenc decrypt <input> <output> [--key-file <path>] [--mfa] [--max-mem-kib <n>]\n"
+        "  fenc keygen <xwing|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <sec>\n"
+        "  fenc sign <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <sec> <input> <sig>\n"
+        "  fenc verify-sig <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <input> <sig>\n"
         "\n"
         "Passwords are never accepted on argv or via environment variables.\n",
         out
@@ -122,8 +134,138 @@ struct ParsedFlags {
     bool mfa = false;
     std::uint32_t max_mem_kib = 0U;
     std::uint32_t chunk_size = fenc::limits::DefaultChunkSize;
+    fenc::AeadId aead_id = fenc::AeadId::XChaCha20Poly1305;
+    fenc::CompressionId compression_id = fenc::CompressionId::None;
     fenc::KdfParams kdf{};
 };
+
+bool parse_aead(std::string_view s, fenc::AeadId& out) noexcept {
+    if (s == "xchacha20" || s == "xchacha20poly1305") {
+        out = fenc::AeadId::XChaCha20Poly1305;
+        return true;
+    }
+    if (s == "aes256gcm" || s == "aes-256-gcm") {
+        out = fenc::AeadId::Aes256Gcm;
+        return true;
+    }
+    return false;
+}
+
+bool parse_compression(std::string_view s, fenc::CompressionId& out) noexcept {
+    if (s == "none") {
+        out = fenc::CompressionId::None;
+        return true;
+    }
+    if (s == "zstd") {
+        out = fenc::CompressionId::Zstd;
+        return true;
+    }
+    return false;
+}
+
+#if defined(FENC_CLI_HAS_SIGN)
+bool parse_sig_alg(std::string_view s, fenc::SignatureId& out) noexcept {
+    if (s == "mldsa44") {
+        out = fenc::SignatureId::MlDsa44;
+        return true;
+    }
+    if (s == "mldsa65") {
+        out = fenc::SignatureId::MlDsa65;
+        return true;
+    }
+    if (s == "mldsa87") {
+        out = fenc::SignatureId::MlDsa87;
+        return true;
+    }
+    if (s == "slhdsa128f") {
+        out = fenc::SignatureId::SlhDsaSha2_128f;
+        return true;
+    }
+    if (s == "slhdsa128s") {
+        out = fenc::SignatureId::SlhDsaSha2_128s;
+        return true;
+    }
+    return false;
+}
+#endif
+
+class StdFileReader final : public fenc::Reader {
+  public:
+    explicit StdFileReader(std::FILE* f) noexcept : file_(f) {}
+    fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
+        if (file_ == nullptr) {
+            return std::unexpected(fenc::Error::Io);
+        }
+        if (dst.empty()) {
+            return std::size_t{0};
+        }
+        const std::size_t n = std::fread(dst.data(), 1U, dst.size(), file_);
+        if (n == 0U && std::ferror(file_) != 0) {
+            return std::unexpected(fenc::Error::Io);
+        }
+        return n;
+    }
+
+  private:
+    std::FILE* file_ = nullptr;
+};
+
+class StdFileWriter final : public fenc::Writer {
+  public:
+    explicit StdFileWriter(std::FILE* f) noexcept : file_(f) {}
+    fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
+        if (file_ == nullptr) {
+            return std::unexpected(fenc::Error::Io);
+        }
+        if (!src.empty() && std::fwrite(src.data(), 1U, src.size(), file_) != src.size()) {
+            return std::unexpected(fenc::Error::Io);
+        }
+        return {};
+    }
+
+  private:
+    std::FILE* file_ = nullptr;
+};
+
+std::FILE* open_file_ro(std::string_view path) noexcept {
+    std::string p{path};
+    std::FILE* f = nullptr;
+#ifdef _MSC_VER
+    if (fopen_s(&f, p.c_str(), "rb") != 0) {
+        return nullptr;
+    }
+#else
+    f = std::fopen(p.c_str(), "rb");
+#endif
+    return f;
+}
+
+std::FILE* open_file_new_wb(std::string_view path) noexcept {
+    std::string p{path};
+    std::FILE* f = nullptr;
+#ifdef _MSC_VER
+    if (fopen_s(&f, p.c_str(), "wbx") != 0) {
+        return nullptr;
+    }
+#else
+    f = std::fopen(p.c_str(), "wbx");
+#endif
+    return f;
+}
+
+fenc::Status write_bytes_new(std::string_view path,
+                             std::span<const std::uint8_t> bytes) noexcept {
+    std::FILE* f = open_file_new_wb(path);
+    if (f == nullptr) {
+        return std::unexpected(fenc::Error::Exists);
+    }
+    const bool ok = bytes.empty() || std::fwrite(bytes.data(), 1U, bytes.size(), f) == bytes.size();
+    const bool close_ok = std::fclose(f) == 0;
+    if (!ok || !close_ok) {
+        return std::unexpected(fenc::Error::Io);
+    }
+    return {};
+}
 
 bool parse_flags(
     int argc,
@@ -148,6 +290,16 @@ bool parse_flags(
         } else if (allow_encrypt_flags && flag == "--chunk-size" && i + 1 < argc) {
             if (!parse_u32(argv[++i], out.chunk_size)) {
                 err_label = "invalid --chunk-size";
+                return false;
+            }
+        } else if (allow_encrypt_flags && flag == "--aead" && i + 1 < argc) {
+            if (!parse_aead(argv[++i], out.aead_id)) {
+                err_label = "invalid --aead (use xchacha20|aes256gcm)";
+                return false;
+            }
+        } else if (allow_encrypt_flags && flag == "--compress" && i + 1 < argc) {
+            if (!parse_compression(argv[++i], out.compression_id)) {
+                err_label = "invalid --compress (use none|zstd)";
                 return false;
             }
         } else if (allow_encrypt_flags && flag == "--kdf-mem-kib" && i + 1 < argc) {
@@ -218,11 +370,14 @@ int cmd_info(std::string_view path) noexcept {
     if (!info.has_value()) {
         return print_err("info", info.error());
     }
+    const char* aead_name = info->aead_id == fenc::AeadId::Aes256Gcm ? "aes256gcm" : "xchacha20";
+    const char* comp_name = info->compression_id == fenc::CompressionId::Zstd ? "zstd" : "none";
     std::printf("version:        %u\n", static_cast<unsigned>(info->version));
     std::printf("payload_mode:   %u\n", static_cast<unsigned>(info->payload_mode));
     std::printf("key_mode:       %u\n", static_cast<unsigned>(info->key_mode));
-    std::printf("aead_id:        %u\n", static_cast<unsigned>(info->aead_id));
-    std::printf("compression_id: %u\n", static_cast<unsigned>(info->compression_id));
+    std::printf("aead_id:        %u (%s)\n", static_cast<unsigned>(info->aead_id), aead_name);
+    std::printf("compression_id: %u (%s)\n", static_cast<unsigned>(info->compression_id),
+                comp_name);
     std::printf("signature_id:   %u\n", static_cast<unsigned>(info->signature_id));
     std::printf("chunk_size:     %u\n", static_cast<unsigned>(info->chunk_size));
     std::printf("kdf_mem_kib:    %u\n", static_cast<unsigned>(info->kdf.mem_kib));
@@ -272,6 +427,117 @@ int main(int argc, char** argv) {
         return cmd_selftest(**crypto, alloc);
     }
 
+    if (cmd == "keygen") {
+        if (argc != 5) {
+            print_usage(stderr);
+            return 2;
+        }
+        const std::string_view alg_str{argv[2]};
+        const std::string_view pk_path{argv[3]};
+        const std::string_view sk_path{argv[4]};
+        const fenc::Engine engine{**crypto, alloc};
+        if (alg_str == "xwing") {
+            std::array<std::uint8_t, fenc::limits::XWingPublicKeyBytes> pk{};
+            fenc::SecretArray<fenc::limits::XWingSecretKeyBytes> sk{};
+            if (auto st = engine.generate_xwing_keypair(pk, sk.span()); !st.has_value()) {
+                return print_err("keygen", st.error());
+            }
+            if (auto st = write_bytes_new(pk_path, pk); !st.has_value()) {
+                return print_err("keygen pub", st.error());
+            }
+            if (auto st = write_bytes_new(sk_path, sk.span()); !st.has_value()) {
+                return print_err("keygen sec", st.error());
+            }
+            return 0;
+        }
+#if defined(FENC_CLI_HAS_SIGN)
+        fenc::SignatureId alg{};
+        if (!parse_sig_alg(alg_str, alg)) {
+            return print_err("keygen alg", fenc::Error::Usage);
+        }
+        std::vector<std::uint8_t> pk(fenc::sign::public_key_bytes(alg));
+        auto sk_buf = fenc::SecretBuffer::create(fenc::sign::secret_key_bytes(alg), alloc);
+        if (!sk_buf.has_value()) {
+            return print_err("keygen alloc", sk_buf.error());
+        }
+        const fenc::sign::Signer signer{alg, engine};
+        if (auto st = signer.generate_keypair(pk, sk_buf->span()); !st.has_value()) {
+            return print_err("keygen", st.error());
+        }
+        if (auto st = write_bytes_new(pk_path, pk); !st.has_value()) {
+            return print_err("keygen pub", st.error());
+        }
+        if (auto st = write_bytes_new(sk_path, sk_buf->span()); !st.has_value()) {
+            return print_err("keygen sec", st.error());
+        }
+        return 0;
+#else
+        return print_err("keygen", fenc::Error::Unsupported);
+#endif
+    }
+
+    if (cmd == "sign" || cmd == "verify-sig") {
+        if (argc != 6) {
+            print_usage(stderr);
+            return 2;
+        }
+#if defined(FENC_CLI_HAS_SIGN)
+        fenc::SignatureId alg{};
+        if (!parse_sig_alg(argv[2], alg)) {
+            return print_err("sign alg", fenc::Error::Usage);
+        }
+        const bool is_sign = (cmd == "sign");
+        const std::size_t expected_key =
+            is_sign ? fenc::sign::secret_key_bytes(alg) : fenc::sign::public_key_bytes(alg);
+        std::size_t key_len = 0U;
+        auto key_buf = fenc::cli::read_key_file(argv[3], expected_key, **crypto, alloc, key_len);
+        if (!key_buf.has_value() || key_len != expected_key) {
+            return print_err("sign key", key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
+        }
+        std::FILE* data_f = open_file_ro(argv[4]);
+        if (data_f == nullptr) {
+            return print_err("sign input", fenc::Error::Io);
+        }
+        const fenc::Engine engine{**crypto, alloc};
+        const fenc::sign::Signer signer{alg, engine};
+        StdFileReader data_r{data_f};
+        if (is_sign) {
+            std::FILE* sig_f = open_file_new_wb(argv[5]);
+            if (sig_f == nullptr) {
+                std::fclose(data_f);
+                return print_err("sign output", fenc::Error::Exists);
+            }
+            StdFileWriter sig_w{sig_f};
+            auto st = signer.sign(key_buf->span().first(key_len), data_r, sig_w);
+            const bool close_ok = std::fclose(sig_f) == 0;
+            std::fclose(data_f);
+            if (!st.has_value()) {
+                return print_err("sign", st.error());
+            }
+            if (!close_ok) {
+                return print_err("sign close", fenc::Error::Io);
+            }
+            return 0;
+        }
+        std::FILE* sig_f = open_file_ro(argv[5]);
+        if (sig_f == nullptr) {
+            std::fclose(data_f);
+            return print_err("verify-sig input", fenc::Error::Io);
+        }
+        StdFileReader sig_r{sig_f};
+        auto st = signer.verify(key_buf->span().first(key_len), data_r, sig_r);
+        std::fclose(sig_f);
+        std::fclose(data_f);
+        if (!st.has_value()) {
+            return print_err("verify-sig", st.error());
+        }
+        std::puts("verify-sig: ok");
+        return 0;
+#else
+        return print_err("sign", fenc::Error::Unsupported);
+#endif
+    }
+
     if (cmd == "verify" || cmd == "encrypt" || cmd == "decrypt") {
         const bool is_verify = (cmd == "verify");
         const bool is_encrypt = (cmd == "encrypt");
@@ -307,6 +573,8 @@ int main(int argc, char** argv) {
         if (is_encrypt) {
             fenc::EncryptOptions opts{};
             opts.key_mode = secret->key_mode;
+            opts.aead_id = flags.aead_id;
+            opts.compression_id = flags.compression_id;
             opts.chunk_size = flags.chunk_size;
             opts.kdf = (secret->key_mode == fenc::KeyMode::Password)
                            ? flags.kdf
@@ -315,6 +583,40 @@ int main(int argc, char** argv) {
             opts.keyfile = keyfile_span;
             const fenc::Engine engine{**crypto, alloc};
             const fenc::io::FileEngine files{engine};
+            if (flags.compression_id == fenc::CompressionId::Zstd) {
+#if defined(FENC_CLI_HAS_COMPRESS)
+                std::string tmp_path{src_path};
+                tmp_path += ".fenc.zstd.tmp";
+                std::FILE* in_f = open_file_ro(src_path);
+                std::FILE* tmp_f = open_file_new_wb(tmp_path);
+                if (in_f == nullptr || tmp_f == nullptr) {
+                    if (in_f != nullptr) {
+                        std::fclose(in_f);
+                    }
+                    if (tmp_f != nullptr) {
+                        std::fclose(tmp_f);
+                    }
+                    return print_err("compress open", fenc::Error::Io);
+                }
+                StdFileReader r{in_f};
+                StdFileWriter w{tmp_f};
+                auto cst = fenc::compress::compress_stream(r, w);
+                std::fclose(in_f);
+                const bool tmp_ok = std::fclose(tmp_f) == 0;
+                if (!cst.has_value() || !tmp_ok) {
+                    std::remove(tmp_path.c_str());
+                    return print_err("compress", cst.has_value() ? fenc::Error::Io : cst.error());
+                }
+                auto st = files.encrypt(opts, tmp_path, dst_path);
+                std::remove(tmp_path.c_str());
+                if (!st.has_value()) {
+                    return print_err("encrypt", st.error());
+                }
+                return 0;
+#else
+                return print_err("compress", fenc::Error::Unsupported);
+#endif
+            }
             auto st = files.encrypt(opts, src_path, dst_path);
             if (!st.has_value()) {
                 return print_err("encrypt", st.error());
@@ -338,6 +640,46 @@ int main(int argc, char** argv) {
             }
             std::puts("verify: ok");
             return 0;
+        }
+
+        auto hdr = fenc::io::FileEngine::inspect(src_path);
+        if (hdr.has_value() && hdr->compression_id == fenc::CompressionId::Zstd) {
+#if defined(FENC_CLI_HAS_COMPRESS)
+            std::string tmp_path{dst_path};
+            tmp_path += ".fenc.zstd.tmp";
+            auto dst_st = files.decrypt(opts, src_path, tmp_path);
+            if (!dst_st.has_value()) {
+                std::remove(tmp_path.c_str());
+                return print_err("decrypt", dst_st.error());
+            }
+            std::FILE* in_f = open_file_ro(tmp_path);
+            std::FILE* out_f = open_file_new_wb(dst_path);
+            if (in_f == nullptr || out_f == nullptr) {
+                if (in_f != nullptr) {
+                    std::fclose(in_f);
+                }
+                if (out_f != nullptr) {
+                    std::fclose(out_f);
+                }
+                std::remove(tmp_path.c_str());
+                return print_err("decompress open", fenc::Error::Io);
+            }
+            StdFileReader r{in_f};
+            StdFileWriter w{out_f};
+            auto dst_comp = fenc::compress::decompress_stream(r, w);
+            std::fclose(in_f);
+            const bool out_ok = std::fclose(out_f) == 0;
+            std::remove(tmp_path.c_str());
+            if (!dst_comp.has_value() || !out_ok) {
+                std::string dp{dst_path};
+                std::remove(dp.c_str());
+                return print_err("decompress",
+                                 dst_comp.has_value() ? fenc::Error::Io : dst_comp.error());
+            }
+            return 0;
+#else
+            return print_err("decompress", fenc::Error::Unsupported);
+#endif
         }
 
         auto st = files.decrypt(opts, src_path, dst_path);
