@@ -22,6 +22,27 @@ target_link_libraries(fenc_c_api
         fenc::crypto_sodium
 )
 
+if(TARGET fenc_sign_openssl)
+    target_link_libraries(fenc_c_api PRIVATE fenc::sign)
+    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_SIGN=1)
+endif()
+if(TARGET fenc_mlkem_openssl)
+    target_link_libraries(fenc_c_api PRIVATE fenc::mlkem)
+    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_MLKEM=1)
+endif()
+if(TARGET fenc_envelope)
+    target_link_libraries(fenc_c_api PRIVATE fenc::envelope)
+    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_ENVELOPE=1)
+endif()
+if(TARGET fenc_compress)
+    target_link_libraries(fenc_c_api PRIVATE fenc::compress)
+    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_COMPRESS=1)
+endif()
+if(TARGET fenc_ecc)
+    target_link_libraries(fenc_c_api PRIVATE fenc::ecc)
+    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_ECC=1)
+endif()
+
 if(FENC_BUILD_SHARED_C_API)
     target_compile_definitions(fenc_c_api
         PUBLIC  FENC_SHARED_LIB

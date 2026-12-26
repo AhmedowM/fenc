@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.5] - 2026-12-26
+
+### Added
+- Full C11 ABI parity in `include/fenc/fenc.h` and `src/api/fenc_api.cpp`:
+  - `FENC_AEAD_AES256_GCM = 2`
+  - `fenc_sig_id`, `fenc_sig_*_bytes`, `fenc_sig_keypair`, `fenc_sign_stream`, `fenc_verify_sig_stream` (`ML-DSA-{44,65,87}`, `SLH-DSA-SHA2-{128f,128s}`)
+  - `fenc_kem_id`, `fenc_kem_*_bytes`, `fenc_kem_keypair`, `fenc_kem_encapsulate`, `fenc_kem_decapsulate` (`ML-KEM-{512,768,1024}`)
+  - `fenc_envelope_encrypt`, `fenc_envelope_decrypt`
+  - `fenc_compress_stream`, `fenc_decompress_stream`
+  - `fenc_ecc_encode`, `fenc_ecc_reconstruct`
+- Optional layers automatically return `FENC_E_UNSUPPORTED` when disabled at build time (`cmake/c_api.cmake`).
+
 ## [0.17.4] - 2026-12-26
 
 ### Added

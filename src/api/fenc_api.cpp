@@ -3,7 +3,25 @@
 #include <fenc/backend.hpp>
 #include <fenc/fenc.hpp>
 
+#if defined(FENC_C_API_HAS_SIGN)
+#include <fenc/sign.hpp>
+#endif
+#if defined(FENC_C_API_HAS_MLKEM)
+#include <fenc/mlkem.hpp>
+#endif
+#if defined(FENC_C_API_HAS_ENVELOPE)
+#include <fenc/envelope.hpp>
+#endif
+#if defined(FENC_C_API_HAS_COMPRESS)
+#include <fenc/compress.hpp>
+#endif
+#if defined(FENC_C_API_HAS_ECC)
+#include <fenc/ecc.hpp>
+#endif
+
+#include <cstring>
 #include <new>
+#include <vector>
 
 namespace {
 
@@ -421,6 +439,308 @@ fenc_error fenc_xwing_keypair(fenc_ctx* ctx, uint8_t* out_pk, uint8_t* out_sk) {
             out_sk, fenc::limits::XWingSecretKeyBytes}
     );
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+}
+
+size_t fenc_sig_public_key_bytes(fenc_sig_id alg) {
+#if defined(FENC_C_API_HAS_SIGN)
+    return fenc::sign::public_key_bytes(static_cast<fenc::SignatureId>(alg));
+#else
+    (void)alg;
+    return 0U;
+#endif
+}
+
+size_t fenc_sig_secret_key_bytes(fenc_sig_id alg) {
+#if defined(FENC_C_API_HAS_SIGN)
+    return fenc::sign::secret_key_bytes(static_cast<fenc::SignatureId>(alg));
+#else
+    (void)alg;
+    return 0U;
+#endif
+}
+
+size_t fenc_sig_bytes(fenc_sig_id alg) {
+#if defined(FENC_C_API_HAS_SIGN)
+    return fenc::sign::signature_bytes(static_cast<fenc::SignatureId>(alg));
+#else
+    (void)alg;
+    return 0U;
+#endif
+}
+
+fenc_error fenc_sig_keypair(fenc_ctx* ctx, fenc_sig_id alg, uint8_t* out_pk, size_t pk_len,
+                            uint8_t* out_sk, size_t sk_len) {
+    if (ctx == nullptr || out_pk == nullptr || out_sk == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_SIGN)
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    const fenc::sign::Signer signer{static_cast<fenc::SignatureId>(alg), engine};
+    auto st = signer.generate_keypair({out_pk, pk_len}, {out_sk, sk_len});
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)alg;
+    (void)pk_len;
+    (void)sk_len;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_sign_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* sk, size_t sk_len,
+                            fenc_reader data, fenc_writer sig_out) {
+    if (ctx == nullptr || sk == nullptr || data.read == nullptr || sig_out.write == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_SIGN)
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    const fenc::sign::Signer signer{static_cast<fenc::SignatureId>(alg), engine};
+    CReaderAdapter r{data};
+    CWriterAdapter w{sig_out};
+    auto st = signer.sign({sk, sk_len}, r, w);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)alg;
+    (void)sk_len;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_verify_sig_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk, size_t pk_len,
+                                  fenc_reader data, fenc_reader sig) {
+    if (ctx == nullptr || pk == nullptr || data.read == nullptr || sig.read == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_SIGN)
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    const fenc::sign::Signer signer{static_cast<fenc::SignatureId>(alg), engine};
+    CReaderAdapter r_data{data};
+    CReaderAdapter r_sig{sig};
+    auto st = signer.verify({pk, pk_len}, r_data, r_sig);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)alg;
+    (void)pk_len;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+size_t fenc_kem_public_key_bytes(fenc_kem_id id) {
+#if defined(FENC_C_API_HAS_MLKEM)
+    return fenc::mlkem::public_key_bytes(static_cast<fenc::mlkem::KemId>(id));
+#else
+    (void)id;
+    return 0U;
+#endif
+}
+
+size_t fenc_kem_secret_key_bytes(fenc_kem_id id) {
+#if defined(FENC_C_API_HAS_MLKEM)
+    return fenc::mlkem::secret_key_bytes(static_cast<fenc::mlkem::KemId>(id));
+#else
+    (void)id;
+    return 0U;
+#endif
+}
+
+size_t fenc_kem_ciphertext_bytes(fenc_kem_id id) {
+#if defined(FENC_C_API_HAS_MLKEM)
+    return fenc::mlkem::ciphertext_bytes(static_cast<fenc::mlkem::KemId>(id));
+#else
+    (void)id;
+    return 0U;
+#endif
+}
+
+fenc_error fenc_kem_keypair(fenc_ctx* ctx, fenc_kem_id id, uint8_t* out_pk, size_t pk_len,
+                            uint8_t* out_sk, size_t sk_len) {
+    if (ctx == nullptr || out_pk == nullptr || out_sk == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_MLKEM)
+    auto st = fenc::mlkem::generate_keypair(
+        static_cast<fenc::mlkem::KemId>(id), {out_pk, pk_len}, {out_sk, sk_len});
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)id;
+    (void)pk_len;
+    (void)sk_len;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_kem_encapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* pk, size_t pk_len,
+                                uint8_t* out_ct, size_t ct_len, uint8_t* out_ss, size_t ss_len) {
+    if (ctx == nullptr || pk == nullptr || out_ct == nullptr || out_ss == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_MLKEM)
+    auto st = fenc::mlkem::encapsulate(
+        static_cast<fenc::mlkem::KemId>(id), {pk, pk_len}, {out_ct, ct_len}, {out_ss, ss_len});
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)id;
+    (void)pk_len;
+    (void)ct_len;
+    (void)ss_len;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* sk, size_t sk_len,
+                                const uint8_t* ct, size_t ct_len, uint8_t* out_ss, size_t ss_len) {
+    if (ctx == nullptr || sk == nullptr || ct == nullptr || out_ss == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_MLKEM)
+    auto st = fenc::mlkem::decapsulate(
+        static_cast<fenc::mlkem::KemId>(id), {sk, sk_len}, {ct, ct_len}, {out_ss, ss_len});
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)id;
+    (void)sk_len;
+    (void)ct_len;
+    (void)ss_len;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
+                                 fenc_compression_id compression_id,
+                                 const uint8_t* recipient_pks, size_t recipient_count,
+                                 fenc_reader reader, fenc_writer writer) {
+    if (ctx == nullptr || recipient_pks == nullptr || recipient_count == 0U ||
+        reader.read == nullptr || writer.write == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_ENVELOPE)
+    if (recipient_count > fenc::envelope::MaxRecipients) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    std::vector<fenc::envelope::PublicKey> pks(recipient_count);
+    for (std::size_t i = 0U; i < recipient_count; ++i) {
+        std::memcpy(pks[i].data(),
+                    recipient_pks + i * fenc::limits::XWingPublicKeyBytes,
+                    fenc::limits::XWingPublicKeyBytes);
+    }
+    fenc::envelope::EncryptOptions opts{};
+    opts.chunk_size = chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
+    opts.compression_id = static_cast<fenc::CompressionId>(compression_id);
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    const fenc::envelope::Envelope env{engine};
+    CReaderAdapter r{reader};
+    CWriterAdapter w{writer};
+    auto st = env.encrypt(opts, pks, r, w);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)chunk_size;
+    (void)compression_id;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_envelope_decrypt(fenc_ctx* ctx, const uint8_t* recipient_sk,
+                                 fenc_reader reader, fenc_writer writer) {
+    if (ctx == nullptr || recipient_sk == nullptr || reader.read == nullptr ||
+        writer.write == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_ENVELOPE)
+    fenc::envelope::SecretKey sk{};
+    std::memcpy(sk.data(), recipient_sk, fenc::limits::XWingSecretKeyBytes);
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    const fenc::envelope::Envelope env{engine};
+    CReaderAdapter r{reader};
+    CWriterAdapter w{writer};
+    auto st = env.decrypt({}, sk, r, w);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_compress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer, int level) {
+    if (ctx == nullptr || reader.read == nullptr || writer.write == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_COMPRESS)
+    CReaderAdapter r{reader};
+    CWriterAdapter w{writer};
+    const int effective_level = level <= 0 ? fenc::compress::DefaultLevel : level;
+    auto st = fenc::compress::compress_stream(r, w, effective_level);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)level;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_decompress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
+                                  uint64_t max_decompressed_bytes) {
+    if (ctx == nullptr || reader.read == nullptr || writer.write == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_COMPRESS)
+    CReaderAdapter r{reader};
+    CWriterAdapter w{writer};
+    const std::uint64_t cap = max_decompressed_bytes == 0U
+                                  ? fenc::compress::DefaultMaxDecompressedBytes
+                                  : max_decompressed_bytes;
+    auto st = fenc::compress::decompress_stream(r, w, cap);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)max_decompressed_bytes;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_ecc_encode(fenc_ctx* ctx, size_t data_shards, size_t parity_shards,
+                           size_t shard_size, const uint8_t* data, uint8_t* out_parity) {
+    if (ctx == nullptr || data == nullptr || out_parity == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_ECC)
+    const fenc::ecc::ReedSolomon rs{data_shards, parity_shards, ctx->alloc};
+    auto st = rs.encode(
+        shard_size,
+        std::span<const std::uint8_t>{data, data_shards * shard_size},
+        std::span<std::uint8_t>{out_parity, parity_shards * shard_size}
+    );
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)data_shards;
+    (void)parity_shards;
+    (void)shard_size;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
+fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size_t parity_shards,
+                                size_t shard_size, uint8_t* shards, const uint8_t* present) {
+    if (ctx == nullptr || shards == nullptr || present == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_ECC)
+    const std::size_t total = data_shards + parity_shards;
+    if (total > fenc::ecc::MaxTotalShards) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    bool flags[fenc::ecc::MaxTotalShards]{};
+    for (std::size_t i = 0U; i < total; ++i) {
+        flags[i] = present[i] != 0U;
+    }
+    const fenc::ecc::ReedSolomon rs{data_shards, parity_shards, ctx->alloc};
+    auto st = rs.reconstruct(
+        shard_size,
+        std::span<std::uint8_t>{shards, total * shard_size},
+        std::span<const bool>{flags, total}
+    );
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)data_shards;
+    (void)parity_shards;
+    (void)shard_size;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
 }
 
 } // extern "C"

@@ -511,6 +511,163 @@ static void test_xwing_hybrid_pq(fenc_ctx* ctx) {
     free(cipher);
 }
 
+static void test_c_api_parity(fenc_ctx* ctx) {
+    /* 1. AES-256-GCM routing via C ABI (succeeds when OpenSSL is built, else UNSUPPORTED) */
+    const uint8_t key[32] = {7};
+    const uint8_t msg[8] = {'c', '-', 'a', 'e', 's', '2', '5', '6'};
+    const size_t ct_cap = fenc_encrypt_max_size(sizeof(msg), 65536U);
+    uint8_t* ct = (uint8_t*)malloc(ct_cap);
+    uint8_t pt[8] = {0};
+    CHECK(ct != NULL);
+    if (ct != NULL) {
+        fenc_encrypt_opts eo;
+        memset(&eo, 0, sizeof(eo));
+        eo.key_mode = FENC_KEY_RAW_256;
+        eo.aead_id = FENC_AEAD_AES256_GCM;
+        eo.compression_id = FENC_COMPRESSION_ZSTD;
+        eo.chunk_size = 65536U;
+        eo.secret = key;
+        eo.secret_len = sizeof(key);
+        size_t written = 0;
+        const fenc_error rc = fenc_encrypt_buffer(ctx, &eo, msg, sizeof(msg), ct, ct_cap, &written);
+        if (rc == FENC_OK) {
+            fenc_decrypt_opts dopts;
+            memset(&dopts, 0, sizeof(dopts));
+            dopts.key_mode = FENC_KEY_RAW_256;
+            dopts.secret = key;
+            dopts.secret_len = sizeof(key);
+            size_t pt_len = 0;
+            CHECK(fenc_decrypt_buffer(ctx, &dopts, ct, written, pt, sizeof(pt), &pt_len) ==
+                  FENC_OK);
+            CHECK(pt_len == sizeof(msg) && memcmp(pt, msg, sizeof(msg)) == 0);
+        } else {
+            CHECK(rc == FENC_E_UNSUPPORTED);
+        }
+        free(ct);
+    }
+
+    /* 2. PQ signatures (ML-DSA-44) */
+    const size_t sig_pk_len = fenc_sig_public_key_bytes(FENC_SIG_ML_DSA_44);
+    const size_t sig_sk_len = fenc_sig_secret_key_bytes(FENC_SIG_ML_DSA_44);
+    if (sig_pk_len > 0U && sig_sk_len > 0U) {
+        uint8_t* pk = (uint8_t*)malloc(sig_pk_len);
+        uint8_t* sk = (uint8_t*)malloc(sig_sk_len);
+        uint8_t sig_buf[4096];
+        CHECK(pk != NULL && sk != NULL);
+        if (pk != NULL && sk != NULL) {
+            CHECK(fenc_sig_keypair(ctx, FENC_SIG_ML_DSA_44, pk, sig_pk_len, sk, sig_sk_len) ==
+                  FENC_OK);
+            mem_reader_state r_data = {msg, sizeof(msg), 0U, 0U, FENC_OK};
+            mem_writer_state w_sig = {sig_buf, sizeof(sig_buf), 0U, FENC_OK};
+            fenc_reader data_r = {mem_read, &r_data};
+            fenc_writer sig_w = {mem_write, &w_sig};
+            CHECK(fenc_sign_stream(ctx, FENC_SIG_ML_DSA_44, sk, sig_sk_len, data_r, sig_w) ==
+                  FENC_OK);
+            mem_reader_state r_data2 = {msg, sizeof(msg), 0U, 0U, FENC_OK};
+            mem_reader_state r_sig = {sig_buf, w_sig.len, 0U, 0U, FENC_OK};
+            fenc_reader data_r2 = {mem_read, &r_data2};
+            fenc_reader sig_r = {mem_read, &r_sig};
+            CHECK(fenc_verify_sig_stream(ctx, FENC_SIG_ML_DSA_44, pk, sig_pk_len, data_r2, sig_r) ==
+                  FENC_OK);
+            free(pk);
+            free(sk);
+        }
+    }
+
+    /* 3. PQ KEM (ML-KEM-768) */
+    const size_t kem_pk_len = fenc_kem_public_key_bytes(FENC_KEM_ML_KEM_768);
+    const size_t kem_sk_len = fenc_kem_secret_key_bytes(FENC_KEM_ML_KEM_768);
+    const size_t kem_ct_len = fenc_kem_ciphertext_bytes(FENC_KEM_ML_KEM_768);
+    if (kem_pk_len > 0U && kem_sk_len > 0U && kem_ct_len > 0U) {
+        uint8_t* pk = (uint8_t*)malloc(kem_pk_len);
+        uint8_t* sk = (uint8_t*)malloc(kem_sk_len);
+        uint8_t* kct = (uint8_t*)malloc(kem_ct_len);
+        uint8_t ss1[32] = {0};
+        uint8_t ss2[32] = {0};
+        CHECK(pk != NULL && sk != NULL && kct != NULL);
+        if (pk != NULL && sk != NULL && kct != NULL) {
+            CHECK(fenc_kem_keypair(ctx, FENC_KEM_ML_KEM_768, pk, kem_pk_len, sk, kem_sk_len) ==
+                  FENC_OK);
+            CHECK(fenc_kem_encapsulate(ctx, FENC_KEM_ML_KEM_768, pk, kem_pk_len, kct, kem_ct_len,
+                                       ss1, sizeof(ss1)) == FENC_OK);
+            CHECK(fenc_kem_decapsulate(ctx, FENC_KEM_ML_KEM_768, sk, kem_sk_len, kct, kem_ct_len,
+                                       ss2, sizeof(ss2)) == FENC_OK);
+            CHECK(memcmp(ss1, ss2, sizeof(ss1)) == 0);
+            free(pk);
+            free(sk);
+            free(kct);
+        }
+    }
+
+    /* 4. Streaming compression */
+    {
+        uint8_t src[64];
+        memset(src, 'A', sizeof(src));
+        uint8_t zbuf[128];
+        uint8_t out[64];
+        mem_reader_state rs = {src, sizeof(src), 0U, 0U, FENC_OK};
+        mem_writer_state wz = {zbuf, sizeof(zbuf), 0U, FENC_OK};
+        fenc_reader r = {mem_read, &rs};
+        fenc_writer w = {mem_write, &wz};
+        const fenc_error zrc = fenc_compress_stream(ctx, r, w, 0);
+        if (zrc == FENC_OK) {
+            mem_reader_state rz = {zbuf, wz.len, 0U, 0U, FENC_OK};
+            mem_writer_state wo = {out, sizeof(out), 0U, FENC_OK};
+            fenc_reader r2 = {mem_read, &rz};
+            fenc_writer w2 = {mem_write, &wo};
+            CHECK(fenc_decompress_stream(ctx, r2, w2, sizeof(out)) == FENC_OK);
+            CHECK(wo.len == sizeof(src) && memcmp(out, src, sizeof(src)) == 0);
+        } else {
+            CHECK(zrc == FENC_E_UNSUPPORTED);
+        }
+    }
+
+    /* 5. Reed-Solomon ECC (2 data + 1 parity) */
+    {
+        uint8_t shards[3 * 8];
+        memset(shards, 0, sizeof(shards));
+        for (size_t i = 0; i < 16; ++i) {
+            shards[i] = (uint8_t)(i + 1U);
+        }
+        const fenc_error erc = fenc_ecc_encode(ctx, 2, 1, 8, shards, shards + 16);
+        if (erc == FENC_OK) {
+            uint8_t saved[8];
+            memcpy(saved, shards, 8);
+            memset(shards, 0, 8);
+            const uint8_t present[3] = {0, 1, 1};
+            CHECK(fenc_ecc_reconstruct(ctx, 2, 1, 8, shards, present) == FENC_OK);
+            CHECK(memcmp(shards, saved, 8) == 0);
+        } else {
+            CHECK(erc == FENC_E_UNSUPPORTED);
+        }
+    }
+
+    /* 6. Multi-recipient X-Wing envelope */
+    {
+        uint8_t pk[FENC_XWING_PUBLIC_KEY_BYTES];
+        uint8_t sk[FENC_XWING_SECRET_KEY_BYTES];
+        CHECK(fenc_xwing_keypair(ctx, pk, sk) == FENC_OK);
+        uint8_t env_buf[131072];
+        uint8_t pt_buf[16];
+        mem_reader_state ri = {msg, sizeof(msg), 0U, 0U, FENC_OK};
+        mem_writer_state we = {env_buf, sizeof(env_buf), 0U, FENC_OK};
+        fenc_reader r = {mem_read, &ri};
+        fenc_writer w = {mem_write, &we};
+        const fenc_error evrc =
+            fenc_envelope_encrypt(ctx, 65536U, FENC_COMPRESSION_NONE, pk, 1, r, w);
+        if (evrc == FENC_OK) {
+            mem_reader_state re = {env_buf, we.len, 0U, 0U, FENC_OK};
+            mem_writer_state wp = {pt_buf, sizeof(pt_buf), 0U, FENC_OK};
+            fenc_reader r2 = {mem_read, &re};
+            fenc_writer w2 = {mem_write, &wp};
+            CHECK(fenc_envelope_decrypt(ctx, sk, r2, w2) == FENC_OK);
+            CHECK(wp.len == sizeof(msg) && memcmp(pt_buf, msg, sizeof(msg)) == 0);
+        } else {
+            CHECK(evrc == FENC_E_UNSUPPORTED);
+        }
+    }
+}
+
 int main(void) {
     test_metadata_and_null_guards();
 
@@ -523,6 +680,7 @@ int main(void) {
         test_stream_inspect_and_io_errors(ctx);
         test_password_mode_and_mem_cap(ctx);
         test_xwing_hybrid_pq(ctx);
+        test_c_api_parity(ctx);
         fenc_ctx_destroy(ctx);
     }
 

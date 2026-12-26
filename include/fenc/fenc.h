@@ -77,7 +77,8 @@ typedef enum fenc_key_mode {
 
 /** @brief Authenticated streaming cipher identifier. */
 typedef enum fenc_aead_id {
-    FENC_AEAD_XCHACHA20_POLY1305 = 1 /**< `secretstream_xchacha20poly1305`. */
+    FENC_AEAD_XCHACHA20_POLY1305 = 1, /**< `secretstream_xchacha20poly1305`. */
+    FENC_AEAD_AES256_GCM = 2          /**< `AES-256-GCM` streaming AEAD. */
 } fenc_aead_id;
 
 /** @brief External pre-encryption compression identifier. */
@@ -217,6 +218,97 @@ FENC_API void fenc_memzero(void* ptr, size_t len);
  * @param[out] out_sk Buffer receiving `FENC_XWING_SECRET_KEY_BYTES` (32 bytes).
  */
 FENC_API fenc_error fenc_xwing_keypair(fenc_ctx* ctx, uint8_t* out_pk, uint8_t* out_sk);
+
+/** @brief Post-quantum digital signature algorithm identifier. */
+typedef enum fenc_sig_id {
+    FENC_SIG_NONE = 0,             /**< Unsigned container. */
+    FENC_SIG_ML_DSA_65 = 1,        /**< FIPS 204 `ML-DSA-65`. */
+    FENC_SIG_SLH_DSA_SHA2_128F = 2,/**< FIPS 205 `SLH-DSA-SHA2-128f`. */
+    FENC_SIG_ML_DSA_44 = 3,        /**< FIPS 204 `ML-DSA-44`. */
+    FENC_SIG_ML_DSA_87 = 4,        /**< FIPS 204 `ML-DSA-87`. */
+    FENC_SIG_SLH_DSA_SHA2_128S = 5 /**< FIPS 205 `SLH-DSA-SHA2-128s`. */
+} fenc_sig_id;
+
+/** @brief Returns the public key byte length for @p alg, or `0` if unsupported. */
+FENC_API size_t fenc_sig_public_key_bytes(fenc_sig_id alg);
+
+/** @brief Returns the secret key byte length for @p alg, or `0` if unsupported. */
+FENC_API size_t fenc_sig_secret_key_bytes(fenc_sig_id alg);
+
+/** @brief Returns the raw signature byte length for @p alg, or `0` if unsupported. */
+FENC_API size_t fenc_sig_bytes(fenc_sig_id alg);
+
+/** @brief Generates a post-quantum signing keypair (returns `FENC_E_UNSUPPORTED` if disabled). */
+FENC_API fenc_error fenc_sig_keypair(fenc_ctx* ctx, fenc_sig_id alg, uint8_t* out_pk,
+                                     size_t pk_len, uint8_t* out_sk, size_t sk_len);
+
+/** @brief Emits a detached post-quantum signature for @p data into @p sig_out. */
+FENC_API fenc_error fenc_sign_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* sk,
+                                     size_t sk_len, fenc_reader data, fenc_writer sig_out);
+
+/** @brief Verifies a detached post-quantum signature stream @p sig against @p data. */
+FENC_API fenc_error fenc_verify_sig_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
+                                           size_t pk_len, fenc_reader data, fenc_reader sig);
+
+/** @brief FIPS 203 `ML-KEM` parameter set identifier. */
+typedef enum fenc_kem_id {
+    FENC_KEM_ML_KEM_512 = 1,  /**< NIST Level 1. */
+    FENC_KEM_ML_KEM_768 = 2,  /**< NIST Level 3. */
+    FENC_KEM_ML_KEM_1024 = 3  /**< NIST Level 5. */
+} fenc_kem_id;
+
+/** @brief Returns the public key byte length for @p id, or `0` if unsupported. */
+FENC_API size_t fenc_kem_public_key_bytes(fenc_kem_id id);
+
+/** @brief Returns the secret key byte length for @p id, or `0` if unsupported. */
+FENC_API size_t fenc_kem_secret_key_bytes(fenc_kem_id id);
+
+/** @brief Returns the ciphertext byte length for @p id, or `0` if unsupported. */
+FENC_API size_t fenc_kem_ciphertext_bytes(fenc_kem_id id);
+
+/** @brief Generates a FIPS 203 `ML-KEM` keypair (returns `FENC_E_UNSUPPORTED` if disabled). */
+FENC_API fenc_error fenc_kem_keypair(fenc_ctx* ctx, fenc_kem_id id, uint8_t* out_pk,
+                                     size_t pk_len, uint8_t* out_sk, size_t sk_len);
+
+/** @brief Encapsulates a 32-byte shared secret to @p pk using @p id. */
+FENC_API fenc_error fenc_kem_encapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* pk,
+                                         size_t pk_len, uint8_t* out_ct, size_t ct_len,
+                                         uint8_t* out_ss, size_t ss_len);
+
+/** @brief Decapsulates @p ct using @p sk via @p id (implicit rejection per FIPS 203). */
+FENC_API fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* sk,
+                                         size_t sk_len, const uint8_t* ct, size_t ct_len,
+                                         uint8_t* out_ss, size_t ss_len);
+
+/**
+ * @brief Encrypts @p reader into a multi-recipient `X-Wing` envelope (`"FENV"` v1).
+ * @param recipient_pks Contiguous buffer of `recipient_count * FENC_XWING_PUBLIC_KEY_BYTES` bytes.
+ */
+FENC_API fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
+                                          fenc_compression_id compression_id,
+                                          const uint8_t* recipient_pks, size_t recipient_count,
+                                          fenc_reader reader, fenc_writer writer);
+
+/** @brief Decrypts a multi-recipient `X-Wing` envelope using a 32-byte recipient secret key. */
+FENC_API fenc_error fenc_envelope_decrypt(fenc_ctx* ctx, const uint8_t* recipient_sk,
+                                          fenc_reader reader, fenc_writer writer);
+
+/** @brief Compresses @p reader into @p writer in a single pass (`level <= 0` uses default). */
+FENC_API fenc_error fenc_compress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
+                                         int level);
+
+/** @brief Decompresses @p reader into @p writer enforcing @p max_decompressed_bytes (`0` => default). */
+FENC_API fenc_error fenc_decompress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
+                                           uint64_t max_decompressed_bytes);
+
+/** @brief Computes `parity_shards` Cauchy Reed-Solomon parity shards over `GF(2^8)`. */
+FENC_API fenc_error fenc_ecc_encode(fenc_ctx* ctx, size_t data_shards, size_t parity_shards,
+                                    size_t shard_size, const uint8_t* data, uint8_t* out_parity);
+
+/** @brief Reconstructs erased shards in-place using `present` flags (`0` missing, non-zero intact). */
+FENC_API fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size_t parity_shards,
+                                         size_t shard_size, uint8_t* shards,
+                                         const uint8_t* present);
 
 #ifdef __cplusplus
 }
