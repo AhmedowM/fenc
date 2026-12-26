@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-26
+
+### Added
+- iOS / Swift bindings under `bindings/ios/` (`Package.swift`, `Cfenc` modulemap, `Fenc.swift` typed wrapper over `include/fenc/fenc.h`, and `xcframework` build guide).
+- Updated `docs/DEFERRED.md` mobile bindings row.
+
 ## [0.18.2] - 2026-12-26
 
 ### Added

@@ -9,7 +9,7 @@
 
 Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
-> **Status:** `v0.18.2` — Core + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine`, `Envelope`, `Signer`, `ReedSolomon`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android bindings + static/shared C11 ABI + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
+> **Status:** `v0.18.3` — Core + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine`, `Envelope`, `Signer`, `ReedSolomon`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android/iOS Swift bindings + static/shared C11 ABI + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
 
 ## Contents
 
