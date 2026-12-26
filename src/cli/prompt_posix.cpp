@@ -1,7 +1,9 @@
 #include "prompt.hpp"
 
 #include <cstdio>
+#include <fcntl.h>
 #include <string>
+#include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -70,8 +72,18 @@ Result<SecretBuffer> read_key_file(
 ) noexcept {
     out_len = 0;
     const std::string path_str{path};
-    std::FILE* fp = std::fopen(path_str.c_str(), "rb");
+    const int fd = ::open(path_str.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) {
+        return std::unexpected(Error::Io);
+    }
+    struct stat st{};
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        ::close(fd);
+        return std::unexpected(Error::Io);
+    }
+    std::FILE* fp = ::fdopen(fd, "rb");
     if (fp == nullptr) {
+        ::close(fd);
         return std::unexpected(Error::Io);
     }
 

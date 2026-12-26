@@ -46,9 +46,18 @@ public:
         }
         handle_ = CreateFileW(
             wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT,
+            nullptr
         );
         if (handle_ == INVALID_HANDLE_VALUE) {
+            return std::unexpected(Error::Io);
+        }
+        BY_HANDLE_FILE_INFORMATION fi{};
+        if (GetFileInformationByHandle(handle_, &fi) == 0 ||
+            (fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0U ||
+            (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
+            close();
             return std::unexpected(Error::Io);
         }
         return {};

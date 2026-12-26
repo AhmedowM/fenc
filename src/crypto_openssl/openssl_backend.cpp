@@ -237,6 +237,11 @@ class OpenSslGcmDecryptor final : public StreamDecryptor {
 
     Status init(std::span<const std::uint8_t, limits::KeyBytes> key,
                 std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header) noexcept {
+        for (std::size_t i = GcmNonceBytes; i < limits::StreamHeaderBytes; ++i) {
+            if (stream_header[i] != 0U) {
+                return std::unexpected(Error::Format);
+            }
+        }
         std::copy(key.begin(), key.end(), key_.begin());
         std::copy_n(stream_header.begin(), GcmNonceBytes, base_nonce_.begin());
         ctx_ = EVP_CIPHER_CTX_new();

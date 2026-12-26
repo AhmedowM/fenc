@@ -171,6 +171,9 @@ class Signer {
     /**
      * @brief Verifies an embedded signed container (`"FSGE"` v1) against the pinned algorithm
      *        and streams the authenticated payload to @p out_writer.
+     * @warning Payload bytes are streamed to @p out_writer before the trailing signature is
+     *          verified. Callers MUST use a transactional/atomic sink (e.g. temp file + rename)
+     *          and discard all emitted bytes if this method returns an error.
      */
     [[nodiscard]] Status unwrap(std::span<const std::uint8_t> pk, Reader& signed_reader,
                                 Writer& out_writer) const noexcept;

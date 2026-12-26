@@ -142,6 +142,8 @@ Status Envelope::decrypt(
     KeyWiper dek_wiper{crypto, dek};
     std::array<std::uint8_t, limits::XWingSharedSecretBytes> wrap_key{};
     KeyWiper wk_wiper{crypto, wrap_key};
+    std::array<std::uint8_t, limits::KeyBytes> candidate_dek{};
+    KeyWiper cand_wiper{crypto, candidate_dek};
     std::array<std::uint8_t, SlotBytes> slot_buf{};
     std::array<std::uint8_t, WrapAadBytes> aad{};
     bool found = false;
@@ -149,9 +151,6 @@ Status Envelope::decrypt(
     for (std::uint16_t i = 0U; i < count; ++i) {
         if (auto st = read_exact(reader, slot_buf); !st.has_value()) {
             return st;
-        }
-        if (found) {
-            continue;
         }
 
         const auto kem_ct = std::span<const std::uint8_t, limits::XWingCiphertextBytes>{
@@ -162,6 +161,7 @@ Status Envelope::decrypt(
             slot_buf.data() + limits::XWingCiphertextBytes + limits::StreamHeaderBytes,
             limits::KeyBytes + limits::AeadTagBytes};
 
+        // Always execute decapsulation across all slots to avoid leaking recipient slot index.
         auto dec_st = crypto.xwing_dec(wrap_key, kem_ct, recipient_sk);
         if (!dec_st.has_value()) {
             crypto.secure_zero(wrap_key);
@@ -176,13 +176,13 @@ Status Envelope::decrypt(
         }
         build_wrap_aad(count, i, aad);
         bool is_final = false;
-        auto pt_len = (*dec)->pull(wrapped_dek, aad, dek, is_final);
+        auto pt_len = (*dec)->pull(wrapped_dek, aad, candidate_dek, is_final);
         crypto.secure_zero(wrap_key);
-        if (pt_len.has_value() && is_final && *pt_len == limits::KeyBytes) {
+        if (!found && pt_len.has_value() && is_final && *pt_len == limits::KeyBytes) {
+            std::copy(candidate_dek.begin(), candidate_dek.end(), dek.begin());
             found = true;
-        } else {
-            crypto.secure_zero(dek);
         }
+        crypto.secure_zero(candidate_dek);
     }
 
     if (!found) {

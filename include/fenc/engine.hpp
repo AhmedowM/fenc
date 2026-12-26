@@ -133,6 +133,9 @@ class Engine {
      * Enforces `max_mem_kib` before Argon2id allocation, authenticates the full 88-byte
      * header as AAD on every record, verifies `TAG_FINAL` and the BLAKE2b-256 + length
      * trailer, and rejects any trailing bytes after `TAG_FINAL`.
+     * @warning Chunk plaintext is emitted to @p writer before `TAG_FINAL` and the trailing
+     *          digest are verified. Callers MUST discard output on any error (prefer
+     *          @ref fenc::io::FileEngine for automatic atomic temp-then-rename behavior).
      */
     [[nodiscard]] Status decrypt_stream(const DecryptOptions& opts, Reader& reader,
                                         Writer& writer) const noexcept;

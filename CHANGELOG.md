@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.8] - 2026-12-26
+
+### Security
+- **FIND-001:** Documented unverified streaming output contract on `Engine::decrypt_stream` and `Signer::unwrap` (`@warning` requiring transactional/atomic sinks).
+- **FIND-005:** Removed early slot-skip in `Envelope::decrypt` so decapsulation executes uniformly across all recipient slots (mitigates recipient-slot timing leak).
+- **FIND-006:** Passed `FILE_FLAG_OPEN_REPARSE_POINT` in Windows `WinFileReader::open` and rejected reparse points and directories (matching POSIX `O_NOFOLLOW`).
+- **FIND-007:** Validated unused trailing bytes `[12..23]` of the `AES-256-GCM` 24-byte `stream_header` are zero in `OpenSslGcmDecryptor::init`.
+- **FIND-008:** Opened POSIX `--key-file` with `O_RDONLY | O_NOFOLLOW | O_CLOEXEC` and verified `S_ISREG` via `fstat`.
+
 ## [0.17.7] - 2026-12-26
 
 ### Security
