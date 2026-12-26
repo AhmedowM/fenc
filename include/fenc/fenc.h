@@ -316,6 +316,58 @@ FENC_API fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size
                                          size_t shard_size, uint8_t* shards,
                                          const uint8_t* present);
 
+/** @brief Detached one-shot AEAD tag length in bytes (`16`). */
+#define FENC_PACKET_TAG_BYTES 16U
+
+/** @brief Maximum output length allowed by @ref fenc_kdf_expand (`8160`). */
+#define FENC_KDF_MAX_EXPAND_BYTES 8160U
+
+/** @brief Derives a domain-separated 32-byte subkey using HMAC-BLAKE2b-256. */
+FENC_API fenc_error fenc_kdf_derive_subkey(fenc_ctx* ctx, const uint8_t* ikm, size_t ikm_len,
+                                           const uint8_t* context, size_t context_len,
+                                           uint64_t id, uint8_t* out_key32);
+
+/** @brief Expands a pseudorandom key into `out_len` bytes (`<= FENC_KDF_MAX_EXPAND_BYTES`). */
+FENC_API fenc_error fenc_kdf_expand(fenc_ctx* ctx, const uint8_t* prk, size_t prk_len,
+                                    const uint8_t* info, size_t info_len,
+                                    uint8_t* out_bytes, size_t out_len);
+
+/** @brief Returns the required nonce length in bytes for @p aead, or `0` if unsupported. */
+FENC_API size_t fenc_aead_nonce_bytes(fenc_aead_id aead);
+
+/** @brief Seals a single message with explicit @p nonce and @p aad (`16`-byte tag overhead). */
+FENC_API fenc_error fenc_aead_seal(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
+                                   const uint8_t* nonce, size_t nonce_len,
+                                   const uint8_t* aad, size_t aad_len,
+                                   const uint8_t* plaintext, size_t plaintext_len,
+                                   uint8_t* out_ciphertext, size_t out_cap,
+                                   size_t* out_written);
+
+/** @brief Opens a single message sealed by @ref fenc_aead_seal. */
+FENC_API fenc_error fenc_aead_open(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
+                                   const uint8_t* nonce, size_t nonce_len,
+                                   const uint8_t* aad, size_t aad_len,
+                                   const uint8_t* ciphertext, size_t ciphertext_len,
+                                   uint8_t* out_plaintext, size_t out_cap,
+                                   size_t* out_written);
+
+/** @brief Opaque forward-secret symmetric hash ratchet handle. */
+typedef struct fenc_ratchet fenc_ratchet;
+
+/** @brief Allocates and initializes a symmetric hash ratchet from a 32-byte chain key. */
+FENC_API fenc_error fenc_ratchet_create(fenc_ctx* ctx, const uint8_t* initial_chain_key32,
+                                        fenc_ratchet** out_ratchet);
+
+/** @brief Advances @p ratchet and writes the next 32-byte message key into @p out_key32. */
+FENC_API fenc_error fenc_ratchet_next_message_key(fenc_ctx* ctx, fenc_ratchet* ratchet,
+                                                  uint8_t* out_key32);
+
+/** @brief Returns the number of message keys already emitted by @p ratchet. */
+FENC_API uint64_t fenc_ratchet_step(const fenc_ratchet* ratchet);
+
+/** @brief Wipes and frees a ratchet created by @ref fenc_ratchet_create. Safe with NULL. */
+FENC_API void fenc_ratchet_destroy(fenc_ratchet* ratchet);
+
 #ifdef __cplusplus
 }
 #endif

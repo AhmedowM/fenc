@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-27
+
+### Added
+- Domain-separated subkey derivation and HKDF-Expand (`fenc::kdf`: `derive_subkey`, `expand`) over HMAC-BLAKE2b-256 in pure `fenc::core` (`include/fenc/kdf.hpp`, `src/core/kdf.cpp`).
+- One-shot, low-overhead AEAD packet API (`fenc::packet`: `seal`, `open`, `nonce_bytes`, `tag_bytes` = `16` bytes) with explicit `nonce` and `aad` (`include/fenc/packet.hpp`, `src/core/packet.cpp`), backed by optional `CryptoPort::aead_seal` / `aead_open` virtuals for `XChaCha20-Poly1305` (24-byte nonce) and `AES-256-GCM` (12-byte nonce).
+- Forward-secret symmetric hash ratchet (`fenc::ratchet::SymmetricRatchet`) with auto-wiping `SecretArray<32>` (`include/fenc/ratchet.hpp`, `src/core/ratchet.cpp`).
+- Secondary C11 ABI parity: `fenc_kdf_derive_subkey`, `fenc_kdf_expand`, `fenc_aead_nonce_bytes`, `fenc_aead_seal`, `fenc_aead_open`, and opaque `fenc_ratchet_*` handles in `include/fenc/fenc.h` / `src/api/fenc_api.cpp`.
+- Unit and integration tests (`tests/test_messaging.cpp`, C11 tests in `tests/test_c_api.c`), including an end-to-end `X-Wing + KDF + SymmetricRatchet + packet` round-trip.
+
 ## [0.19.0] - 2026-12-26
 
 ### Added

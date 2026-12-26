@@ -37,6 +37,12 @@ inline constexpr std::size_t KeyBytes = 32;    ///< Symmetric AEAD key length in
 inline constexpr std::size_t DigestBytes = 32; ///< BLAKE2b-256 stream digest length in bytes.
 inline constexpr std::size_t AeadTagBytes =
     17; ///< Per-record `secretstream` authentication overhead.
+inline constexpr std::size_t PacketTagBytes =
+    16; ///< Detached one-shot AEAD tag length in bytes (`fenc::packet`).
+inline constexpr std::size_t XChaCha20NonceBytes =
+    24; ///< `XChaCha20-Poly1305` nonce length in bytes (192-bit).
+inline constexpr std::size_t Aes256GcmNonceBytes =
+    12; ///< `AES-256-GCM` nonce length in bytes (96-bit).
 inline constexpr std::size_t TrailerBytes =
     DigestBytes + sizeof(std::uint64_t); ///< Final integrity trailer (`digest || u64 length`).
 

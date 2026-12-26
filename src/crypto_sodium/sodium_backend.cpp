@@ -35,6 +35,12 @@ static_assert(crypto_kem_xwing_CIPHERTEXTBYTES == limits::XWingCiphertextBytes,
               "libsodium X-Wing ciphertext size mismatch");
 static_assert(crypto_kem_xwing_SHAREDSECRETBYTES == limits::XWingSharedSecretBytes,
               "libsodium X-Wing shared secret size mismatch");
+static_assert(crypto_aead_xchacha20poly1305_ietf_ABYTES == limits::PacketTagBytes,
+              "libsodium XChaCha20-Poly1305 tag size mismatch");
+static_assert(crypto_aead_xchacha20poly1305_ietf_NPUBBYTES == limits::XChaCha20NonceBytes,
+              "libsodium XChaCha20-Poly1305 nonce size mismatch");
+static_assert(crypto_aead_xchacha20poly1305_ietf_KEYBYTES == limits::KeyBytes,
+              "libsodium XChaCha20-Poly1305 key size mismatch");
 
 void* std_alloc(void*, std::size_t size) noexcept {
     return std::malloc(size);
@@ -372,6 +378,97 @@ public:
             return std::unexpected(Error::Auth);
         }
         return {};
+    }
+
+    Result<std::size_t> aead_seal(
+        AeadId aead,
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        std::span<const std::uint8_t> nonce,
+        std::span<const std::uint8_t> aad,
+        std::span<const std::uint8_t> plaintext,
+        std::span<std::uint8_t> out_ciphertext
+    ) noexcept override {
+        if (aead == AeadId::Aes256Gcm) {
+#if defined(FENC_WITH_OPENSSL)
+            auto ossl = OpenSslBackend::get();
+            if (!ossl.has_value()) {
+                return std::unexpected(ossl.error());
+            }
+            return (*ossl)->aead_seal(aead, key, nonce, aad, plaintext, out_ciphertext);
+#else
+            return std::unexpected(Error::Unsupported);
+#endif
+        }
+        if (aead != AeadId::XChaCha20Poly1305) {
+            return std::unexpected(Error::Unsupported);
+        }
+        if (nonce.size() != limits::XChaCha20NonceBytes) {
+            return std::unexpected(Error::Usage);
+        }
+        if (plaintext.size() > std::numeric_limits<std::size_t>::max() - limits::PacketTagBytes) {
+            return std::unexpected(Error::Format);
+        }
+        if (out_ciphertext.size() < plaintext.size() + limits::PacketTagBytes) {
+            return std::unexpected(Error::NoMem);
+        }
+        unsigned long long ct_len = 0ULL;
+        if (crypto_aead_xchacha20poly1305_ietf_encrypt(
+                out_ciphertext.data(), &ct_len,
+                plaintext.data(), plaintext.size(),
+                aad.empty() ? nullptr : aad.data(), aad.size(),
+                nullptr, nonce.data(), key.data()
+            ) != 0) {
+            return std::unexpected(Error::Internal);
+        }
+        return static_cast<std::size_t>(ct_len);
+    }
+
+    Result<std::size_t> aead_open(
+        AeadId aead,
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        std::span<const std::uint8_t> nonce,
+        std::span<const std::uint8_t> aad,
+        std::span<const std::uint8_t> ciphertext,
+        std::span<std::uint8_t> out_plaintext
+    ) noexcept override {
+        if (aead == AeadId::Aes256Gcm) {
+#if defined(FENC_WITH_OPENSSL)
+            auto ossl = OpenSslBackend::get();
+            if (!ossl.has_value()) {
+                return std::unexpected(ossl.error());
+            }
+            return (*ossl)->aead_open(aead, key, nonce, aad, ciphertext, out_plaintext);
+#else
+            return std::unexpected(Error::Unsupported);
+#endif
+        }
+        if (aead != AeadId::XChaCha20Poly1305) {
+            return std::unexpected(Error::Unsupported);
+        }
+        if (nonce.size() != limits::XChaCha20NonceBytes) {
+            return std::unexpected(Error::Usage);
+        }
+        if (ciphertext.size() < limits::PacketTagBytes) {
+            return std::unexpected(Error::Auth);
+        }
+        const std::size_t pt_len = ciphertext.size() - limits::PacketTagBytes;
+        if (out_plaintext.size() < pt_len) {
+            return std::unexpected(Error::NoMem);
+        }
+        unsigned long long out_len = 0ULL;
+        if (crypto_aead_xchacha20poly1305_ietf_decrypt(
+                out_plaintext.data(), &out_len,
+                nullptr,
+                ciphertext.data(), ciphertext.size(),
+                aad.empty() ? nullptr : aad.data(), aad.size(),
+                nonce.data(), key.data()
+            ) != 0) {
+            if (pt_len > 0U) {
+                sodium_memzero(out_plaintext.data(), pt_len);
+            }
+            return std::unexpected(Error::Auth);
+        }
+        return static_cast<std::size_t>(out_len);
     }
 };
 

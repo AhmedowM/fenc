@@ -673,6 +673,64 @@ static void test_c_api_parity(fenc_ctx* ctx) {
     }
 }
 
+static void test_messaging_c_api(fenc_ctx* ctx) {
+    const uint8_t ikm[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    const uint8_t ctx_label[] = "c-api-chain";
+    uint8_t chain_key[32];
+    CHECK(fenc_kdf_derive_subkey(ctx, ikm, sizeof(ikm), ctx_label, sizeof(ctx_label) - 1U, 0U,
+                                 chain_key) == FENC_OK);
+    CHECK(fenc_kdf_derive_subkey(ctx, NULL, 0U, ctx_label, sizeof(ctx_label) - 1U, 0U,
+                                 chain_key) == FENC_E_USAGE);
+
+    uint8_t okm[64];
+    const uint8_t info[] = "expand";
+    CHECK(fenc_kdf_expand(ctx, chain_key, sizeof(chain_key), info, sizeof(info) - 1U, okm,
+                          sizeof(okm)) == FENC_OK);
+    CHECK(fenc_kdf_expand(ctx, chain_key, sizeof(chain_key), info, sizeof(info) - 1U, okm,
+                          FENC_KDF_MAX_EXPAND_BYTES + 1U) == FENC_E_USAGE);
+
+    fenc_ratchet* r1 = NULL;
+    fenc_ratchet* r2 = NULL;
+    CHECK(fenc_ratchet_create(ctx, chain_key, &r1) == FENC_OK && r1 != NULL);
+    CHECK(fenc_ratchet_create(ctx, chain_key, &r2) == FENC_OK && r2 != NULL);
+    CHECK(fenc_ratchet_step(r1) == 0U);
+
+    uint8_t mk1[32];
+    uint8_t mk2[32];
+    CHECK(fenc_ratchet_next_message_key(ctx, r1, mk1) == FENC_OK);
+    CHECK(fenc_ratchet_next_message_key(ctx, r2, mk2) == FENC_OK);
+    CHECK(fenc_ratchet_step(r1) == 1U);
+    CHECK(memcmp(mk1, mk2, sizeof(mk1)) == 0);
+
+    CHECK(fenc_aead_nonce_bytes(FENC_AEAD_XCHACHA20_POLY1305) == 24U);
+    CHECK(fenc_aead_nonce_bytes(FENC_AEAD_AES256_GCM) == 12U);
+
+    const uint8_t nonce[24] = {9};
+    const uint8_t aad[] = "header";
+    const uint8_t pt[] = "packet payload";
+    uint8_t ct[sizeof(pt) + FENC_PACKET_TAG_BYTES];
+    uint8_t out[sizeof(pt)];
+    size_t ct_len = 0U;
+    size_t pt_len = 0U;
+
+    CHECK(fenc_aead_seal(ctx, FENC_AEAD_XCHACHA20_POLY1305, mk1, nonce, sizeof(nonce), aad,
+                         sizeof(aad) - 1U, pt, sizeof(pt) - 1U, ct, sizeof(ct),
+                         &ct_len) == FENC_OK);
+    CHECK(ct_len == (sizeof(pt) - 1U) + FENC_PACKET_TAG_BYTES);
+
+    CHECK(fenc_aead_open(ctx, FENC_AEAD_XCHACHA20_POLY1305, mk2, nonce, sizeof(nonce), aad,
+                         sizeof(aad) - 1U, ct, ct_len, out, sizeof(out), &pt_len) == FENC_OK);
+    CHECK(pt_len == sizeof(pt) - 1U && memcmp(out, pt, pt_len) == 0);
+
+    ct[0] ^= 0x01U;
+    CHECK(fenc_aead_open(ctx, FENC_AEAD_XCHACHA20_POLY1305, mk2, nonce, sizeof(nonce), aad,
+                         sizeof(aad) - 1U, ct, ct_len, out, sizeof(out), &pt_len) == FENC_E_AUTH);
+
+    fenc_ratchet_destroy(r1);
+    fenc_ratchet_destroy(r2);
+    fenc_ratchet_destroy(NULL);
+}
+
 int main(void) {
     test_metadata_and_null_guards();
 
@@ -686,6 +744,7 @@ int main(void) {
         test_password_mode_and_mem_cap(ctx);
         test_xwing_hybrid_pq(ctx);
         test_c_api_parity(ctx);
+        test_messaging_c_api(ctx);
         fenc_ctx_destroy(ctx);
     }
 

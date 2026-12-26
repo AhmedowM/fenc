@@ -776,4 +776,152 @@ fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size_t parity
 #endif
 }
 
+struct fenc_ratchet {
+    fenc::ratchet::SymmetricRatchet impl{};
+    fenc::AllocatorPort alloc{};
+};
+
+fenc_error fenc_kdf_derive_subkey(fenc_ctx* ctx, const uint8_t* ikm, size_t ikm_len,
+                                  const uint8_t* context, size_t context_len,
+                                  uint64_t id, uint8_t* out_key32) {
+    if (ctx == nullptr || ikm == nullptr || ikm_len == 0U || out_key32 == nullptr ||
+        (context == nullptr && context_len > 0U)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    auto st = fenc::kdf::derive_subkey(
+        *ctx->crypto, ctx->alloc,
+        {ikm, ikm_len},
+        context == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{context, context_len},
+        id,
+        std::span<std::uint8_t, fenc::kdf::SubkeyBytes>{out_key32, fenc::kdf::SubkeyBytes}
+    );
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+}
+
+fenc_error fenc_kdf_expand(fenc_ctx* ctx, const uint8_t* prk, size_t prk_len,
+                           const uint8_t* info, size_t info_len,
+                           uint8_t* out_bytes, size_t out_len) {
+    if (ctx == nullptr || prk == nullptr || prk_len == 0U ||
+        (info == nullptr && info_len > 0U) ||
+        (out_bytes == nullptr && out_len > 0U)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    auto st = fenc::kdf::expand(
+        *ctx->crypto, ctx->alloc,
+        {prk, prk_len},
+        info == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{info, info_len},
+        out_bytes == nullptr ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_bytes, out_len}
+    );
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+}
+
+size_t fenc_aead_nonce_bytes(fenc_aead_id aead) {
+    return fenc::packet::nonce_bytes(static_cast<fenc::AeadId>(aead));
+}
+
+fenc_error fenc_aead_seal(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
+                          const uint8_t* nonce, size_t nonce_len,
+                          const uint8_t* aad, size_t aad_len,
+                          const uint8_t* plaintext, size_t plaintext_len,
+                          uint8_t* out_ciphertext, size_t out_cap,
+                          size_t* out_written) {
+    if (ctx == nullptr || key32 == nullptr || nonce == nullptr || out_ciphertext == nullptr ||
+        out_written == nullptr ||
+        (aad == nullptr && aad_len > 0U) ||
+        (plaintext == nullptr && plaintext_len > 0U)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    *out_written = 0U;
+    auto res = fenc::packet::seal(
+        *ctx->crypto,
+        static_cast<fenc::AeadId>(aead),
+        std::span<const std::uint8_t, fenc::limits::KeyBytes>{key32, fenc::limits::KeyBytes},
+        {nonce, nonce_len},
+        aad == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{aad, aad_len},
+        plaintext == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{plaintext, plaintext_len},
+        {out_ciphertext, out_cap}
+    );
+    if (!res.has_value()) {
+        return record_error(ctx, res.error());
+    }
+    *out_written = *res;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+fenc_error fenc_aead_open(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
+                          const uint8_t* nonce, size_t nonce_len,
+                          const uint8_t* aad, size_t aad_len,
+                          const uint8_t* ciphertext, size_t ciphertext_len,
+                          uint8_t* out_plaintext, size_t out_cap,
+                          size_t* out_written) {
+    if (ctx == nullptr || key32 == nullptr || nonce == nullptr || ciphertext == nullptr ||
+        out_written == nullptr ||
+        (aad == nullptr && aad_len > 0U) ||
+        (out_plaintext == nullptr && out_cap > 0U)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    *out_written = 0U;
+    auto res = fenc::packet::open(
+        *ctx->crypto,
+        static_cast<fenc::AeadId>(aead),
+        std::span<const std::uint8_t, fenc::limits::KeyBytes>{key32, fenc::limits::KeyBytes},
+        {nonce, nonce_len},
+        aad == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{aad, aad_len},
+        {ciphertext, ciphertext_len},
+        out_plaintext == nullptr ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_plaintext, out_cap}
+    );
+    if (!res.has_value()) {
+        return record_error(ctx, res.error());
+    }
+    *out_written = *res;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+fenc_error fenc_ratchet_create(fenc_ctx* ctx, const uint8_t* initial_chain_key32,
+                               fenc_ratchet** out_ratchet) {
+    if (ctx == nullptr || initial_chain_key32 == nullptr || out_ratchet == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    *out_ratchet = nullptr;
+    void* mem = ctx->alloc.alloc(ctx->alloc.ctx, sizeof(fenc_ratchet));
+    if (mem == nullptr) {
+        return record_error(ctx, fenc::Error::NoMem);
+    }
+    auto* r = new (mem) fenc_ratchet{};
+    r->alloc = ctx->alloc;
+    r->impl = fenc::ratchet::SymmetricRatchet::init(
+        std::span<const std::uint8_t, fenc::limits::KeyBytes>{initial_chain_key32, fenc::limits::KeyBytes}
+    );
+    *out_ratchet = r;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+fenc_error fenc_ratchet_next_message_key(fenc_ctx* ctx, fenc_ratchet* ratchet,
+                                         uint8_t* out_key32) {
+    if (ctx == nullptr || ratchet == nullptr || out_key32 == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    auto mk = ratchet->impl.next_message_key(*ctx->crypto, ctx->alloc);
+    if (!mk.has_value()) {
+        return record_error(ctx, mk.error());
+    }
+    std::memcpy(out_key32, mk->data(), fenc::limits::KeyBytes);
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+uint64_t fenc_ratchet_step(const fenc_ratchet* ratchet) {
+    return ratchet == nullptr ? 0U : ratchet->impl.step();
+}
+
+void fenc_ratchet_destroy(fenc_ratchet* ratchet) {
+    if (ratchet == nullptr) {
+        return;
+    }
+    const fenc::AllocatorPort alloc = ratchet->alloc;
+    ratchet->~fenc_ratchet();
+    if (alloc.free != nullptr) {
+        alloc.free(alloc.ctx, ratchet, sizeof(fenc_ratchet));
+    }
+}
+
 } // extern "C"

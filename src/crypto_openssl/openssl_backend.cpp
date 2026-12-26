@@ -467,6 +467,143 @@ class OpenSslCryptoPort final : public CryptoPort {
         }
         return handle;
     }
+
+    Result<std::size_t> aead_seal(AeadId aead,
+                                  std::span<const std::uint8_t, limits::KeyBytes> key,
+                                  std::span<const std::uint8_t> nonce,
+                                  std::span<const std::uint8_t> aad,
+                                  std::span<const std::uint8_t> plaintext,
+                                  std::span<std::uint8_t> out_ciphertext) noexcept override {
+        if (aead != AeadId::Aes256Gcm) {
+            return std::unexpected(Error::Unsupported);
+        }
+        if (nonce.size() != limits::Aes256GcmNonceBytes) {
+            return std::unexpected(Error::Usage);
+        }
+        if (plaintext.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
+            aad.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+            return std::unexpected(Error::Usage);
+        }
+        if (out_ciphertext.size() < plaintext.size() + limits::PacketTagBytes) {
+            return std::unexpected(Error::NoMem);
+        }
+
+        EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+        if (ctx == nullptr) {
+            return std::unexpected(Error::NoMem);
+        }
+        struct CtxGuard {
+            EVP_CIPHER_CTX* c;
+            ~CtxGuard() noexcept { EVP_CIPHER_CTX_free(c); }
+        } guard{ctx};
+
+        if (EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) <= 0 ||
+            EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
+                                static_cast<int>(limits::Aes256GcmNonceBytes), nullptr) <= 0 ||
+            EVP_EncryptInit_ex(ctx, nullptr, nullptr, key.data(), nonce.data()) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
+
+        int out_len = 0;
+        if (!aad.empty() &&
+            EVP_EncryptUpdate(ctx, nullptr, &out_len, aad.data(), static_cast<int>(aad.size())) <=
+                0) {
+            return std::unexpected(Error::Internal);
+        }
+
+        std::size_t ct_written = 0U;
+        if (!plaintext.empty()) {
+            if (EVP_EncryptUpdate(ctx, out_ciphertext.data(), &out_len, plaintext.data(),
+                                  static_cast<int>(plaintext.size())) <= 0) {
+                return std::unexpected(Error::Internal);
+            }
+            ct_written = static_cast<std::size_t>(out_len);
+        }
+        if (EVP_EncryptFinal_ex(ctx, out_ciphertext.data() + ct_written, &out_len) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
+        ct_written += static_cast<std::size_t>(out_len);
+        if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, static_cast<int>(limits::PacketTagBytes),
+                                out_ciphertext.data() + ct_written) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
+        return ct_written + limits::PacketTagBytes;
+    }
+
+    Result<std::size_t> aead_open(AeadId aead,
+                                  std::span<const std::uint8_t, limits::KeyBytes> key,
+                                  std::span<const std::uint8_t> nonce,
+                                  std::span<const std::uint8_t> aad,
+                                  std::span<const std::uint8_t> ciphertext,
+                                  std::span<std::uint8_t> out_plaintext) noexcept override {
+        if (aead != AeadId::Aes256Gcm) {
+            return std::unexpected(Error::Unsupported);
+        }
+        if (nonce.size() != limits::Aes256GcmNonceBytes) {
+            return std::unexpected(Error::Usage);
+        }
+        if (ciphertext.size() < limits::PacketTagBytes) {
+            return std::unexpected(Error::Auth);
+        }
+        const std::size_t pt_len = ciphertext.size() - limits::PacketTagBytes;
+        if (pt_len > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
+            aad.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+            return std::unexpected(Error::Usage);
+        }
+        if (out_plaintext.size() < pt_len) {
+            return std::unexpected(Error::NoMem);
+        }
+
+        std::array<std::uint8_t, limits::PacketTagBytes> tag{};
+        std::copy_n(ciphertext.data() + pt_len, limits::PacketTagBytes, tag.begin());
+
+        EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+        if (ctx == nullptr) {
+            return std::unexpected(Error::NoMem);
+        }
+        struct CtxGuard {
+            EVP_CIPHER_CTX* c;
+            ~CtxGuard() noexcept { EVP_CIPHER_CTX_free(c); }
+        } guard{ctx};
+
+        if (EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) <= 0 ||
+            EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
+                                static_cast<int>(limits::Aes256GcmNonceBytes), nullptr) <= 0 ||
+            EVP_DecryptInit_ex(ctx, nullptr, nullptr, key.data(), nonce.data()) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
+
+        int out_len = 0;
+        if (!aad.empty() &&
+            EVP_DecryptUpdate(ctx, nullptr, &out_len, aad.data(), static_cast<int>(aad.size())) <=
+                0) {
+            return std::unexpected(Error::Internal);
+        }
+
+        std::size_t written = 0U;
+        if (pt_len > 0U) {
+            if (EVP_DecryptUpdate(ctx, out_plaintext.data(), &out_len, ciphertext.data(),
+                                  static_cast<int>(pt_len)) <= 0) {
+                OPENSSL_cleanse(out_plaintext.data(), pt_len);
+                return std::unexpected(Error::Auth);
+            }
+            written = static_cast<std::size_t>(out_len);
+        }
+        if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, static_cast<int>(limits::PacketTagBytes),
+                                tag.data()) <= 0) {
+            if (pt_len > 0U) {
+                OPENSSL_cleanse(out_plaintext.data(), pt_len);
+            }
+            return std::unexpected(Error::Internal);
+        }
+        if (EVP_DecryptFinal_ex(ctx, out_plaintext.data() + written, &out_len) <= 0) {
+            if (pt_len > 0U) {
+                OPENSSL_cleanse(out_plaintext.data(), pt_len);
+            }
+            return std::unexpected(Error::Auth);
+        }
+        return written + static_cast<std::size_t>(out_len);
+    }
 };
 
 } // namespace

@@ -7,6 +7,9 @@ add_library(fenc_core STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/framing.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/stream.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/buffer.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/kdf.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/packet.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/ratchet.cpp"
 )
 add_library(fenc::core ALIAS fenc_core)
 

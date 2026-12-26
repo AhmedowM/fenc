@@ -115,6 +115,9 @@ def build_header(ver: str, major: int, minor: int, patch: int, commit: str) -> s
         ("include/fenc/secret.hpp", read_src("include/fenc/secret.hpp")),
         ("include/fenc/buffer.hpp", read_src("include/fenc/buffer.hpp")),
         ("include/fenc/engine.hpp", read_src("include/fenc/engine.hpp")),
+        ("include/fenc/kdf.hpp", read_src("include/fenc/kdf.hpp")),
+        ("include/fenc/packet.hpp", read_src("include/fenc/packet.hpp")),
+        ("include/fenc/ratchet.hpp", read_src("include/fenc/ratchet.hpp")),
         ("include/fenc/backend.hpp", read_src("include/fenc/backend.hpp")),
     ]
     optional_headers = [
@@ -158,6 +161,9 @@ def build_source(ver: str, commit: str) -> str:
         "src/core/header.cpp",
         "src/core/framing.cpp",
         "src/core/stream.cpp",
+        "src/core/kdf.cpp",
+        "src/core/packet.cpp",
+        "src/core/ratchet.cpp",
         "src/common/wire.hpp",
     ]
     optional_units = [

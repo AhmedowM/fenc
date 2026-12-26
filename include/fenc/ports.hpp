@@ -286,6 +286,57 @@ class CryptoPort {
         (void)sk;
         return std::unexpected(Error::Unsupported);
     }
+
+    /**
+     * @brief Encrypts and authenticates a single message with explicit @p nonce and @p aad.
+     * @param aead AEAD algorithm identifier.
+     * @param key 256-bit symmetric encryption key.
+     * @param nonce Algorithm-specific nonce (`24` bytes for `XChaCha20-Poly1305`, `12` for
+     *        `AES-256-GCM`).
+     * @param aad Optional associated data authenticated alongside the ciphertext.
+     * @param plaintext Input plaintext bytes.
+     * @param out_ciphertext Output buffer (must hold `plaintext.size() + PacketTagBytes`).
+     * @return Exact number of ciphertext + tag bytes written, or @ref Error::Unsupported.
+     */
+    [[nodiscard]] virtual Result<std::size_t>
+    aead_seal(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+              std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+              std::span<const std::uint8_t> plaintext,
+              std::span<std::uint8_t> out_ciphertext) noexcept {
+        (void)aead;
+        (void)key;
+        (void)nonce;
+        (void)aad;
+        (void)plaintext;
+        (void)out_ciphertext;
+        return std::unexpected(Error::Unsupported);
+    }
+
+    /**
+     * @brief Authenticates and decrypts a single message with explicit @p nonce and @p aad.
+     * @param aead AEAD algorithm identifier.
+     * @param key 256-bit symmetric encryption key.
+     * @param nonce Algorithm-specific nonce (`24` bytes for `XChaCha20-Poly1305`, `12` for
+     *        `AES-256-GCM`).
+     * @param aad Optional associated data authenticated alongside the ciphertext.
+     * @param ciphertext Input ciphertext + 16-byte authentication tag.
+     * @param out_plaintext Output buffer (must hold `ciphertext.size() - PacketTagBytes`).
+     * @return Exact number of plaintext bytes written, @ref Error::Auth on verification failure,
+     *         or @ref Error::Unsupported.
+     */
+    [[nodiscard]] virtual Result<std::size_t>
+    aead_open(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+              std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+              std::span<const std::uint8_t> ciphertext,
+              std::span<std::uint8_t> out_plaintext) noexcept {
+        (void)aead;
+        (void)key;
+        (void)nonce;
+        (void)aad;
+        (void)ciphertext;
+        (void)out_plaintext;
+        return std::unexpected(Error::Unsupported);
+    }
 };
 
 } // namespace fenc
