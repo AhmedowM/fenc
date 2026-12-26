@@ -178,6 +178,15 @@ class Signer {
     [[nodiscard]] Status unwrap(std::span<const std::uint8_t> pk, Reader& signed_reader,
                                 Writer& out_writer) const noexcept;
 
+    /**
+     * @brief Verifies an embedded signed container (`"FSGE"` v1) without emitting payload bytes.
+     *
+     * Use before streaming @ref unwrap on seekable sources so callers never process
+     * unauthenticated payload bytes (mitigates streaming-before-verify hazards).
+     */
+    [[nodiscard]] Status verify_embedded(std::span<const std::uint8_t> pk,
+                                         Reader& signed_reader) const noexcept;
+
   private:
     SignatureId alg_;
     const Engine& engine_;

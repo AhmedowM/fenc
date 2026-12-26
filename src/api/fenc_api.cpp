@@ -525,6 +525,24 @@ fenc_error fenc_verify_sig_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t*
 #endif
 }
 
+fenc_error fenc_verify_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
+                                       size_t pk_len, fenc_reader signed_stream) {
+    if (ctx == nullptr || pk == nullptr || signed_stream.read == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+#if defined(FENC_C_API_HAS_SIGN)
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    const fenc::sign::Signer signer{static_cast<fenc::SignatureId>(alg), engine};
+    CReaderAdapter r_signed{signed_stream};
+    auto st = signer.verify_embedded({pk, pk_len}, r_signed);
+    return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
+#else
+    (void)alg;
+    (void)pk_len;
+    return record_error(ctx, fenc::Error::Unsupported);
+#endif
+}
+
 size_t fenc_kem_public_key_bytes(fenc_kem_id id) {
 #if defined(FENC_C_API_HAS_MLKEM)
     return fenc::mlkem::public_key_bytes(static_cast<fenc::mlkem::KemId>(id));

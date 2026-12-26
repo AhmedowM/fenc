@@ -509,4 +509,15 @@ Status Signer::unwrap(
     return verify_digest(*spec, pk, digest, sig_buf->span());
 }
 
+Status Signer::verify_embedded(
+    std::span<const std::uint8_t> pk,
+    Reader& signed_reader
+) const noexcept {
+    class NullWriter final : public Writer {
+      public:
+        Status write(std::span<const std::uint8_t>) noexcept override { return {}; }
+    } sink;
+    return unwrap(pk, signed_reader, sink);
+}
+
 } // namespace fenc::sign

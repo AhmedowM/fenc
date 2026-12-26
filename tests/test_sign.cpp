@@ -234,6 +234,40 @@ void test_mlkem_kem_id(fenc::mlkem::KemId id) noexcept {
     check(ss_bad != ss_enc);
 }
 
+void test_verify_embedded() noexcept {
+    auto engine = fenc::Engine::make_default({.backend = fenc::BackendKind::Default});
+    check(engine.has_value());
+    if (!engine.has_value()) {
+        return;
+    }
+    const fenc::sign::Signer signer{fenc::SignatureId::MlDsa44, *engine};
+    std::vector<std::uint8_t> pk(fenc::sign::public_key_bytes(fenc::SignatureId::MlDsa44));
+    auto sk = fenc::SecretBuffer::create(
+        fenc::sign::secret_key_bytes(fenc::SignatureId::MlDsa44), engine->allocator());
+    check(sk.has_value());
+    check(signer.generate_keypair(pk, sk->span()).has_value());
+
+    const std::vector<std::uint8_t> payload = {'h', 'e', 'l', 'l', 'o', '-', 'v', 'e', 'r'};
+    VecReader pr{payload};
+    VecWriter wrapped{};
+    check(signer.wrap(sk->span(), payload.size(), pr, wrapped).has_value());
+
+    VecReader wr{wrapped.data};
+    check(signer.verify_embedded(pk, wr).has_value());
+
+    auto bad = wrapped.data;
+    bad[fenc::sign::EmbeddedHeaderBytes] ^= 0x01U;
+    VecReader br{bad};
+    auto bst = signer.verify_embedded(pk, br);
+    check(!bst.has_value() && bst.error() == fenc::Error::Auth);
+
+    auto ext = wrapped.data;
+    ext.push_back(0x00U);
+    VecReader er{ext};
+    auto est = signer.verify_embedded(pk, er);
+    check(!est.has_value() && est.error() == fenc::Error::Format);
+}
+
 } // namespace
 
 int main() {
@@ -242,6 +276,7 @@ int main() {
     test_algorithm_round_trip(fenc::SignatureId::MlDsa87);
     test_algorithm_round_trip(fenc::SignatureId::SlhDsaSha2_128f);
     test_algorithm_round_trip(fenc::SignatureId::SlhDsaSha2_128s);
+    test_verify_embedded();
     test_secret_array_and_mlkem1024();
     test_mlkem_kem_id(fenc::mlkem::KemId::MlKem512);
     test_mlkem_kem_id(fenc::mlkem::KemId::MlKem768);

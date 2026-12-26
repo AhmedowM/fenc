@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-26
+
+### Added
+- `Signer::verify_embedded(pk, Reader&)` in `include/fenc/sign.hpp` / `src/sign_openssl/sign_openssl.cpp` and `fenc_verify_embedded_stream` in the C11 ABI for two-pass verification of `"FSGE"` v1 containers without emitting unverified payload bytes.
+- Added `test_verify_embedded` in `tests/test_sign.cpp` (valid, tampered payload, trailing byte rejection).
+
 ## [0.18.1] - 2026-12-26
 
 ### Added

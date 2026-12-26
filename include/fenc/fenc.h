@@ -250,6 +250,10 @@ FENC_API fenc_error fenc_sign_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8
 FENC_API fenc_error fenc_verify_sig_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
                                            size_t pk_len, fenc_reader data, fenc_reader sig);
 
+/** @brief Verifies an embedded signed container (`"FSGE"` v1) without emitting payload bytes. */
+FENC_API fenc_error fenc_verify_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
+                                                size_t pk_len, fenc_reader signed_stream);
+
 /** @brief FIPS 203 `ML-KEM` parameter set identifier. */
 typedef enum fenc_kem_id {
     FENC_KEM_ML_KEM_512 = 1,  /**< NIST Level 1. */
