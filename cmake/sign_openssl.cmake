@@ -39,3 +39,21 @@ set_target_properties(fenc_mlkem_openssl PROPERTIES
 )
 
 fenc_apply_cxx_flags(fenc_mlkem_openssl)
+
+add_library(fenc_crypto_openssl STATIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/crypto_openssl/openssl_backend.cpp"
+)
+add_library(fenc::crypto_openssl ALIAS fenc_crypto_openssl)
+
+target_link_libraries(fenc_crypto_openssl
+    PUBLIC
+        fenc::core
+    PRIVATE
+        OpenSSL::Crypto
+)
+
+set_target_properties(fenc_crypto_openssl PROPERTIES
+    POSITION_INDEPENDENT_CODE "${FENC_BUILD_SHARED_C_API}"
+)
+
+fenc_apply_cxx_flags(fenc_crypto_openssl)

@@ -35,6 +35,10 @@ if(TARGET fenc_mlkem_openssl)
     list(APPEND _fenc_install_targets fenc_mlkem_openssl)
     set_target_properties(fenc_mlkem_openssl PROPERTIES EXPORT_NAME mlkem)
 endif()
+if(TARGET fenc_crypto_openssl)
+    list(APPEND _fenc_install_targets fenc_crypto_openssl)
+    set_target_properties(fenc_crypto_openssl PROPERTIES EXPORT_NAME crypto_openssl)
+endif()
 if(TARGET fenc_compress)
     list(APPEND _fenc_install_targets fenc_compress)
     set_target_properties(fenc_compress PROPERTIES EXPORT_NAME compress)
@@ -125,6 +129,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "envelope.hpp" EXCLUDE
     PATTERN "sign.hpp" EXCLUDE
     PATTERN "mlkem.hpp" EXCLUDE
+    PATTERN "openssl_backend.hpp" EXCLUDE
     PATTERN "compress.hpp" EXCLUDE
     PATTERN "ecc.hpp" EXCLUDE
 )
@@ -155,6 +160,12 @@ endif()
 
 if(TARGET fenc_mlkem_openssl)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/mlkem.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
+    )
+endif()
+
+if(TARGET fenc_crypto_openssl)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/openssl_backend.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()

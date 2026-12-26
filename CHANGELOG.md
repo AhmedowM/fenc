@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-26
+
+### Added
+- Native OpenSSL 3.5+ `CryptoPort` backend (`fenc::crypto_openssl`, `include/fenc/openssl_backend.hpp`, `src/crypto_openssl/openssl_backend.cpp`) implementing `AES-256-GCM` streaming AEAD (`AeadId::Aes256Gcm = 2`), `Argon2id` KDF (`EVP_KDF` with pre-allocation `max_mem_kib` enforcement), and `BLAKE2b-256` hashing (`EVP_MD`).
+- Added `test_openssl_backend` verifying RFC 7693 `BLAKE2b-256` KAT, `AES-256-GCM` streaming round-trips (0B, 42B, multi-chunk), tamper rejection, and `Argon2id` `max_mem_kib` enforcement.
+
 ## [0.16.2] - 2026-12-26
 
 ### Added

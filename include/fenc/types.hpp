@@ -32,7 +32,7 @@ enum class KeyMode : std::uint8_t {
  */
 enum class AeadId : std::uint8_t {
     XChaCha20Poly1305 = 1, ///< `secretstream_xchacha20poly1305` (256-bit key, 192-bit nonce).
-    // Aes256Gcm = 2, // Reserved for optional hardware-accelerated backend.
+    Aes256Gcm = 2,         ///< `AES-256-GCM` streaming AEAD (256-bit key, 96-bit nonce).
 };
 
 /**
