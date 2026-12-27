@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **C11 ABI optional module wiring (`CMakeLists.txt`, `tools/amalgamate.py`):** Moved `include(c_api)` after all optional library targets (`envelope`, `sign_openssl`, `compress`, `ecc`, `seekable`) so `FENC_C_API_HAS_{SIGN,MLKEM,ENVELOPE,COMPRESS,ECC}` are properly defined when building `fenc::c_api` (`fenc.dll` / `libfenc.so` / `libfenc.dylib`) and in amalgamated builds.
 - Added strict `FENC_TEST_EXPECT_*` assertions to `cmake/tests.cmake` and `tests/test_c_api.c` so `test_c_api` verifies optional C11 ABI modules are live whenever enabled at configure time.
+- **Shared C API zstd linkage (`cmake/compress.cmake`):** Preferred `zstd::libzstd_shared` over `zstd::libzstd_static` when `FENC_BUILD_SHARED_C_API=ON` or `BUILD_SHARED_LIBS=ON` so platforms whose system `libzstd.a` lacks `-fPIC` (e.g., Linux arm64) link `libfenc.so` cleanly.
+- **Amalgamated multi-backend build (`src/crypto_sodium/sodium_backend.cpp`, `src/crypto_openssl/openssl_backend.cpp`):** Scoped internal backend helpers into `sodium_detail` / `openssl_detail` sub-namespaces so `HandleDeleterCtx` and `make_handle` no longer collide in single-TU `amalgamate.py` builds when both `FENC_WITH_SODIUM` and `FENC_WITH_OPENSSL` are defined.
 
 ## [0.21.3] - 2026-12-27
 

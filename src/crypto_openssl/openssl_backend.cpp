@@ -25,6 +25,7 @@
 namespace fenc {
 
 namespace {
+namespace openssl_detail {
 
 constexpr std::size_t GcmNonceBytes = 12U;
 constexpr std::size_t GcmTagBytes = 16U;
@@ -701,10 +702,11 @@ class OpenSslCryptoPort final : public CryptoPort {
     }
 };
 
+} // namespace openssl_detail
 } // namespace
 
 Result<CryptoPort*> OpenSslBackend::get() noexcept {
-    static OpenSslCryptoPort instance{};
+    static openssl_detail::OpenSslCryptoPort instance{};
     return &instance;
 }
 

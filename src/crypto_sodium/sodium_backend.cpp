@@ -17,6 +17,7 @@
 namespace fenc {
 
 namespace {
+namespace sodium_detail {
 
 static_assert(crypto_secretstream_xchacha20poly1305_KEYBYTES == limits::KeyBytes,
               "libsodium secretstream key size mismatch");
@@ -530,6 +531,7 @@ public:
     }
 };
 
+} // namespace sodium_detail
 } // namespace
 
 Result<CryptoPort*> Backend::get_default(const BackendConfig& cfg) noexcept {
@@ -539,14 +541,14 @@ Result<CryptoPort*> Backend::get_default(const BackendConfig& cfg) noexcept {
     if (sodium_init() < 0) {
         return std::unexpected(Error::Internal);
     }
-    static SodiumCryptoPort instance{};
+    static sodium_detail::SodiumCryptoPort instance{};
     return &instance;
 }
 
 AllocatorPort Allocator::system() noexcept {
     return AllocatorPort{
-        .alloc = &std_alloc,
-        .free = &std_free,
+        .alloc = &sodium_detail::std_alloc,
+        .free = &sodium_detail::std_free,
         .ctx = nullptr,
     };
 }

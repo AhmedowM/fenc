@@ -5,6 +5,12 @@ find_package(zstd CONFIG QUIET)
 if(TARGET zstd::libzstd)
     set(_fenc_zstd_target zstd::libzstd)
     set(_fenc_zstd_mode "config")
+elseif((FENC_BUILD_SHARED_C_API OR BUILD_SHARED_LIBS) AND TARGET zstd::libzstd_shared)
+    # When linking into a shared library (e.g. libfenc.so), prefer the shared
+    # zstd target so platforms whose system libzstd.a lacks -fPIC (e.g. Ubuntu
+    # aarch64) link cleanly.
+    set(_fenc_zstd_target zstd::libzstd_shared)
+    set(_fenc_zstd_mode "config")
 elseif(TARGET zstd::libzstd_static)
     set(_fenc_zstd_target zstd::libzstd_static)
     set(_fenc_zstd_mode "config")
