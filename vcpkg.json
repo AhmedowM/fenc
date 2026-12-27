@@ -1,9 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "fenc",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Misuse-resistant, PQ-ready C++23 streaming encryption library",
-  "builtin-baseline": "9818f30a97c7d9a6e00fc86708cd065773d16ec8",
+  "builtin-baseline": "d7d5eee2611cd25a114e65ac4d148738f206be81",
   "dependencies": [
     "libsodium"
   ],

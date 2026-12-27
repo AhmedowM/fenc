@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -11,9 +10,9 @@ permissions:
   contents: read
 
 env:
-  LIBSODIUM_VERSION: "1.0.22"
-  LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz"
-  LIBSODIUM_SHA256: "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349"
+  LIBSODIUM_VERSION: "1.0.23"
+  LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.23.tar.gz"
+  LIBSODIUM_SHA256: "7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4"
   OPENSSL_VERSION: "3.5.10"
   OPENSSL_URL: "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz"
   OPENSSL_SHA256: "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
@@ -38,7 +37,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make perl libzstd-dev
       - name: Cache OpenSSL ${{ env.OPENSSL_VERSION }}
         id: cache-openssl
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /opt/openssl-3.5
           key: openssl-${{ env.OPENSSL_VERSION }}-linux-${{ matrix.arch }}
@@ -53,19 +52,27 @@ jobs:
           make -j"$(nproc)"
           sudo make install_sw
           rm -rf "openssl-${OPENSSL_VERSION}" openssl.tar.gz
-      - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
+      - name: Cache libsodium ${{ env.LIBSODIUM_VERSION }}
+        id: cache-sodium
+        uses: actions/cache@v6
+        with:
+          path: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}
+          key: libsodium-${{ env.LIBSODIUM_VERSION }}-linux-${{ matrix.arch }}
+      - name: Build libsodium ${{ env.LIBSODIUM_VERSION }} (for X-Wing PQ KEM)
+        if: steps.cache-sodium.outputs.cache-hit != 'true'
         run: |
           curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
           echo "${LIBSODIUM_SHA256}  libsodium.tar.gz" | sha256sum -c -
           tar -xzf libsodium.tar.gz
           cd "libsodium-${LIBSODIUM_VERSION}"
-          ./configure --prefix=/usr/local --disable-soname-versions
+          ./configure --prefix=/opt/libsodium-${{ env.LIBSODIUM_VERSION }} --disable-soname-versions
           make -j"$(nproc)"
           sudo make install
-          sudo ldconfig
+          rm -rf "libsodium-${LIBSODIUM_VERSION}" libsodium.tar.gz
       - name: Configure, build, test & install
         env:
-          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:/usr/local/lib
+          PKG_CONFIG_PATH: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib/pkgconfig
+          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:/opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib
         run: |
           cmake --preset dev -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR=/opt/openssl-3.5
           cmake --build --preset dev
@@ -73,11 +80,11 @@ jobs:
           cmake --install build/dev --prefix "${{ runner.temp }}/fenc-install"
       - name: Build & run downstream examples
         env:
-          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:${{ runner.temp }}/fenc-install/lib:/usr/local/lib
+          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:${{ runner.temp }}/fenc-install/lib:/opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib
         run: |
           cmake -S examples -B "${{ runner.temp }}/fenc-examples" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="${{ runner.temp }}/fenc-install;/opt/openssl-3.5"
+            -DCMAKE_PREFIX_PATH="${{ runner.temp }}/fenc-install;/opt/openssl-3.5;/opt/libsodium-${{ env.LIBSODIUM_VERSION }}"
           cmake --build "${{ runner.temp }}/fenc-examples"
           ctest --test-dir "${{ runner.temp }}/fenc-examples" --output-on-failure
 
@@ -125,9 +132,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Cache vcpkg binary archives
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-archives
+          key: vcpkg-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json') }}
       - name: Ensure vcpkg registry matches pinned baseline
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path "${{ runner.temp }}/vcpkg-archives" | Out-Null
           $root = $env:VCPKG_INSTALLATION_ROOT
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           if ((git -C $root rev-parse --is-shallow-repository) -eq 'true') {
@@ -140,6 +153,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Configure, build, test & install
         shell: pwsh
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/vcpkg-archives,readwrite
         run: |
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           $prefix = "${{ runner.temp }}/fenc-install"
@@ -217,7 +232,14 @@ jobs:
           fetch-depth: 0
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make
+      - name: Cache libsodium for Android (${{ matrix.abi }})
+        id: cache-sodium-android
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/sodium-prefix
+          key: libsodium-${{ env.LIBSODIUM_VERSION }}-android-${{ matrix.abi }}-api26
       - name: Build libsodium for Android (${{ matrix.abi }})
+        if: steps.cache-sodium-android.outputs.cache-hit != 'true'
         run: |
           TOOLCHAIN="${ANDROID_NDK_LATEST_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
           export PATH="${TOOLCHAIN}/bin:${PATH}"
@@ -249,7 +271,8 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=${{ matrix.abi }} \
             -DANDROID_PLATFORM=android-26 \
-            -DCMAKE_PREFIX_PATH="${PWD}/build/android-${{ matrix.abi }}-install"
+            -DCMAKE_FIND_ROOT_PATH="${PWD}/build/android-${{ matrix.abi }}-install" \
+            -Dfenc_DIR="${PWD}/build/android-${{ matrix.abi }}-install/lib/cmake/fenc"
           cmake --build build/android-jni-${{ matrix.abi }}
 
   wasm:
@@ -262,7 +285,14 @@ jobs:
       - uses: mymindstorm/setup-emsdk@v16
       - name: Install pkg-config
         run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make
+      - name: Cache libsodium for Emscripten
+        id: cache-sodium-wasm
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/sodium-prefix
+          key: libsodium-${{ env.LIBSODIUM_VERSION }}-wasm32
       - name: Build libsodium for Emscripten
+        if: steps.cache-sodium-wasm.outputs.cache-hit != 'true'
         run: |
           curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
           echo "${LIBSODIUM_SHA256}  libsodium.tar.gz" | sha256sum -c -

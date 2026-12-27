@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  LIBSODIUM_VERSION: "1.0.22"
-  LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz"
-  LIBSODIUM_SHA256: "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349"
+  LIBSODIUM_VERSION: "1.0.23"
+  LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.23.tar.gz"
+  LIBSODIUM_SHA256: "7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4"
 
 jobs:
   sanitizers:
@@ -27,20 +27,29 @@ jobs:
           fetch-depth: 0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make clang
-      - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
+      - name: Cache libsodium ${{ env.LIBSODIUM_VERSION }}
+        id: cache-sodium
+        uses: actions/cache@v6
+        with:
+          path: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}
+          key: libsodium-${{ env.LIBSODIUM_VERSION }}-linux-x86_64
+      - name: Build libsodium ${{ env.LIBSODIUM_VERSION }} (for X-Wing PQ KEM)
+        if: steps.cache-sodium.outputs.cache-hit != 'true'
         run: |
           curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
           echo "${LIBSODIUM_SHA256}  libsodium.tar.gz" | sha256sum -c -
           tar -xzf libsodium.tar.gz
           cd "libsodium-${LIBSODIUM_VERSION}"
-          ./configure --prefix=/usr/local --disable-soname-versions
+          ./configure --prefix=/opt/libsodium-${{ env.LIBSODIUM_VERSION }} --disable-soname-versions
           make -j"$(nproc)"
           sudo make install
-          sudo ldconfig
+          rm -rf "libsodium-${LIBSODIUM_VERSION}" libsodium.tar.gz
       - name: Configure, build & test (${{ matrix.preset }})
         env:
           CC: clang
           CXX: clang++
+          PKG_CONFIG_PATH: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib/pkgconfig
+          LD_LIBRARY_PATH: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib
         run: |
           cmake --preset ${{ matrix.preset }} -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF -DFENC_BUILD_SEEKABLE=ON
           cmake --build --preset ${{ matrix.preset }}
@@ -55,20 +64,29 @@ jobs:
           fetch-depth: 0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build pkg-config curl make clang
-      - name: Build libsodium 1.0.22 (for X-Wing PQ KEM)
+      - name: Cache libsodium ${{ env.LIBSODIUM_VERSION }}
+        id: cache-sodium
+        uses: actions/cache@v6
+        with:
+          path: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}
+          key: libsodium-${{ env.LIBSODIUM_VERSION }}-linux-x86_64
+      - name: Build libsodium ${{ env.LIBSODIUM_VERSION }} (for X-Wing PQ KEM)
+        if: steps.cache-sodium.outputs.cache-hit != 'true'
         run: |
           curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
           echo "${LIBSODIUM_SHA256}  libsodium.tar.gz" | sha256sum -c -
           tar -xzf libsodium.tar.gz
           cd "libsodium-${LIBSODIUM_VERSION}"
-          ./configure --prefix=/usr/local --disable-soname-versions
+          ./configure --prefix=/opt/libsodium-${{ env.LIBSODIUM_VERSION }} --disable-soname-versions
           make -j"$(nproc)"
           sudo make install
-          sudo ldconfig
+          rm -rf "libsodium-${LIBSODIUM_VERSION}" libsodium.tar.gz
       - name: Configure & build (fuzz preset)
         env:
           CC: clang
           CXX: clang++
+          PKG_CONFIG_PATH: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib/pkgconfig
+          LD_LIBRARY_PATH: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib
         run: |
           cmake --preset fuzz -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
           cmake --build --preset fuzz
