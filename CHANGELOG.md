@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-27
+
+### Security
+- **SEC-01 (`fenc::seekable`):** Always emit 1 authenticated 0-byte chunk for empty `"FSK2"` containers (`chunk_count(0, chunk_size) == 1`) so the 64-byte header and symmetric key are always authenticated, preventing unauthenticated empty-container forgery/truncation.
+- **SEC-02 (`fenc::seekable`):** Added `total_plaintext_bytes <= SIZE_MAX` and checked `chunk_offset` arithmetic guards in `SeekableContainer::decrypt_chunk` / `decrypt_buffer` (prevents 64-to-32-bit `size_t` truncation on 32-bit platforms) and replaced `std::vector<std::thread>` with stack-allocated `std::array<std::thread, MaxThreads - 1>`. Also zero `out_plain` on decryption failure.
+- **SEC-03 (`fenc::crypto_sodium`, `fenc::crypto_openssl`):** Replaced double-allocated `make_handle` with a single `std::align`-aligned allocation respecting over-aligned types (`alignof(SodiumHashState) == 64`), eliminating alignment UB and halving backend handle allocations.
+- **SEC-05 (`fenc::core`, `fenc::compress`, CLI):** Added pre-auth Argon2id upper bounds `limits::MaxKdfMemKiB` (`64 GiB`), `limits::MaxKdfIterations` (`64`), and `limits::MaxKdfParallelism` (`16`) in `validate_header` and both crypto backends, plus `ZSTD_d_windowLogMax = 23` (8 MiB cap) in `fenc::compress::decompress_stream` and CLI zstd decompression.
+- **SEC-06 (`fenc::sign`):** Upgraded `ML-DSA-65` pre-hash from `BLAKE2b-256` to `BLAKE2b-384` (192-bit collision resistance, NIST Level 3) and `ML-DSA-87` pre-hash to `BLAKE2b-512` (256-bit collision resistance, NIST Level 5), and cleansed stack I/O buffers in `sign_openssl.cpp`.
+- **SEC-09 (`fenc::crypto_sodium`):** Explicitly rejected `secretstream` tags other than `TAG_MESSAGE` and `TAG_FINAL` (`Error::Format`) and enforced `finalized_` latches on `SodiumStreamEncryptor` / `SodiumStreamDecryptor`.
+- **SEC-12 (`src/common/wire.hpp`, `src/compress/`, `src/crypto_sodium/`):** Added `*got > remaining` bounds checks on `Reader::read` calls in `wire::read_exact` and `compress.cpp`, and guarded empty-span pointers passed to libsodium C functions against `nullptr`.
+
 ## [0.21.0] - 2026-12-27
 
 ### Added

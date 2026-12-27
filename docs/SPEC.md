@@ -30,8 +30,8 @@
 | 10 | 2 | `flags` | `0x0000` (must be zero in v1) |
 | 12 | 4 | `chunk_size` | `u32` LE plaintext record size (`65536` .. `8388608`, default `1048576`) |
 | 16 | 4 | `kdf_m_kib` | `u32` LE Argon2id memory in KiB (`8192` .. `67108864` [64 GiB] in Password mode; `0` otherwise) |
-| 20 | 4 | `kdf_t` | `u32` LE Argon2id iterations (`0` in Raw Key mode) |
-| 24 | 4 | `kdf_p` | `u32` LE Argon2id parallelism (`0` in Raw Key mode) |
+| 20 | 4 | `kdf_t` | `u32` LE Argon2id iterations (`1` .. `64` in Password mode; `0` otherwise) |
+| 24 | 4 | `kdf_p` | `u32` LE Argon2id parallelism (`1` .. `16` in Password mode; `0` otherwise) |
 | 28 | 16 | `salt` | Random 128-bit salt (all zeros in Raw Key mode) |
 | 44 | 20 | `reserved` | Must be zero in v1 |
 

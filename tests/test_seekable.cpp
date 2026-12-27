@@ -75,13 +75,38 @@ void test_aead(const fenc::Engine& engine, fenc::AeadId aead) noexcept {
             check(!sw_st.has_value() && sw_st.error() == fenc::Error::Auth);
         }
 
-        // Wrong key & trailing byte rejection.
+        // Wrong key & trailing byte rejection (including 0-byte containers).
         auto wrong_key = key;
         wrong_key[0] ^= 0xFFU;
-        if (n > 0U) {
+        {
             std::vector<std::uint8_t> bad_pt(sz);
             auto wk_st = sc.decrypt_buffer(wrong_key, ct, bad_pt, 1U);
             check(!wk_st.has_value() && wk_st.error() == fenc::Error::Auth);
+        }
+        // Forged bare 64-byte empty header without authenticated chunk must be rejected.
+        if (sz == 0U) {
+            std::vector<std::uint8_t> bare_hdr(
+                ct.begin(), ct.begin() + static_cast<std::ptrdiff_t>(fenc::seekable::HeaderBytes));
+            std::vector<std::uint8_t> bad_pt{};
+            auto bare_st = sc.decrypt_buffer(wrong_key, bare_hdr, bad_pt, 1U);
+            check(!bare_st.has_value() && bare_st.error() == fenc::Error::Format);
+        }
+        // Multi-chunk tamper on chunk 1 must wipe already-decrypted chunk 0 in out_plain.
+        if (n >= 2U) {
+            auto bad_ct = ct;
+            const std::size_t off1 = fenc::seekable::SeekableContainer::chunk_offset(1U, Chunk);
+            bad_ct[off1 + fenc::seekable::ChunkOverheadBytes] ^= 0x5AU;
+            std::vector<std::uint8_t> bad_pt(sz, 0xCCU);
+            auto t_st = sc.decrypt_buffer(key, bad_ct, bad_pt, 2U);
+            check(!t_st.has_value() && t_st.error() == fenc::Error::Auth);
+            bool all_wiped = true;
+            for (const auto b : bad_pt) {
+                if (b != 0U) {
+                    all_wiped = false;
+                    break;
+                }
+            }
+            check(all_wiped);
         }
         auto ext = ct;
         ext.push_back(0x00U);

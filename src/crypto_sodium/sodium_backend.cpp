@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 #include <new>
 
 namespace fenc {
@@ -52,17 +53,28 @@ void std_free(void*, void* ptr, std::size_t) noexcept {
 
 struct HandleDeleterCtx {
     AllocatorPort alloc{};
+    void* base_ptr = nullptr;
+    std::size_t alloc_size = 0U;
 };
+
+constexpr unsigned char EmptyByte = 0U;
+
+[[nodiscard]] const unsigned char* nonnull_ro(std::span<const std::uint8_t> s) noexcept {
+    return s.empty() ? &EmptyByte : s.data();
+}
 
 template <typename T, typename Base>
 void destroy_with_alloc(void* ctx, Base* obj) noexcept {
+    auto* del_ctx = static_cast<HandleDeleterCtx*>(ctx);
+    const AllocatorPort alloc = del_ctx->alloc;
+    void* base_ptr = del_ctx->base_ptr;
+    const std::size_t alloc_size = del_ctx->alloc_size;
     auto* typed = static_cast<T*>(obj);
-    const AllocatorPort alloc = static_cast<HandleDeleterCtx*>(ctx)->alloc;
     typed->~T();
     // Best-effort wipe before freeing backend object memory.
     sodium_memzero(typed, sizeof(T));
-    alloc.free(alloc.ctx, typed, sizeof(T));
-    alloc.free(alloc.ctx, ctx, sizeof(HandleDeleterCtx));
+    del_ctx->~HandleDeleterCtx();
+    alloc.free(alloc.ctx, base_ptr, alloc_size);
 }
 
 template <typename T, typename Base, typename... Args>
@@ -70,16 +82,28 @@ template <typename T, typename Base, typename... Args>
     if (!alloc.is_valid()) {
         return std::unexpected(Error::Usage);
     }
-    void* ctx_mem = alloc.alloc(alloc.ctx, sizeof(HandleDeleterCtx));
+    constexpr std::size_t CtxAlign = alignof(HandleDeleterCtx);
+    constexpr std::size_t ObjAlign = alignof(T);
+    const std::size_t total = sizeof(HandleDeleterCtx) + CtxAlign + sizeof(T) + ObjAlign;
+    void* raw = alloc.alloc(alloc.ctx, total);
+    if (raw == nullptr) {
+        return std::unexpected(Error::NoMem);
+    }
+    void* cur = raw;
+    std::size_t space = total;
+    void* ctx_mem = std::align(CtxAlign, sizeof(HandleDeleterCtx), cur, space);
     if (ctx_mem == nullptr) {
-        return std::unexpected(Error::NoMem);
+        alloc.free(alloc.ctx, raw, total);
+        return std::unexpected(Error::Internal);
     }
-    void* obj_mem = alloc.alloc(alloc.ctx, sizeof(T));
+    cur = static_cast<std::uint8_t*>(ctx_mem) + sizeof(HandleDeleterCtx);
+    space -= sizeof(HandleDeleterCtx);
+    void* obj_mem = std::align(ObjAlign, sizeof(T), cur, space);
     if (obj_mem == nullptr) {
-        alloc.free(alloc.ctx, ctx_mem, sizeof(HandleDeleterCtx));
-        return std::unexpected(Error::NoMem);
+        alloc.free(alloc.ctx, raw, total);
+        return std::unexpected(Error::Internal);
     }
-    auto* del_ctx = new (ctx_mem) HandleDeleterCtx{alloc};
+    auto* del_ctx = new (ctx_mem) HandleDeleterCtx{alloc, raw, total};
     auto* obj = new (obj_mem) T(std::forward<Args>(args)...);
     return OwnedHandle<Base>(obj, &destroy_with_alloc<T, Base>, del_ctx);
 }
@@ -143,6 +167,9 @@ public:
         bool is_final,
         std::span<std::uint8_t> out_ciphertext
     ) noexcept override {
+        if (finalized_) {
+            return std::unexpected(Error::Usage);
+        }
         if (plaintext.size() > std::numeric_limits<std::size_t>::max() - limits::AeadTagBytes) {
             return std::unexpected(Error::Format);
         }
@@ -155,16 +182,20 @@ public:
                                       : crypto_secretstream_xchacha20poly1305_TAG_MESSAGE;
         unsigned long long ct_len = 0;
         if (crypto_secretstream_xchacha20poly1305_push(
-                &state_, out_ciphertext.data(), &ct_len, plaintext.data(), plaintext.size(),
-                aad.data(), aad.size(), tag
+                &state_, out_ciphertext.data(), &ct_len, nonnull_ro(plaintext), plaintext.size(),
+                aad.empty() ? nullptr : aad.data(), aad.size(), tag
             ) != 0) {
             return std::unexpected(Error::Internal);
+        }
+        if (is_final) {
+            finalized_ = true;
         }
         return static_cast<std::size_t>(ct_len);
     }
 
 private:
     crypto_secretstream_xchacha20poly1305_state state_{};
+    bool finalized_ = false;
 };
 
 class SodiumStreamDecryptor final : public StreamDecryptor {
@@ -190,6 +221,9 @@ public:
         std::span<std::uint8_t> out_plaintext,
         bool& out_is_final
     ) noexcept override {
+        if (finalized_) {
+            return std::unexpected(Error::Format);
+        }
         if (ciphertext.size() < limits::AeadTagBytes) {
             return std::unexpected(Error::Auth);
         }
@@ -197,20 +231,36 @@ public:
         if (out_plaintext.size() < max_pt) {
             return std::unexpected(Error::NoMem);
         }
+        unsigned char dummy_out = 0U;
+        unsigned char* pt_ptr = max_pt == 0U ? &dummy_out : out_plaintext.data();
         unsigned long long pt_len = 0;
         unsigned char tag = 0;
         if (crypto_secretstream_xchacha20poly1305_pull(
-                &state_, out_plaintext.data(), &pt_len, &tag, ciphertext.data(), ciphertext.size(),
-                aad.data(), aad.size()
+                &state_, pt_ptr, &pt_len, &tag, ciphertext.data(), ciphertext.size(),
+                aad.empty() ? nullptr : aad.data(), aad.size()
             ) != 0) {
+            if (max_pt > 0U) {
+                sodium_memzero(out_plaintext.data(), max_pt);
+            }
             return std::unexpected(Error::Auth);
         }
+        if (tag != crypto_secretstream_xchacha20poly1305_TAG_MESSAGE &&
+            tag != crypto_secretstream_xchacha20poly1305_TAG_FINAL) {
+            if (pt_len > 0ULL && max_pt > 0U) {
+                sodium_memzero(out_plaintext.data(), static_cast<std::size_t>(pt_len));
+            }
+            return std::unexpected(Error::Format);
+        }
         out_is_final = (tag == crypto_secretstream_xchacha20poly1305_TAG_FINAL);
+        if (out_is_final) {
+            finalized_ = true;
+        }
         return static_cast<std::size_t>(pt_len);
     }
 
 private:
     crypto_secretstream_xchacha20poly1305_state state_{};
+    bool finalized_ = false;
 };
 
 class SodiumCryptoPort final : public CryptoPort {
@@ -242,6 +292,10 @@ public:
             // libsodium's crypto_pwhash uses p=1 (Argon2id13 standard interface).
             return std::unexpected(Error::Unsupported);
         }
+        if (params.mem_kib > limits::MaxKdfMemKiB ||
+            params.iterations > limits::MaxKdfIterations) {
+            return std::unexpected(Error::Format);
+        }
         if (max_mem_kib > 0U && params.mem_kib > max_mem_kib) {
             return std::unexpected(Error::NoMem);
         }
@@ -255,9 +309,11 @@ public:
         if (mem_bytes < crypto_pwhash_MEMLIMIT_MIN || params.iterations < crypto_pwhash_OPSLIMIT_MIN) {
             return std::unexpected(Error::Format);
         }
+        const char* pw_ptr =
+            password.empty() ? "" : reinterpret_cast<const char*>(password.data());
         const int rc = crypto_pwhash(
             out_key.data(), out_key.size(),
-            reinterpret_cast<const char*>(password.data()), password.size(),
+            pw_ptr, password.size(),
             salt.data(),
             static_cast<unsigned long long>(params.iterations),
             mem_bytes,
@@ -414,7 +470,7 @@ public:
         unsigned long long ct_len = 0ULL;
         if (crypto_aead_xchacha20poly1305_ietf_encrypt(
                 out_ciphertext.data(), &ct_len,
-                plaintext.data(), plaintext.size(),
+                nonnull_ro(plaintext), plaintext.size(),
                 aad.empty() ? nullptr : aad.data(), aad.size(),
                 nullptr, nonce.data(), key.data()
             ) != 0) {
@@ -455,9 +511,11 @@ public:
         if (out_plaintext.size() < pt_len) {
             return std::unexpected(Error::NoMem);
         }
+        unsigned char dummy_out = 0U;
+        unsigned char* pt_ptr = pt_len == 0U ? &dummy_out : out_plaintext.data();
         unsigned long long out_len = 0ULL;
         if (crypto_aead_xchacha20poly1305_ietf_decrypt(
-                out_plaintext.data(), &out_len,
+                pt_ptr, &out_len,
                 nullptr,
                 ciphertext.data(), ciphertext.size(),
                 aad.empty() ? nullptr : aad.data(), aad.size(),

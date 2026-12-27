@@ -3,8 +3,11 @@
 #include "../common/wire.hpp"
 #include "ossl_util.hpp"
 
+#include <openssl/core_names.h>
+#include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/opensslv.h>
+#include <openssl/params.h>
 
 #if OPENSSL_VERSION_NUMBER < 0x30500000L
 #error "fenc_sign_openssl requires native OpenSSL 3.5+ for FIPS 204/205 PQ signature support"
@@ -35,9 +38,84 @@ struct AlgSpec {
     std::array<std::uint8_t, 4> magic{};
     std::span<const std::uint8_t> detached_domain{};
     std::span<const std::uint8_t> embedded_domain{};
+    std::size_t digest_bytes = 0U;
     std::size_t pk_bytes = 0U;
     std::size_t sk_bytes = 0U;
     std::size_t sig_bytes = 0U;
+};
+
+constexpr std::size_t MaxPrehashDigestBytes = 64U;
+
+struct MdDeleter {
+    void operator()(EVP_MD* p) const noexcept {
+        if (p != nullptr) {
+            EVP_MD_free(p);
+        }
+    }
+};
+
+class Blake2bHasher {
+  public:
+    Blake2bHasher() noexcept = default;
+    Blake2bHasher(const Blake2bHasher&) = delete;
+    Blake2bHasher& operator=(const Blake2bHasher&) = delete;
+
+    [[nodiscard]] Status init(std::size_t digest_bytes) noexcept {
+        digest_bytes_ = digest_bytes;
+        md_ = UniquePtr<EVP_MD, MdDeleter>{EVP_MD_fetch(nullptr, "BLAKE2b512", nullptr)};
+        if (!md_) {
+            return std::unexpected(Error::Internal);
+        }
+        ctx_ = UniquePtr<EVP_MD_CTX, MdCtxDeleter>{EVP_MD_CTX_new()};
+        if (!ctx_) {
+            return std::unexpected(Error::NoMem);
+        }
+        std::size_t out_len = digest_bytes_;
+        const OSSL_PARAM params[] = {
+            OSSL_PARAM_construct_size_t(OSSL_DIGEST_PARAM_SIZE, &out_len),
+            OSSL_PARAM_construct_end(),
+        };
+        if (EVP_DigestInit_ex2(ctx_.get(), md_.get(), params) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
+        return {};
+    }
+
+    [[nodiscard]] Status update(std::span<const std::uint8_t> data) noexcept {
+        if (data.empty()) {
+            return {};
+        }
+        if (EVP_DigestUpdate(ctx_.get(), data.data(), data.size()) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
+        return {};
+    }
+
+    [[nodiscard]] Status finalize(std::span<std::uint8_t> out_digest) noexcept {
+        if (out_digest.size() != digest_bytes_) {
+            return std::unexpected(Error::Internal);
+        }
+        unsigned int out_len = 0U;
+        if (EVP_DigestFinal_ex(ctx_.get(), out_digest.data(), &out_len) <= 0 ||
+            out_len != digest_bytes_) {
+            return std::unexpected(Error::Internal);
+        }
+        return {};
+    }
+
+  private:
+    std::size_t digest_bytes_ = 0U;
+    UniquePtr<EVP_MD, MdDeleter> md_{};
+    UniquePtr<EVP_MD_CTX, MdCtxDeleter> ctx_{};
+};
+
+struct CleanseGuard {
+    std::span<std::uint8_t> buf;
+    ~CleanseGuard() noexcept {
+        if (!buf.empty()) {
+            OPENSSL_cleanse(buf.data(), buf.size());
+        }
+    }
 };
 
 constexpr std::array<std::uint8_t, 16> MlDsaDetachedDomain = {
@@ -87,6 +165,7 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
             .magic = MlDsa44Magic,
             .detached_domain = MlDsa44DetachedDomain,
             .embedded_domain = MlDsa44EmbeddedDomain,
+            .digest_bytes = 32U,
             .pk_bytes = MlDsa44PublicKeyBytes,
             .sk_bytes = MlDsa44SecretKeyBytes,
             .sig_bytes = MlDsa44SignatureBytes,
@@ -97,6 +176,7 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
             .magic = Magic,
             .detached_domain = MlDsaDetachedDomain,
             .embedded_domain = MlDsaEmbeddedDomain,
+            .digest_bytes = 48U,
             .pk_bytes = MlDsa65PublicKeyBytes,
             .sk_bytes = MlDsa65SecretKeyBytes,
             .sig_bytes = MlDsa65SignatureBytes,
@@ -107,6 +187,7 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
             .magic = MlDsa87Magic,
             .detached_domain = MlDsa87DetachedDomain,
             .embedded_domain = MlDsa87EmbeddedDomain,
+            .digest_bytes = 64U,
             .pk_bytes = MlDsa87PublicKeyBytes,
             .sk_bytes = MlDsa87SecretKeyBytes,
             .sig_bytes = MlDsa87SignatureBytes,
@@ -117,6 +198,7 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
             .magic = SlhDsaMagic,
             .detached_domain = SlhDsaDetachedDomain,
             .embedded_domain = SlhDsaEmbeddedDomain,
+            .digest_bytes = 32U,
             .pk_bytes = SlhDsa128fPublicKeyBytes,
             .sk_bytes = SlhDsa128fSecretKeyBytes,
             .sig_bytes = SlhDsa128fSignatureBytes,
@@ -127,6 +209,7 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
             .magic = SlhDsa128sMagic,
             .detached_domain = SlhDsa128sDetachedDomain,
             .embedded_domain = SlhDsa128sEmbeddedDomain,
+            .digest_bytes = 32U,
             .pk_bytes = SlhDsa128sPublicKeyBytes,
             .sk_bytes = SlhDsa128sSecretKeyBytes,
             .sig_bytes = SlhDsa128sSignatureBytes,
@@ -137,20 +220,19 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
 }
 
 [[nodiscard]] Status hash_stream_with_domain(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
     std::span<const std::uint8_t> domain,
     Reader& reader,
-    std::span<std::uint8_t, limits::DigestBytes> out_digest
+    std::span<std::uint8_t> out_digest
 ) noexcept {
-    auto hasher = crypto.create_blake2b_256(alloc);
-    if (!hasher.has_value()) {
-        return std::unexpected(hasher.error());
+    Blake2bHasher hasher;
+    if (auto st = hasher.init(out_digest.size()); !st.has_value()) {
+        return st;
     }
-    if (auto st = (*hasher)->update(domain); !st.has_value()) {
+    if (auto st = hasher.update(domain); !st.has_value()) {
         return st;
     }
     std::array<std::uint8_t, IoChunkBytes> buf{};
+    CleanseGuard buf_guard{buf};
     for (;;) {
         auto got = reader.read(buf);
         if (!got.has_value()) {
@@ -159,18 +241,21 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
         if (*got == 0U) {
             break;
         }
-        if (auto st = (*hasher)->update(std::span<const std::uint8_t>{buf.data(), *got});
+        if (*got > buf.size()) {
+            return std::unexpected(Error::Io);
+        }
+        if (auto st = hasher.update(std::span<const std::uint8_t>{buf.data(), *got});
             !st.has_value()) {
             return st;
         }
     }
-    return (*hasher)->finalize(out_digest);
+    return hasher.finalize(out_digest);
 }
 
 [[nodiscard]] Status sign_digest(
     const AlgSpec& spec,
     std::span<const std::uint8_t> sk,
-    std::span<const std::uint8_t, limits::DigestBytes> digest,
+    std::span<const std::uint8_t> digest,
     std::span<std::uint8_t> out_sig
 ) noexcept {
     if (sk.size() != spec.sk_bytes || out_sig.size() != spec.sig_bytes) {
@@ -202,7 +287,7 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
 [[nodiscard]] Status verify_digest(
     const AlgSpec& spec,
     std::span<const std::uint8_t> pk,
-    std::span<const std::uint8_t, limits::DigestBytes> digest,
+    std::span<const std::uint8_t> digest,
     std::span<const std::uint8_t> sig
 ) noexcept {
     if (pk.size() != spec.pk_bytes || sig.size() != spec.sig_bytes) {
@@ -275,7 +360,6 @@ Status Signer::sign(
     Reader& reader,
     Writer& sig_writer
 ) const noexcept {
-    auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -285,8 +369,9 @@ Status Signer::sign(
         return std::unexpected(Error::Usage);
     }
 
-    std::array<std::uint8_t, limits::DigestBytes> digest{};
-    if (auto st = hash_stream_with_domain(crypto, alloc, spec->detached_domain, reader, digest);
+    std::array<std::uint8_t, MaxPrehashDigestBytes> digest_buf{};
+    auto digest = std::span<std::uint8_t>{digest_buf.data(), spec->digest_bytes};
+    if (auto st = hash_stream_with_domain(spec->detached_domain, reader, digest);
         !st.has_value()) {
         return st;
     }
@@ -310,7 +395,6 @@ Status Signer::verify(
     Reader& data_reader,
     Reader& sig_reader
 ) const noexcept {
-    auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -343,9 +427,9 @@ Status Signer::verify(
         return std::unexpected(Error::Unsupported);
     }
 
-    std::array<std::uint8_t, limits::DigestBytes> digest{};
-    if (auto st =
-            hash_stream_with_domain(crypto, alloc, spec->detached_domain, data_reader, digest);
+    std::array<std::uint8_t, MaxPrehashDigestBytes> digest_buf{};
+    auto digest = std::span<std::uint8_t>{digest_buf.data(), spec->digest_bytes};
+    if (auto st = hash_stream_with_domain(spec->detached_domain, data_reader, digest);
         !st.has_value()) {
         return st;
     }
@@ -358,7 +442,6 @@ Status Signer::wrap(
     Reader& payload_reader,
     Writer& out_writer
 ) const noexcept {
-    auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -374,14 +457,14 @@ Status Signer::wrap(
     hdr[5] = static_cast<std::uint8_t>(alg_);
     put_u64_le(std::span<std::uint8_t, 8>{hdr.data() + 6U, 8U}, payload_len);
 
-    auto hasher = crypto.create_blake2b_256(alloc);
-    if (!hasher.has_value()) {
-        return std::unexpected(hasher.error());
-    }
-    if (auto st = (*hasher)->update(spec->embedded_domain); !st.has_value()) {
+    Blake2bHasher hasher;
+    if (auto st = hasher.init(spec->digest_bytes); !st.has_value()) {
         return st;
     }
-    if (auto st = (*hasher)->update(hdr); !st.has_value()) {
+    if (auto st = hasher.update(spec->embedded_domain); !st.has_value()) {
+        return st;
+    }
+    if (auto st = hasher.update(hdr); !st.has_value()) {
         return st;
     }
     if (auto st = out_writer.write(hdr); !st.has_value()) {
@@ -389,6 +472,7 @@ Status Signer::wrap(
     }
 
     std::array<std::uint8_t, IoChunkBytes> buf{};
+    CleanseGuard buf_guard{buf};
     std::uint64_t remaining = payload_len;
     while (remaining > 0U) {
         const std::size_t want =
@@ -401,7 +485,7 @@ Status Signer::wrap(
             return std::unexpected(Error::Format);
         }
         const auto slice = std::span<const std::uint8_t>{buf.data(), *got};
-        if (auto st = (*hasher)->update(slice); !st.has_value()) {
+        if (auto st = hasher.update(slice); !st.has_value()) {
             return st;
         }
         if (auto st = out_writer.write(slice); !st.has_value()) {
@@ -410,8 +494,9 @@ Status Signer::wrap(
         remaining -= *got;
     }
 
-    std::array<std::uint8_t, limits::DigestBytes> digest{};
-    if (auto st = (*hasher)->finalize(digest); !st.has_value()) {
+    std::array<std::uint8_t, MaxPrehashDigestBytes> digest_buf{};
+    auto digest = std::span<std::uint8_t>{digest_buf.data(), spec->digest_bytes};
+    if (auto st = hasher.finalize(digest); !st.has_value()) {
         return st;
     }
 
@@ -430,7 +515,6 @@ Status Signer::unwrap(
     Reader& signed_reader,
     Writer& out_writer
 ) const noexcept {
-    auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -453,18 +537,19 @@ Status Signer::unwrap(
     const std::uint64_t payload_len =
         get_u64_le(std::span<const std::uint8_t, 8>{hdr.data() + 6U, 8U});
 
-    auto hasher = crypto.create_blake2b_256(alloc);
-    if (!hasher.has_value()) {
-        return std::unexpected(hasher.error());
-    }
-    if (auto st = (*hasher)->update(spec->embedded_domain); !st.has_value()) {
+    Blake2bHasher hasher;
+    if (auto st = hasher.init(spec->digest_bytes); !st.has_value()) {
         return st;
     }
-    if (auto st = (*hasher)->update(hdr); !st.has_value()) {
+    if (auto st = hasher.update(spec->embedded_domain); !st.has_value()) {
+        return st;
+    }
+    if (auto st = hasher.update(hdr); !st.has_value()) {
         return st;
     }
 
     std::array<std::uint8_t, IoChunkBytes> buf{};
+    CleanseGuard buf_guard{buf};
     std::uint64_t remaining = payload_len;
     while (remaining > 0U) {
         const std::size_t want =
@@ -477,7 +562,7 @@ Status Signer::unwrap(
             return std::unexpected(Error::Format);
         }
         const auto slice = std::span<const std::uint8_t>{buf.data(), *got};
-        if (auto st = (*hasher)->update(slice); !st.has_value()) {
+        if (auto st = hasher.update(slice); !st.has_value()) {
             return st;
         }
         if (auto st = out_writer.write(slice); !st.has_value()) {
@@ -502,8 +587,9 @@ Status Signer::unwrap(
         return std::unexpected(Error::Format);
     }
 
-    std::array<std::uint8_t, limits::DigestBytes> digest{};
-    if (auto st = (*hasher)->finalize(digest); !st.has_value()) {
+    std::array<std::uint8_t, MaxPrehashDigestBytes> digest_buf{};
+    auto digest = std::span<std::uint8_t>{digest_buf.data(), spec->digest_bytes};
+    if (auto st = hasher.finalize(digest); !st.has_value()) {
         return st;
     }
     return verify_digest(*spec, pk, digest, sig_buf->span());

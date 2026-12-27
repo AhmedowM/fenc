@@ -60,6 +60,12 @@ inline constexpr std::uint32_t DefaultKdfParallelism =
     1U; ///< Default Argon2id parallelism (`p=1`).
 inline constexpr std::uint32_t MinKdfMemKiB =
     8U * 1024U; ///< Minimum allowed Argon2id memory (8 MiB).
+inline constexpr std::uint32_t MaxKdfMemKiB =
+    64U * 1024U * 1024U; ///< Maximum sanity-capped Argon2id memory (64 GiB).
+inline constexpr std::uint32_t MaxKdfIterations =
+    64U; ///< Maximum allowed Argon2id iterations (prevents pre-auth CPU DoS).
+inline constexpr std::uint32_t MaxKdfParallelism =
+    16U; ///< Maximum allowed Argon2id parallelism lanes.
 
 inline constexpr std::size_t XWingPublicKeyBytes =
     1216U; ///< X-Wing (`X25519 + ML-KEM-768`) recipient public key size.

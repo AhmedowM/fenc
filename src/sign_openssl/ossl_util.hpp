@@ -3,6 +3,8 @@
 
 #include <openssl/evp.h>
 
+#include <utility>
+
 namespace fenc::ossl {
 
 struct PkeyDeleter {
@@ -35,7 +37,20 @@ class UniquePtr {
     explicit UniquePtr(T* p = nullptr) noexcept : p_(p) {}
     UniquePtr(const UniquePtr&) = delete;
     UniquePtr& operator=(const UniquePtr&) = delete;
+    UniquePtr(UniquePtr&& other) noexcept : p_(std::exchange(other.p_, nullptr)) {}
+    UniquePtr& operator=(UniquePtr&& other) noexcept {
+        if (this != &other) {
+            reset(std::exchange(other.p_, nullptr));
+        }
+        return *this;
+    }
     ~UniquePtr() noexcept { D{}(p_); }
+    void reset(T* p = nullptr) noexcept {
+        if (p_ != p) {
+            D{}(p_);
+            p_ = p;
+        }
+    }
     T* get() const noexcept { return p_; }
     explicit operator bool() const noexcept { return p_ != nullptr; }
 

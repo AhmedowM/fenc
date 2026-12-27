@@ -317,6 +317,42 @@ void test_scratch_buffer_boundaries() noexcept {
     check(d_ok.has_value() && *d_ok == plain.size() && out == plain);
 }
 
+void test_stream_final_latch_and_alignment() noexcept {
+    auto crypto = fenc::Backend::get_default();
+    check(crypto.has_value());
+    const auto alloc = fenc::Allocator::system();
+
+    // Verify over-aligned BLAKE2b state allocation succeeds cleanly across repeated allocs.
+    for (int i = 0; i < 16; ++i) {
+        auto hasher = (*crypto)->create_blake2b_256(alloc);
+        check(hasher.has_value());
+        std::array<std::uint8_t, fenc::limits::DigestBytes> d{};
+        check((*hasher)->finalize(d).has_value());
+    }
+
+    // Verify StreamEncryptor rejects pushing records after is_final = true.
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
+    std::array<std::uint8_t, fenc::limits::StreamHeaderBytes> shdr{};
+    auto enc = (*crypto)->create_stream_encryptor(fenc::AeadId::XChaCha20Poly1305, key, shdr, alloc);
+    check(enc.has_value());
+    std::array<std::uint8_t, 64> ct{};
+    const std::array<std::uint8_t, 4> pt = {1, 2, 3, 4};
+    auto first = (*enc)->push(pt, {}, true, ct);
+    check(first.has_value());
+    auto second = (*enc)->push(pt, {}, false, ct);
+    check(!second.has_value() && second.error() == fenc::Error::Usage);
+
+    // Verify StreamDecryptor rejects pulling records after TAG_FINAL.
+    auto dec = (*crypto)->create_stream_decryptor(fenc::AeadId::XChaCha20Poly1305, key, shdr, alloc);
+    check(dec.has_value());
+    std::array<std::uint8_t, 16> out{};
+    bool is_final = false;
+    auto p1 = (*dec)->pull(std::span<const std::uint8_t>{ct.data(), *first}, {}, out, is_final);
+    check(p1.has_value() && is_final && *p1 == pt.size());
+    auto p2 = (*dec)->pull(std::span<const std::uint8_t>{ct.data(), *first}, {}, out, is_final);
+    check(!p2.has_value() && p2.error() == fenc::Error::Format);
+}
+
 } // namespace
 
 int main() {
@@ -326,5 +362,6 @@ int main() {
     test_real_raw_key_round_trip();
     test_xwing_round_trip();
     test_scratch_buffer_boundaries();
+    test_stream_final_latch_and_alignment();
     return g_failures == 0 ? 0 : 1;
 }

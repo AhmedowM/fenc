@@ -54,10 +54,10 @@ Status validate_header(const HeaderInfo& info,
 
     switch (info.key_mode) {
     case KeyMode::Password: {
-        // Reject absurdly large headers early (64 GiB sanity cap on metadata inspection).
-        constexpr std::uint32_t MaxKdfMemKiB = 64U * 1024U * 1024U;
-        if (info.kdf.mem_kib < limits::MinKdfMemKiB || info.kdf.mem_kib > MaxKdfMemKiB ||
-            info.kdf.iterations == 0U || info.kdf.parallelism == 0U) {
+        // Reject absurdly large headers early (prevents pre-auth memory/CPU DoS).
+        if (info.kdf.mem_kib < limits::MinKdfMemKiB || info.kdf.mem_kib > limits::MaxKdfMemKiB ||
+            info.kdf.iterations == 0U || info.kdf.iterations > limits::MaxKdfIterations ||
+            info.kdf.parallelism == 0U || info.kdf.parallelism > limits::MaxKdfParallelism) {
             return std::unexpected(Error::Format);
         }
         return {};

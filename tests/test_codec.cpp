@@ -153,6 +153,14 @@ void test_header_rejections_and_bit_flips() noexcept {
     check(!fenc::encode_metadata_header(bad_chunk, salt, raw).has_value());
     bad_chunk.chunk_size = fenc::limits::MaxChunkSize + 1U;
     check(!fenc::encode_metadata_header(bad_chunk, salt, raw).has_value());
+
+    // Excessive KDF iterations / parallelism rejected before KDF execution.
+    fenc::HeaderInfo bad_kdf{};
+    bad_kdf.kdf.iterations = fenc::limits::MaxKdfIterations + 1U;
+    check(!fenc::encode_metadata_header(bad_kdf, salt, raw).has_value());
+    bad_kdf.kdf.iterations = fenc::limits::DefaultKdfIterations;
+    bad_kdf.kdf.parallelism = fenc::limits::MaxKdfParallelism + 1U;
+    check(!fenc::encode_metadata_header(bad_kdf, salt, raw).has_value());
 }
 
 void test_framing_and_trailer() noexcept {

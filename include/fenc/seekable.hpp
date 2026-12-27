@@ -59,12 +59,17 @@ class SeekableContainer {
     encrypted_size(std::size_t plain_len,
                    std::uint32_t chunk_size = limits::DefaultChunkSize) noexcept;
 
-    /** @brief Computes exact number of chunks required for @p total_bytes. */
+    /**
+     * @brief Computes exact number of authenticated chunks required for @p total_bytes.
+     * @note Empty containers (`total_bytes == 0`) still emit 1 authenticated 0-byte chunk so
+     *       the 64-byte header and symmetric key are always cryptographically verified.
+     */
     [[nodiscard]] static constexpr std::uint64_t
     chunk_count(std::uint64_t total_bytes, std::uint32_t chunk_size) noexcept {
-        return (total_bytes == 0U || chunk_size == 0U)
-                   ? 0U
-                   : ((total_bytes - 1U) / chunk_size) + 1U;
+        if (chunk_size == 0U) {
+            return 0U;
+        }
+        return total_bytes == 0U ? 1U : ((total_bytes - 1U) / chunk_size) + 1U;
     }
 
     /** @brief Computes the exact byte offset of chunk @p index within the container. */

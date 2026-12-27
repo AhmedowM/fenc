@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <limits>
 #include <thread>
-#include <vector>
 
 namespace fenc::seekable {
 
@@ -54,6 +53,21 @@ void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr,
         return false;
     }
     out = a * b;
+    return true;
+}
+
+[[nodiscard]] bool checked_chunk_offset(std::uint64_t index, std::uint32_t chunk_size,
+                                        std::size_t& out_offset) noexcept {
+    if (index > std::numeric_limits<std::size_t>::max()) {
+        return false;
+    }
+    std::size_t stride = 0U;
+    std::size_t prod = 0U;
+    if (!checked_add(static_cast<std::size_t>(chunk_size), ChunkOverheadBytes, stride) ||
+        !checked_mul(static_cast<std::size_t>(index), stride, prod) ||
+        !checked_add(HeaderBytes, prod, out_offset)) {
+        return false;
+    }
     return true;
 }
 
@@ -203,10 +217,6 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
     std::copy(hdr.begin(), hdr.end(), out_cipher.begin());
 
     const std::uint64_t n_chunks = chunk_count(plain.size(), chunk_size);
-    if (n_chunks == 0U) {
-        return *expected_sz;
-    }
-
     const std::size_t workers =
         std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
                               static_cast<std::size_t>(n_chunks));
@@ -223,7 +233,13 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
             }
             const std::size_t p_off = static_cast<std::size_t>(idx) * chunk_size;
             const std::size_t p_len = std::min<std::size_t>(chunk_size, plain.size() - p_off);
-            const std::size_t c_off = chunk_offset(idx, chunk_size);
+            std::size_t c_off = 0U;
+            if (!checked_chunk_offset(idx, chunk_size, c_off)) {
+                int expected = 0;
+                first_err.compare_exchange_strong(
+                    expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
+                return;
+            }
             auto st = encrypt_one_chunk(
                 crypto, alloc, aead, key, hdr, idx,
                 plain.subspan(p_off, p_len),
@@ -240,14 +256,13 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
     if (workers == 1U) {
         run_worker();
     } else {
-        std::vector<std::thread> pool;
-        pool.reserve(workers - 1U);
+        std::array<std::thread, MaxThreads - 1U> pool{};
         for (std::size_t t = 1U; t < workers; ++t) {
-            pool.emplace_back(run_worker);
+            pool[t - 1U] = std::thread(run_worker);
         }
         run_worker();
-        for (auto& th : pool) {
-            th.join();
+        for (std::size_t t = 1U; t < workers; ++t) {
+            pool[t - 1U].join();
         }
     }
 
@@ -268,28 +283,37 @@ Result<std::size_t> SeekableContainer::decrypt_chunk(
     if (!info.has_value()) {
         return std::unexpected(info.error());
     }
+    if (info->total_plaintext_bytes > std::numeric_limits<std::size_t>::max()) {
+        return std::unexpected(Error::Format);
+    }
+    const std::size_t plain_len = static_cast<std::size_t>(info->total_plaintext_bytes);
     const std::uint64_t n_chunks = chunk_count(info->total_plaintext_bytes, info->chunk_size);
     if (chunk_index >= n_chunks) {
         return std::unexpected(Error::Usage);
     }
-    const auto expected_total =
-        encrypted_size(static_cast<std::size_t>(info->total_plaintext_bytes), info->chunk_size);
+    const auto expected_total = encrypted_size(plain_len, info->chunk_size);
     if (!expected_total.has_value() || container.size() != *expected_total) {
         return std::unexpected(Error::Format);
     }
 
-    const std::size_t p_off = static_cast<std::size_t>(chunk_index) * info->chunk_size;
-    const std::size_t p_len =
-        std::min<std::size_t>(info->chunk_size,
-                              static_cast<std::size_t>(info->total_plaintext_bytes) - p_off);
+    std::size_t p_off = 0U;
+    std::size_t c_off = 0U;
+    if (!checked_mul(static_cast<std::size_t>(chunk_index), info->chunk_size, p_off) ||
+        p_off > plain_len || !checked_chunk_offset(chunk_index, info->chunk_size, c_off)) {
+        return std::unexpected(Error::Format);
+    }
+    const std::size_t p_len = std::min<std::size_t>(info->chunk_size, plain_len - p_off);
     if (out_plain.size() < p_len) {
         return std::unexpected(Error::NoMem);
     }
-    const std::size_t c_off = chunk_offset(chunk_index, info->chunk_size);
     const auto hdr = std::span<const std::uint8_t, HeaderBytes>{container.data(), HeaderBytes};
-    return decrypt_one_chunk(
+    auto res = decrypt_one_chunk(
         engine_.crypto(), engine_.allocator(), info->aead_id, key, hdr, chunk_index,
         container.subspan(c_off, p_len + ChunkOverheadBytes), out_plain.first(p_len));
+    if (!res.has_value() && p_len > 0U) {
+        engine_.crypto().secure_zero(out_plain.first(p_len));
+    }
+    return res;
 }
 
 Result<std::size_t> SeekableContainer::decrypt_buffer(
@@ -302,6 +326,9 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
     if (!info.has_value()) {
         return std::unexpected(info.error());
     }
+    if (info->total_plaintext_bytes > std::numeric_limits<std::size_t>::max()) {
+        return std::unexpected(Error::Format);
+    }
     const std::size_t plain_len = static_cast<std::size_t>(info->total_plaintext_bytes);
     auto expected_total = encrypted_size(plain_len, info->chunk_size);
     if (!expected_total.has_value() || cipher.size() != *expected_total) {
@@ -312,10 +339,6 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
     }
 
     const std::uint64_t n_chunks = chunk_count(plain_len, info->chunk_size);
-    if (n_chunks == 0U) {
-        return std::size_t{0};
-    }
-
     const std::size_t workers =
         std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
                               static_cast<std::size_t>(n_chunks));
@@ -333,7 +356,13 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
             }
             const std::size_t p_off = static_cast<std::size_t>(idx) * info->chunk_size;
             const std::size_t p_len = std::min<std::size_t>(info->chunk_size, plain_len - p_off);
-            const std::size_t c_off = chunk_offset(idx, info->chunk_size);
+            std::size_t c_off = 0U;
+            if (!checked_chunk_offset(idx, info->chunk_size, c_off)) {
+                int expected = 0;
+                first_err.compare_exchange_strong(
+                    expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
+                return;
+            }
             auto pt_len = decrypt_one_chunk(
                 crypto, alloc, info->aead_id, key, hdr, idx,
                 cipher.subspan(c_off, p_len + ChunkOverheadBytes),
@@ -350,19 +379,21 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
     if (workers == 1U) {
         run_worker();
     } else {
-        std::vector<std::thread> pool;
-        pool.reserve(workers - 1U);
+        std::array<std::thread, MaxThreads - 1U> pool{};
         for (std::size_t t = 1U; t < workers; ++t) {
-            pool.emplace_back(run_worker);
+            pool[t - 1U] = std::thread(run_worker);
         }
         run_worker();
-        for (auto& th : pool) {
-            th.join();
+        for (std::size_t t = 1U; t < workers; ++t) {
+            pool[t - 1U].join();
         }
     }
 
     const int err_code = first_err.load(std::memory_order_relaxed);
     if (err_code != 0) {
+        if (plain_len > 0U) {
+            crypto.secure_zero(out_plain.first(plain_len));
+        }
         return std::unexpected(static_cast<Error>(err_code));
     }
     return plain_len;

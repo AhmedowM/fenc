@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <new>
 #include <span>
 #include <utility>
@@ -30,17 +31,22 @@ constexpr std::size_t GcmTagBytes = 16U;
 
 struct HandleDeleterCtx {
     AllocatorPort alloc{};
+    void* base_ptr = nullptr;
+    std::size_t alloc_size = 0U;
 };
 
 template <typename Impl, typename Base>
 void destroy_handle(void* raw_ctx, Base* obj) noexcept {
     auto* del_ctx = static_cast<HandleDeleterCtx*>(raw_ctx);
     const AllocatorPort alloc = del_ctx->alloc;
+    void* base_ptr = del_ctx->base_ptr;
+    const std::size_t alloc_size = del_ctx->alloc_size;
     auto* impl = static_cast<Impl*>(obj);
     impl->~Impl();
+    OPENSSL_cleanse(impl, sizeof(Impl));
+    del_ctx->~HandleDeleterCtx();
     if (alloc.free != nullptr) {
-        alloc.free(alloc.ctx, impl, sizeof(Impl));
-        alloc.free(alloc.ctx, del_ctx, sizeof(HandleDeleterCtx));
+        alloc.free(alloc.ctx, base_ptr, alloc_size);
     }
 }
 
@@ -49,16 +55,28 @@ Result<OwnedHandle<Base>> make_handle(AllocatorPort alloc, Args&&... args) noexc
     if (!alloc.is_valid()) {
         return std::unexpected(Error::Usage);
     }
-    void* obj_mem = alloc.alloc(alloc.ctx, sizeof(Impl));
-    if (obj_mem == nullptr) {
+    constexpr std::size_t CtxAlign = alignof(HandleDeleterCtx);
+    constexpr std::size_t ObjAlign = alignof(Impl);
+    const std::size_t total = sizeof(HandleDeleterCtx) + CtxAlign + sizeof(Impl) + ObjAlign;
+    void* raw = alloc.alloc(alloc.ctx, total);
+    if (raw == nullptr) {
         return std::unexpected(Error::NoMem);
     }
-    void* ctx_mem = alloc.alloc(alloc.ctx, sizeof(HandleDeleterCtx));
+    void* cur = raw;
+    std::size_t space = total;
+    void* ctx_mem = std::align(CtxAlign, sizeof(HandleDeleterCtx), cur, space);
     if (ctx_mem == nullptr) {
-        alloc.free(alloc.ctx, obj_mem, sizeof(Impl));
-        return std::unexpected(Error::NoMem);
+        alloc.free(alloc.ctx, raw, total);
+        return std::unexpected(Error::Internal);
     }
-    auto* del_ctx = new (ctx_mem) HandleDeleterCtx{alloc};
+    cur = static_cast<std::uint8_t*>(ctx_mem) + sizeof(HandleDeleterCtx);
+    space -= sizeof(HandleDeleterCtx);
+    void* obj_mem = std::align(ObjAlign, sizeof(Impl), cur, space);
+    if (obj_mem == nullptr) {
+        alloc.free(alloc.ctx, raw, total);
+        return std::unexpected(Error::Internal);
+    }
+    auto* del_ctx = new (ctx_mem) HandleDeleterCtx{alloc, raw, total};
     auto* impl = new (obj_mem) Impl(std::forward<Args>(args)...);
     return OwnedHandle<Base>{static_cast<Base*>(impl), &destroy_handle<Impl, Base>, del_ctx};
 }
@@ -161,11 +179,11 @@ class OpenSslGcmEncryptor final : public StreamEncryptor {
         if (finalized_ || counter_ == std::numeric_limits<std::uint64_t>::max()) {
             return std::unexpected(Error::Internal);
         }
-        if (out_ciphertext.size() < plaintext.size() + limits::AeadTagBytes) {
-            return std::unexpected(Error::Usage);
-        }
         if (plaintext.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
             aad.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+            return std::unexpected(Error::Usage);
+        }
+        if (out_ciphertext.size() < plaintext.size() + limits::AeadTagBytes) {
             return std::unexpected(Error::Usage);
         }
 
@@ -363,9 +381,10 @@ class OpenSslCryptoPort final : public CryptoPort {
         if (salt.size() != limits::SaltBytes || out_key.size() != limits::KeyBytes) {
             return std::unexpected(Error::Usage);
         }
-        if (params.mem_kib < limits::MinKdfMemKiB || params.iterations == 0U ||
-            params.parallelism == 0U) {
-            return std::unexpected(Error::Unsupported);
+        if (params.mem_kib < limits::MinKdfMemKiB || params.mem_kib > limits::MaxKdfMemKiB ||
+            params.iterations == 0U || params.iterations > limits::MaxKdfIterations ||
+            params.parallelism == 0U || params.parallelism > limits::MaxKdfParallelism) {
+            return std::unexpected(Error::Format);
         }
         if (max_mem_kib > 0U && params.mem_kib > max_mem_kib) {
             return std::unexpected(Error::NoMem);

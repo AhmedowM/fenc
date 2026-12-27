@@ -66,6 +66,9 @@ inline void put_u64_le(std::span<std::uint8_t, 8> dst, std::uint64_t v) noexcept
         if (*got == 0U) {
             return std::unexpected(Error::Format);
         }
+        if (*got > dst.size() - off) {
+            return std::unexpected(Error::Io);
+        }
         off += *got;
     }
     return {};

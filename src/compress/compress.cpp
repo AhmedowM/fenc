@@ -15,6 +15,8 @@ namespace {
 
 using wire::IoChunkBytes;
 
+constexpr int MaxZstdWindowLog = 23; // 8 MiB max decompression window (anti-DoS cap)
+
 struct CCtxGuard {
     ZSTD_CCtx* ctx = nullptr;
     ~CCtxGuard() noexcept {
@@ -43,6 +45,10 @@ Status compress_stream(Reader& reader, Writer& writer, int level) noexcept {
     if (ZSTD_isError(ZSTD_CCtx_setParameter(guard.ctx, ZSTD_c_compressionLevel, level)) != 0U) {
         return std::unexpected(Error::Usage);
     }
+    if (level > 19 &&
+        ZSTD_isError(ZSTD_CCtx_setParameter(guard.ctx, ZSTD_c_windowLog, MaxZstdWindowLog)) != 0U) {
+        return std::unexpected(Error::Usage);
+    }
 
     std::array<std::uint8_t, IoChunkBytes> in_buf{};
     std::array<std::uint8_t, IoChunkBytes> out_buf{};
@@ -51,6 +57,9 @@ Status compress_stream(Reader& reader, Writer& writer, int level) noexcept {
         auto got = reader.read(in_buf);
         if (!got.has_value()) {
             return std::unexpected(got.error());
+        }
+        if (*got > in_buf.size()) {
+            return std::unexpected(Error::Io);
         }
         const bool eof = (*got == 0U);
         const ZSTD_EndDirective mode = eof ? ZSTD_e_end : ZSTD_e_continue;
@@ -87,6 +96,10 @@ Status decompress_stream(
     if (guard.ctx == nullptr) {
         return std::unexpected(Error::NoMem);
     }
+    if (ZSTD_isError(ZSTD_DCtx_setParameter(guard.ctx, ZSTD_d_windowLogMax, MaxZstdWindowLog)) !=
+        0U) {
+        return std::unexpected(Error::Internal);
+    }
 
     std::array<std::uint8_t, IoChunkBytes> in_buf{};
     std::array<std::uint8_t, IoChunkBytes> out_buf{};
@@ -98,6 +111,9 @@ Status decompress_stream(
         auto got = reader.read(in_buf);
         if (!got.has_value()) {
             return std::unexpected(got.error());
+        }
+        if (*got > in_buf.size()) {
+            return std::unexpected(Error::Io);
         }
         if (*got == 0U) {
             if (!seen_any_input || last_ret != 0U) {

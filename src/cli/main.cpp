@@ -354,7 +354,13 @@ class ZstdDecompressingWriter final : public fenc::Writer {
     explicit ZstdDecompressingWriter(
         fenc::Writer& dst,
         std::uint64_t max_bytes = fenc::compress::DefaultMaxDecompressedBytes) noexcept
-        : dst_(dst), max_bytes_(max_bytes), ctx_(ZSTD_createDCtx()) {}
+        : dst_(dst), max_bytes_(max_bytes), ctx_(ZSTD_createDCtx()) {
+        if (ctx_ != nullptr &&
+            ZSTD_isError(ZSTD_DCtx_setParameter(ctx_, ZSTD_d_windowLogMax, 23)) != 0U) {
+            ZSTD_freeDCtx(ctx_);
+            ctx_ = nullptr;
+        }
+    }
     ~ZstdDecompressingWriter() noexcept override {
         if (ctx_ != nullptr) {
             ZSTD_freeDCtx(ctx_);
