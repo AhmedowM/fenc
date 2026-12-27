@@ -39,7 +39,7 @@ JNIEXPORT jlong JNICALL
 Java_dev_fenc_Fenc_nativeEncryptMaxSize(JNIEnv* env, jclass clazz, jlong plain_len, jint chunk_size) {
     (void)env;
     (void)clazz;
-    if (plain_len < 0 || chunk_size < 0) {
+    if (plain_len < 0 || chunk_size < 0 || (uint64_t)plain_len > (uint64_t)SIZE_MAX) {
         return 0;
     }
     return (jlong)fenc_encrypt_max_size((size_t)plain_len, (uint32_t)chunk_size);

@@ -123,6 +123,11 @@ if(TARGET fenc_compress AND DEFINED _fenc_zstd_mode)
     set(FENC_EXPORT_ZSTD_MODE "${_fenc_zstd_mode}")
 endif()
 
+set(FENC_EXPORT_BUILD_SEEKABLE OFF)
+if(TARGET fenc_seekable)
+    set(FENC_EXPORT_BUILD_SEEKABLE ON)
+endif()
+
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
     FILES_MATCHING
@@ -135,6 +140,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "mlkem.hpp" EXCLUDE
     PATTERN "compress.hpp" EXCLUDE
     PATTERN "ecc.hpp" EXCLUDE
+    PATTERN "seekable.hpp" EXCLUDE
 )
 
 if(TARGET fenc_io)
@@ -175,6 +181,12 @@ endif()
 
 if(TARGET fenc_ecc)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/ecc.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
+    )
+endif()
+
+if(TARGET fenc_seekable)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/seekable.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()

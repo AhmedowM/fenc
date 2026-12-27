@@ -110,7 +110,14 @@ public final class FencContext {
                 }
             }
         }
-        guard rc == FENC_OK else { throw FencError(rc) }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { buf in
+                if let ptr = buf.baseAddress {
+                    fenc_memzero(ptr, buf.count)
+                }
+            }
+            throw FencError(rc)
+        }
         out.count = written
         return out
     }
@@ -139,7 +146,14 @@ public final class FencContext {
                 }
             }
         }
-        guard rc == FENC_OK else { throw FencError(rc) }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { buf in
+                if let ptr = buf.baseAddress {
+                    fenc_memzero(ptr, buf.count)
+                }
+            }
+            throw FencError(rc)
+        }
         out.count = written
         return out
     }
@@ -158,7 +172,14 @@ public final class FencContext {
                 )
             }
         }
-        guard rc == FENC_OK else { throw FencError(rc) }
+        guard rc == FENC_OK else {
+            sk.withUnsafeMutableBytes { buf in
+                if let ptr = buf.baseAddress {
+                    fenc_memzero(ptr, buf.count)
+                }
+            }
+            throw FencError(rc)
+        }
         return (pk, sk)
     }
 }

@@ -9,7 +9,7 @@
 
 Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
-> **Status:** `v0.19.0` — Core + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine`, `Envelope`, `Signer`, `ReedSolomon`, `SeekableContainer`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android/iOS Swift bindings + static/shared C11 ABI + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
+> **Status:** `v0.21.3` — Core (`Engine`, `kdf`, `packet`, `ratchet`, `armor`) + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine` + `transform`/`with_reader`, `Envelope`, `Signer`, `ReedSolomon`, `SeekableContainer`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android/iOS Swift bindings + static/shared C11 ABI + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
 
 ## Contents
 
@@ -143,7 +143,7 @@ For runnable end-to-end samples covering core basics, buffer & password+MFA stre
 
 int example(std::span<const std::uint8_t> key32,
             std::span<const std::uint8_t> plaintext) {
-    auto engine = fenc::EngineFactory::make_default();
+    auto engine = fenc::Engine::make_default();
     if (!engine.has_value()) {
         return 1;
     }
@@ -186,6 +186,12 @@ See [include/fenc/fenc.hpp](include/fenc/fenc.hpp), [include/fenc/engine.hpp](in
 | `FENC_BUILD_C_API` | `OFF` | Build the secondary C11 ABI (`fenc::c_api`; requires `FENC_WITH_SODIUM=ON`) |
 | `FENC_BUILD_SHARED_C_API` | `OFF` | Build `fenc::c_api` as a shared library (`fenc.dll` / `libfenc.so` / `libfenc.dylib`) |
 | `FENC_BUILD_FS` | `OFF` | Build the optional atomic filesystem adapter (`fenc::io`) |
+| `FENC_BUILD_ARCHIVE` | `OFF` | Build the optional Entry-Stream archive layer (`fenc::archive`) |
+| `FENC_BUILD_ENVELOPE` | `OFF` | Build the optional multi-recipient `X-Wing` envelope layer (`fenc::envelope`) |
+| `FENC_WITH_OPENSSL` | `OFF` | Build optional OpenSSL 3.5+ PQ signatures (`fenc::sign`), `ML-KEM` (`fenc::mlkem`), and `AES-256-GCM` (`fenc::crypto_openssl`) |
+| `FENC_WITH_ZSTD` | `OFF` | Build the optional single-pass streaming `zstd` layer (`fenc::compress`) |
+| `FENC_BUILD_ECC` | `OFF` | Build the optional `GF(2^8)` Reed-Solomon erasure-coding layer (`fenc::ecc`) |
+| `FENC_BUILD_SEEKABLE` | `OFF` | Build the optional seekable / parallel chunked AEAD layer (`fenc::seekable`) |
 | `FENC_BUILD_CLI` | `OFF` | Build the optional desktop CLI executable (`fenc`) |
 | `FENC_BUILD_FUZZ` | `OFF` | Build fuzz targets (`fuzz_header`, `fuzz_framing`, `fuzz_stream`) |
 | `FENC_USE_LIBFUZZER` | `OFF` | Link fuzz targets with `libFuzzer` + ASan/UBSan (Linux/Clang) |

@@ -46,13 +46,22 @@ struct AlgSpec {
 
 constexpr std::size_t MaxPrehashDigestBytes = 64U;
 
-struct MdDeleter {
-    void operator()(EVP_MD* p) const noexcept {
-        if (p != nullptr) {
-            EVP_MD_free(p);
+struct CachedSignBlake2b {
+    EVP_MD* ptr = nullptr;
+    CachedSignBlake2b() noexcept : ptr(EVP_MD_fetch(nullptr, "BLAKE2b512", nullptr)) {}
+    ~CachedSignBlake2b() noexcept {
+        if (ptr != nullptr) {
+            EVP_MD_free(ptr);
         }
     }
+    CachedSignBlake2b(const CachedSignBlake2b&) = delete;
+    CachedSignBlake2b& operator=(const CachedSignBlake2b&) = delete;
 };
+
+[[nodiscard]] const EVP_MD* cached_sign_blake2b() noexcept {
+    static const CachedSignBlake2b inst{};
+    return inst.ptr;
+}
 
 class Blake2bHasher {
   public:
@@ -62,8 +71,8 @@ class Blake2bHasher {
 
     [[nodiscard]] Status init(std::size_t digest_bytes) noexcept {
         digest_bytes_ = digest_bytes;
-        md_ = UniquePtr<EVP_MD, MdDeleter>{EVP_MD_fetch(nullptr, "BLAKE2b512", nullptr)};
-        if (!md_) {
+        const EVP_MD* md = cached_sign_blake2b();
+        if (md == nullptr) {
             return std::unexpected(Error::Internal);
         }
         ctx_ = UniquePtr<EVP_MD_CTX, MdCtxDeleter>{EVP_MD_CTX_new()};
@@ -75,7 +84,7 @@ class Blake2bHasher {
             OSSL_PARAM_construct_size_t(OSSL_DIGEST_PARAM_SIZE, &out_len),
             OSSL_PARAM_construct_end(),
         };
-        if (EVP_DigestInit_ex2(ctx_.get(), md_.get(), params) <= 0) {
+        if (EVP_DigestInit_ex2(ctx_.get(), md, params) <= 0) {
             return std::unexpected(Error::Internal);
         }
         return {};
@@ -105,7 +114,6 @@ class Blake2bHasher {
 
   private:
     std::size_t digest_bytes_ = 0U;
-    UniquePtr<EVP_MD, MdDeleter> md_{};
     UniquePtr<EVP_MD_CTX, MdCtxDeleter> ctx_{};
 };
 

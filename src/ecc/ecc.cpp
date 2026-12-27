@@ -121,6 +121,33 @@ constexpr Gf256Tables Gf{};
     return true;
 }
 
+// Branchless single-lookup GF(2^8) multiply-accumulate: dst[i] ^= coeff * src[i].
+// Fast-paths coeff == 0 (no-op) and coeff == 1 (auto-vectorizable XOR).
+void gf_mul_add_row(std::span<std::uint8_t> dst, std::span<const std::uint8_t> src,
+                    std::uint8_t coeff) noexcept {
+    if (coeff == 0U) {
+        return;
+    }
+    const std::size_t n = dst.size();
+    std::uint8_t* d = dst.data();
+    const std::uint8_t* s = src.data();
+    if (coeff == 1U) {
+        for (std::size_t i = 0U; i < n; ++i) {
+            d[i] ^= s[i];
+        }
+        return;
+    }
+    std::array<std::uint8_t, 256> mul_tbl{};
+    mul_tbl[0] = 0U;
+    const std::size_t log_c = static_cast<std::size_t>(Gf.log[coeff]);
+    for (std::size_t x = 1U; x < 256U; ++x) {
+        mul_tbl[x] = Gf.exp[log_c + static_cast<std::size_t>(Gf.log[x])];
+    }
+    for (std::size_t i = 0U; i < n; ++i) {
+        d[i] ^= mul_tbl[s[i]];
+    }
+}
+
 } // namespace
 
 Status ReedSolomon::encode(
@@ -149,9 +176,7 @@ Status ReedSolomon::encode(
         for (std::size_t d = 0U; d < data_shards; ++d) {
             const std::uint8_t coeff = cauchy_entry(data_shards, p, d);
             const auto d_row = data.subspan(d * shard_size, shard_size);
-            for (std::size_t i = 0U; i < shard_size; ++i) {
-                p_row[i] ^= gf_mul(coeff, d_row[i]);
-            }
+            gf_mul_add_row(p_row, d_row, coeff);
         }
     }
     return {};
@@ -228,39 +253,21 @@ Status ReedSolomon::reconstruct(
             return std::unexpected(Error::Internal);
         }
 
-        // Compute missing data shards into a temporary buffer, then copy back.
-        std::size_t data_bytes = 0U;
-        if (!checked_mul(data_shards, shard_size, data_bytes)) {
-            return std::unexpected(Error::Usage);
-        }
-        auto tmp_buf = SecretBuffer::create(data_bytes, alloc);
-        if (!tmp_buf.has_value()) {
-            return std::unexpected(tmp_buf.error());
-        }
-        auto tmp = tmp_buf->span();
-
+        // Reconstruct missing data shards directly in-place: every missing index `d` is
+        // disjoint from every present source index `chosen[c]`, eliminating temp allocation.
         for (std::size_t d = 0U; d < data_shards; ++d) {
             if (present[d]) {
                 continue;
             }
-            auto out_row = tmp.subspan(d * shard_size, shard_size);
+            auto out_row = shards.subspan(d * shard_size, shard_size);
+            std::fill(out_row.begin(), out_row.end(), std::uint8_t{0});
             for (std::size_t c = 0U; c < data_shards; ++c) {
                 const std::uint8_t coeff = aug[d * aug_cols + data_shards + c];
                 if (coeff == 0U) {
                     continue;
                 }
                 const auto src_row = shards.subspan(chosen[c] * shard_size, shard_size);
-                for (std::size_t i = 0U; i < shard_size; ++i) {
-                    out_row[i] ^= gf_mul(coeff, src_row[i]);
-                }
-            }
-        }
-
-        for (std::size_t d = 0U; d < data_shards; ++d) {
-            if (!present[d]) {
-                const auto src = tmp.subspan(d * shard_size, shard_size);
-                auto dst = shards.subspan(d * shard_size, shard_size);
-                std::copy(src.begin(), src.end(), dst.begin());
+                gf_mul_add_row(out_row, src_row, coeff);
             }
         }
     }
@@ -277,14 +284,39 @@ Status ReedSolomon::reconstruct(
             for (std::size_t d = 0U; d < data_shards; ++d) {
                 const std::uint8_t coeff = cauchy_entry(data_shards, p, d);
                 const auto d_row = data_view.subspan(d * shard_size, shard_size);
-                for (std::size_t i = 0U; i < shard_size; ++i) {
-                    p_row[i] ^= gf_mul(coeff, d_row[i]);
-                }
+                gf_mul_add_row(p_row, d_row, coeff);
             }
         }
     }
 
     return {};
+}
+
+// Branchless single-lookup GF(2^8) multiply-accumulate: dst[i] ^= coeff * src[i].
+// Fast-paths coeff == 0 (no-op) and coeff == 1 (auto-vectorizable XOR).
+void gf_mul_add_row(std::span<std::uint8_t> dst, std::span<const std::uint8_t> src,
+                    std::uint8_t coeff) noexcept {
+    if (coeff == 0U) {
+        return;
+    }
+    const std::size_t n = dst.size();
+    std::uint8_t* d = dst.data();
+    const std::uint8_t* s = src.data();
+    if (coeff == 1U) {
+        for (std::size_t i = 0U; i < n; ++i) {
+            d[i] ^= s[i];
+        }
+        return;
+    }
+    std::array<std::uint8_t, 256> mul_tbl{};
+    mul_tbl[0] = 0U;
+    const std::size_t log_c = static_cast<std::size_t>(Gf.log[coeff]);
+    for (std::size_t x = 1U; x < 256U; ++x) {
+        mul_tbl[x] = Gf.exp[log_c + static_cast<std::size_t>(Gf.log[x])];
+    }
+    for (std::size_t i = 0U; i < n; ++i) {
+        d[i] ^= mul_tbl[s[i]];
+    }
 }
 
 } // namespace fenc::ecc

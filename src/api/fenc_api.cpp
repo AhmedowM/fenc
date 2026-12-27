@@ -22,7 +22,6 @@
 #include <cstring>
 #include <limits>
 #include <new>
-#include <vector>
 
 namespace {
 
@@ -636,9 +635,24 @@ fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
     if (recipient_count > fenc::envelope::MaxRecipients) {
         return record_error(ctx, fenc::Error::Usage);
     }
-    std::vector<fenc::envelope::PublicKey> pks(recipient_count);
+    const std::size_t pks_bytes = recipient_count * sizeof(fenc::envelope::PublicKey);
+    void* pks_mem = ctx->alloc.alloc(ctx->alloc.ctx, pks_bytes);
+    if (pks_mem == nullptr) {
+        return record_error(ctx, fenc::Error::NoMem);
+    }
+    struct PksGuard {
+        fenc::AllocatorPort alloc;
+        void* mem;
+        std::size_t bytes;
+        ~PksGuard() noexcept {
+            if (mem != nullptr && alloc.free != nullptr) {
+                alloc.free(alloc.ctx, mem, bytes);
+            }
+        }
+    } pks_guard{ctx->alloc, pks_mem, pks_bytes};
+    auto* pks_ptr = static_cast<fenc::envelope::PublicKey*>(pks_mem);
     for (std::size_t i = 0U; i < recipient_count; ++i) {
-        std::memcpy(pks[i].data(),
+        std::memcpy(pks_ptr[i].data(),
                     recipient_pks + i * fenc::limits::XWingPublicKeyBytes,
                     fenc::limits::XWingPublicKeyBytes);
     }
@@ -651,7 +665,7 @@ fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
     const fenc::envelope::Envelope env{engine};
     CReaderAdapter r{reader};
     CWriterAdapter w{writer};
-    auto st = env.encrypt(opts, pks, r, w);
+    auto st = env.encrypt(opts, std::span<const fenc::envelope::PublicKey>{pks_ptr, recipient_count}, r, w);
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)chunk_size;

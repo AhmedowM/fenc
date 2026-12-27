@@ -10,7 +10,7 @@
 
 namespace fenc::wire {
 
-inline constexpr std::size_t IoChunkBytes = 16384U;
+inline constexpr std::size_t IoChunkBytes = 65536U;
 
 struct KeyWiper {
     CryptoPort& crypto;

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-27
+
+### Performance
+- **PERF-01 (`fenc::crypto_openssl`, `fenc::sign`):** Cached fetched `EVP_CIPHER*` (`AES-256-GCM`) and `EVP_MD*` (`BLAKE2b512`) once statically, initialized AES-256-GCM key schedules and GHASH tables once in `init()` (updating only the per-record IV in `push`/`pull`), and reused a `thread_local` `EVP_CIPHER_CTX` for one-shot `aead_seal`/`aead_open`.
+- **PERF-02 (`fenc::ecc`):** Replaced per-byte branchy 2-lookup `gf_mul` with a hoisted 256-byte row lookup table (and XOR fast-path for `coeff == 1`), and reconstructed missing data shards directly in-place with zero temporary shard-buffer allocation.
+- **PERF-03 (`fenc::kdf`):** Precomputed HMAC-BLAKE2b-256 `ipad`/`opad` blocks once outside the `kdf::expand()` loop.
+- **PERF-04 (`fenc::seekable`):** Skipped OS worker thread spawning for single-chunk or `< 2 * MinChunkSize` workloads.
+- **PERF-05 (`src/common/wire.hpp`):** Increased `IoChunkBytes` from `16 KiB` to `64 KiB` for `compress`, `sign`, and `archive` streaming loops.
+
+### Security & Packaging
+- **SEC-14 (CI, Packaging, Bindings, C ABI):**
+  - Pinned SHA-256 checksums for `libsodium-1.0.22.tar.gz` and `openssl-3.5.10.tar.gz` across all GitHub Actions workflows (upgrading Linux CI/Release OpenSSL from `3.5.0` to `3.5.10` to match Windows vcpkg), and enabled `FENC_BUILD_SEEKABLE=ON` in `sanitizers-fuzz.yml`.
+  - Replaced `std::vector<PublicKey>` in `fenc_envelope_encrypt` (`src/api/fenc_api.cpp`) with allocator-backed RAII storage via `ctx->alloc` (no `-fno-exceptions` OOM abort).
+  - Gated `include/fenc/seekable.hpp` installation on `if(TARGET fenc_seekable)`, exported `find_dependency(Threads)` in `fencConfig.cmake.in` when `fenc::seekable` is built, and added `FENC_BUILD_SEEKABLE` support to `tools/amalgamate.py`.
+  - Hardened bindings: 32-bit `SIZE_MAX` check in `bindings/android/fenc_jni.c`, OOM checks on `_malloc` in `bindings/wasm/index.mjs`, and `fenc_memzero` cleanup on failure in `bindings/ios/Sources/Fenc/Fenc.swift`.
+  - Synced `README.md` (`v0.21.3`, `Engine::make_default()`, complete CMake options table) and `CMakeLists.txt` option description.
+
 ## [0.21.2] - 2026-12-27
 
 ### Security

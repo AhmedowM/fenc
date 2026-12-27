@@ -14,6 +14,7 @@ Optional feature macros when compiling fenc.cpp / including fenc.hpp:
   FENC_WITH_OPENSSL   - native OpenSSL 3.5+ Signer & ML-KEM-1024
   FENC_WITH_ZSTD      - streaming zstd compression (fenc::compress)
   FENC_BUILD_ECC      - pure C++23 GF(2^8) Reed-Solomon (fenc::ecc)
+  FENC_BUILD_SEEKABLE - seekable / parallel chunked AEAD (fenc::seekable)
 """
 
 from __future__ import annotations
@@ -129,6 +130,7 @@ def build_header(ver: str, major: int, minor: int, patch: int, commit: str) -> s
         ("FENC_WITH_OPENSSL", "include/fenc/mlkem.hpp"),
         ("FENC_WITH_ZSTD", "include/fenc/compress.hpp"),
         ("FENC_BUILD_ECC", "include/fenc/ecc.hpp"),
+        ("FENC_BUILD_SEEKABLE", "include/fenc/seekable.hpp"),
         ("FENC_BUILD_C_API", "include/fenc/fenc.h"),
     ]
 
@@ -175,6 +177,7 @@ def build_source(ver: str, commit: str) -> str:
         ("FENC_BUILD_ENVELOPE", "src/envelope/envelope.cpp"),
         ("FENC_WITH_ZSTD", "src/compress/compress.cpp"),
         ("FENC_BUILD_ECC", "src/ecc/ecc.cpp"),
+        ("FENC_BUILD_SEEKABLE", "src/seekable/seekable.cpp"),
     ]
 
     parts = [

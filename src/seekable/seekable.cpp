@@ -217,9 +217,12 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
     std::copy(hdr.begin(), hdr.end(), out_cipher.begin());
 
     const std::uint64_t n_chunks = chunk_count(plain.size(), chunk_size);
+    // Avoid OS thread-creation overhead for single-chunk or tiny workloads.
     const std::size_t workers =
-        std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
-                              static_cast<std::size_t>(n_chunks));
+        (n_chunks < 2U || plain.size() < 2U * limits::MinChunkSize)
+            ? 1U
+            : std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
+                                    static_cast<std::size_t>(n_chunks));
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     std::atomic<std::uint64_t> next_idx{0U};
@@ -340,8 +343,10 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
 
     const std::uint64_t n_chunks = chunk_count(plain_len, info->chunk_size);
     const std::size_t workers =
-        std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
-                              static_cast<std::size_t>(n_chunks));
+        (n_chunks < 2U || plain_len < 2U * limits::MinChunkSize)
+            ? 1U
+            : std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
+                                    static_cast<std::size_t>(n_chunks));
     const auto hdr = std::span<const std::uint8_t, HeaderBytes>{cipher.data(), HeaderBytes};
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();

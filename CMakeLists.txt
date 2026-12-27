@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(fenc
-    VERSION 0.21.2
+    VERSION 0.21.3
     DESCRIPTION "Misuse-resistant, PQ-ready C++23 streaming encryption library"
     LANGUAGES CXX
 )
@@ -14,7 +14,7 @@ option(FENC_BUILD_SHARED_C_API "Build secondary C ABI wrapper as a shared librar
 option(FENC_BUILD_FS "Build optional filesystem adapter" OFF)
 option(FENC_BUILD_ARCHIVE "Build optional Entry-Stream archive layer" OFF)
 option(FENC_BUILD_ENVELOPE "Build optional multi-recipient X-Wing envelope layer" OFF)
-option(FENC_WITH_OPENSSL "Build optional ML-DSA-65 PQ signature layer (OpenSSL 3.5+)" OFF)
+option(FENC_WITH_OPENSSL "Build optional OpenSSL 3.5+ PQ signatures, ML-KEM, and AES-256-GCM backend" OFF)
 option(FENC_WITH_ZSTD "Build optional single-pass streaming zstd compression layer" OFF)
 option(FENC_BUILD_ECC "Build optional GF(2^8) Reed-Solomon erasure-coding layer" OFF)
 option(FENC_BUILD_SEEKABLE "Build optional seekable / parallel chunked AEAD layer" OFF)

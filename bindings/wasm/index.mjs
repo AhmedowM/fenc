@@ -14,6 +14,9 @@ export class FencContext {
   constructor(module) {
     this.#mod = module;
     const outPtr = module._malloc(4);
+    if (!outPtr) {
+      throw new Error("fenc_ctx_create failed: out of memory");
+    }
     try {
       const rc = module._fenc_ctx_create(0, outPtr);
       if (rc !== FENC_OK) {
@@ -41,6 +44,11 @@ export class FencContext {
     if (!this.#ctx) throw new Error("FencContext has been disposed");
     const pkPtr = this.#mod._malloc(FENC_XWING_PUBLIC_KEY_BYTES);
     const skPtr = this.#mod._malloc(FENC_XWING_SECRET_KEY_BYTES);
+    if (!pkPtr || !skPtr) {
+      if (pkPtr) this.#mod._free(pkPtr);
+      if (skPtr) this.#mod._free(skPtr);
+      throw new Error("fenc_xwing_keypair failed: out of memory");
+    }
     try {
       const rc = this.#mod._fenc_xwing_keypair(this.#ctx, pkPtr, skPtr);
       if (rc !== FENC_OK) {

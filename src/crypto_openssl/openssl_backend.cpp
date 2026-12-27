@@ -29,6 +29,72 @@ namespace {
 constexpr std::size_t GcmNonceBytes = 12U;
 constexpr std::size_t GcmTagBytes = 16U;
 
+class CachedAes256Gcm {
+  public:
+    CachedAes256Gcm() noexcept : ptr_(EVP_CIPHER_fetch(nullptr, "AES-256-GCM", nullptr)) {}
+    ~CachedAes256Gcm() noexcept {
+        if (ptr_ != nullptr) {
+            EVP_CIPHER_free(ptr_);
+        }
+    }
+    CachedAes256Gcm(const CachedAes256Gcm&) = delete;
+    CachedAes256Gcm& operator=(const CachedAes256Gcm&) = delete;
+    [[nodiscard]] const EVP_CIPHER* get() const noexcept { return ptr_; }
+
+  private:
+    EVP_CIPHER* ptr_ = nullptr;
+};
+
+class CachedBlake2b512 {
+  public:
+    CachedBlake2b512() noexcept : ptr_(EVP_MD_fetch(nullptr, "BLAKE2b512", nullptr)) {}
+    ~CachedBlake2b512() noexcept {
+        if (ptr_ != nullptr) {
+            EVP_MD_free(ptr_);
+        }
+    }
+    CachedBlake2b512(const CachedBlake2b512&) = delete;
+    CachedBlake2b512& operator=(const CachedBlake2b512&) = delete;
+    [[nodiscard]] const EVP_MD* get() const noexcept { return ptr_; }
+
+  private:
+    EVP_MD* ptr_ = nullptr;
+};
+
+class ReusableCipherCtx {
+  public:
+    ReusableCipherCtx() noexcept = default;
+    ~ReusableCipherCtx() noexcept {
+        if (ctx_ != nullptr) {
+            EVP_CIPHER_CTX_free(ctx_);
+        }
+    }
+    ReusableCipherCtx(const ReusableCipherCtx&) = delete;
+    ReusableCipherCtx& operator=(const ReusableCipherCtx&) = delete;
+
+    [[nodiscard]] EVP_CIPHER_CTX* acquire() noexcept {
+        if (ctx_ == nullptr) {
+            ctx_ = EVP_CIPHER_CTX_new();
+        } else {
+            EVP_CIPHER_CTX_reset(ctx_);
+        }
+        return ctx_;
+    }
+
+  private:
+    EVP_CIPHER_CTX* ctx_ = nullptr;
+};
+
+[[nodiscard]] const EVP_CIPHER* cached_aes256_gcm() noexcept {
+    static const CachedAes256Gcm instance{};
+    return instance.get();
+}
+
+[[nodiscard]] const EVP_MD* cached_blake2b_512() noexcept {
+    static const CachedBlake2b512 instance{};
+    return instance.get();
+}
+
 struct HandleDeleterCtx {
     AllocatorPort alloc{};
     void* base_ptr = nullptr;
@@ -97,14 +163,11 @@ class OpenSslBlake2b256 final : public HashState {
         if (ctx_ != nullptr) {
             EVP_MD_CTX_free(ctx_);
         }
-        if (md_ != nullptr) {
-            EVP_MD_free(md_);
-        }
     }
 
     Status init() noexcept {
-        md_ = EVP_MD_fetch(nullptr, "BLAKE2b512", nullptr);
-        if (md_ == nullptr) {
+        const EVP_MD* md = cached_blake2b_512();
+        if (md == nullptr) {
             return std::unexpected(Error::Internal);
         }
         ctx_ = EVP_MD_CTX_new();
@@ -116,7 +179,7 @@ class OpenSslBlake2b256 final : public HashState {
             OSSL_PARAM_construct_size_t(OSSL_DIGEST_PARAM_SIZE, &out_bytes),
             OSSL_PARAM_construct_end(),
         };
-        if (EVP_DigestInit_ex2(ctx_, md_, params) <= 0) {
+        if (EVP_DigestInit_ex2(ctx_, md, params) <= 0) {
             return std::unexpected(Error::Internal);
         }
         return {};
@@ -142,7 +205,6 @@ class OpenSslBlake2b256 final : public HashState {
     }
 
   private:
-    EVP_MD* md_ = nullptr;
     EVP_MD_CTX* ctx_ = nullptr;
 };
 
@@ -169,6 +231,14 @@ class OpenSslGcmEncryptor final : public StreamEncryptor {
         if (ctx_ == nullptr) {
             return std::unexpected(Error::NoMem);
         }
+        const EVP_CIPHER* cipher = cached_aes256_gcm();
+        if (cipher == nullptr ||
+            EVP_EncryptInit_ex(ctx_, cipher, nullptr, nullptr, nullptr) <= 0 ||
+            EVP_CIPHER_CTX_ctrl(ctx_, EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(GcmNonceBytes),
+                                nullptr) <= 0 ||
+            EVP_EncryptInit_ex(ctx_, nullptr, nullptr, key_.data(), nullptr) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
         return {};
     }
 
@@ -191,10 +261,8 @@ class OpenSslGcmEncryptor final : public StreamEncryptor {
         compute_record_nonce(base_nonce_, counter_, nonce);
         ++counter_;
 
-        if (EVP_EncryptInit_ex(ctx_, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) <= 0 ||
-            EVP_CIPHER_CTX_ctrl(ctx_, EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(GcmNonceBytes),
-                                nullptr) <= 0 ||
-            EVP_EncryptInit_ex(ctx_, nullptr, nullptr, key_.data(), nonce.data()) <= 0) {
+        // Reuse the expanded AES-256 key schedule and GHASH tables initialized in init().
+        if (EVP_EncryptInit_ex(ctx_, nullptr, nullptr, nullptr, nonce.data()) <= 0) {
             return std::unexpected(Error::Internal);
         }
 
@@ -266,6 +334,14 @@ class OpenSslGcmDecryptor final : public StreamDecryptor {
         if (ctx_ == nullptr) {
             return std::unexpected(Error::NoMem);
         }
+        const EVP_CIPHER* cipher = cached_aes256_gcm();
+        if (cipher == nullptr ||
+            EVP_DecryptInit_ex(ctx_, cipher, nullptr, nullptr, nullptr) <= 0 ||
+            EVP_CIPHER_CTX_ctrl(ctx_, EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(GcmNonceBytes),
+                                nullptr) <= 0 ||
+            EVP_DecryptInit_ex(ctx_, nullptr, nullptr, key_.data(), nullptr) <= 0) {
+            return std::unexpected(Error::Internal);
+        }
         return {};
     }
 
@@ -299,10 +375,8 @@ class OpenSslGcmDecryptor final : public StreamDecryptor {
         compute_record_nonce(base_nonce_, counter_, nonce);
         ++counter_;
 
-        if (EVP_DecryptInit_ex(ctx_, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) <= 0 ||
-            EVP_CIPHER_CTX_ctrl(ctx_, EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(GcmNonceBytes),
-                                nullptr) <= 0 ||
-            EVP_DecryptInit_ex(ctx_, nullptr, nullptr, key_.data(), nonce.data()) <= 0) {
+        // Reuse the expanded AES-256 key schedule and GHASH tables initialized in init().
+        if (EVP_DecryptInit_ex(ctx_, nullptr, nullptr, nullptr, nonce.data()) <= 0) {
             return std::unexpected(Error::Internal);
         }
 
@@ -507,16 +581,17 @@ class OpenSslCryptoPort final : public CryptoPort {
             return std::unexpected(Error::NoMem);
         }
 
-        EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+        const EVP_CIPHER* cipher = cached_aes256_gcm();
+        if (cipher == nullptr) {
+            return std::unexpected(Error::Internal);
+        }
+        thread_local ReusableCipherCtx tl_ctx{};
+        EVP_CIPHER_CTX* ctx = tl_ctx.acquire();
         if (ctx == nullptr) {
             return std::unexpected(Error::NoMem);
         }
-        struct CtxGuard {
-            EVP_CIPHER_CTX* c;
-            ~CtxGuard() noexcept { EVP_CIPHER_CTX_free(c); }
-        } guard{ctx};
 
-        if (EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) <= 0 ||
+        if (EVP_EncryptInit_ex(ctx, cipher, nullptr, nullptr, nullptr) <= 0 ||
             EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
                                 static_cast<int>(limits::Aes256GcmNonceBytes), nullptr) <= 0 ||
             EVP_EncryptInit_ex(ctx, nullptr, nullptr, key.data(), nonce.data()) <= 0) {
@@ -576,16 +651,17 @@ class OpenSslCryptoPort final : public CryptoPort {
         std::array<std::uint8_t, limits::PacketTagBytes> tag{};
         std::copy_n(ciphertext.data() + pt_len, limits::PacketTagBytes, tag.begin());
 
-        EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+        const EVP_CIPHER* cipher = cached_aes256_gcm();
+        if (cipher == nullptr) {
+            return std::unexpected(Error::Internal);
+        }
+        thread_local ReusableCipherCtx tl_ctx{};
+        EVP_CIPHER_CTX* ctx = tl_ctx.acquire();
         if (ctx == nullptr) {
             return std::unexpected(Error::NoMem);
         }
-        struct CtxGuard {
-            EVP_CIPHER_CTX* c;
-            ~CtxGuard() noexcept { EVP_CIPHER_CTX_free(c); }
-        } guard{ctx};
 
-        if (EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) <= 0 ||
+        if (EVP_DecryptInit_ex(ctx, cipher, nullptr, nullptr, nullptr) <= 0 ||
             EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
                                 static_cast<int>(limits::Aes256GcmNonceBytes), nullptr) <= 0 ||
             EVP_DecryptInit_ex(ctx, nullptr, nullptr, key.data(), nonce.data()) <= 0) {
