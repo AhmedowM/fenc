@@ -95,7 +95,11 @@ void test_aead(const fenc::Engine& engine, fenc::AeadId aead) noexcept {
         if (n >= 2U) {
             auto bad_ct = ct;
             const std::size_t off1 = fenc::seekable::SeekableContainer::chunk_offset(1U, Chunk);
-            bad_ct[off1 + fenc::seekable::ChunkOverheadBytes] ^= 0x5AU;
+            const std::size_t tamper_pos = off1 + fenc::seekable::ChunkOverheadBytes;
+            check(tamper_pos < bad_ct.size());
+            if (tamper_pos < bad_ct.size()) {
+                bad_ct[tamper_pos] ^= 0x5AU;
+            }
             std::vector<std::uint8_t> bad_pt(sz, 0xCCU);
             auto t_st = sc.decrypt_buffer(key, bad_ct, bad_pt, 2U);
             check(!t_st.has_value() && t_st.error() == fenc::Error::Auth);

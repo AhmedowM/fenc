@@ -106,7 +106,7 @@ void ThreadPoolExecutor::parallel_for(std::size_t count,
         void (*task)(void*, std::size_t) noexcept = nullptr;
         void* task_ctx = nullptr;
         std::atomic<std::size_t> next_idx{0U};
-        std::atomic<std::size_t> remaining_helpers{0U};
+        std::size_t remaining_helpers = 0U;
         std::mutex done_mtx{};
         std::condition_variable done_cv{};
     };
@@ -125,8 +125,8 @@ void ThreadPoolExecutor::parallel_for(std::size_t count,
             }
             j->task(j->task_ctx, idx);
         }
-        if (j->remaining_helpers.fetch_sub(1U, std::memory_order_acq_rel) == 1U) {
-            std::lock_guard<std::mutex> lk(j->done_mtx);
+        std::lock_guard<std::mutex> lk(j->done_mtx);
+        if (--j->remaining_helpers == 0U) {
             j->done_cv.notify_one();
         }
     };
@@ -135,15 +135,18 @@ void ThreadPoolExecutor::parallel_for(std::size_t count,
     // nested parallel_for calls can never deadlock even if all pool workers are occupied.
     const std::size_t helpers = std::min<std::size_t>(worker_count_, count - 1U);
     std::size_t submitted = 0U;
-    job.remaining_helpers.store(helpers, std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> lk(job.done_mtx);
+        job.remaining_helpers = helpers;
+    }
     for (std::size_t h = 0U; h < helpers; ++h) {
         if (submit(run_loop, &job).has_value()) {
             ++submitted;
         }
     }
     if (submitted < helpers) {
-        const std::size_t unsubmitted = helpers - submitted;
-        job.remaining_helpers.fetch_sub(unsubmitted, std::memory_order_acq_rel);
+        std::lock_guard<std::mutex> lk(job.done_mtx);
+        job.remaining_helpers -= (helpers - submitted);
     }
 
     // Calling thread steals work alongside pool workers.
@@ -156,12 +159,21 @@ void ThreadPoolExecutor::parallel_for(std::size_t count,
     }
 
     if (submitted > 0U) {
-        while (job.remaining_helpers.load(std::memory_order_acquire) != 0U) {
+        for (;;) {
+            {
+                std::lock_guard<std::mutex> lk(job.done_mtx);
+                if (job.remaining_helpers == 0U) {
+                    break;
+                }
+            }
             if (!try_run_one()) {
                 std::unique_lock<std::mutex> lk(job.done_mtx);
                 job.done_cv.wait_for(lk, std::chrono::microseconds(200), [&]() noexcept {
-                    return job.remaining_helpers.load(std::memory_order_acquire) == 0U;
+                    return job.remaining_helpers == 0U;
                 });
+                if (job.remaining_helpers == 0U) {
+                    break;
+                }
             }
         }
     }
