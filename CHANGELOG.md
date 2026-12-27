@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.4] - 2026-12-27
+
+### Fixed
+- **C11 ABI optional module wiring (`CMakeLists.txt`, `tools/amalgamate.py`):** Moved `include(c_api)` after all optional library targets (`envelope`, `sign_openssl`, `compress`, `ecc`, `seekable`) so `FENC_C_API_HAS_{SIGN,MLKEM,ENVELOPE,COMPRESS,ECC}` are properly defined when building `fenc::c_api` (`fenc.dll` / `libfenc.so` / `libfenc.dylib`) and in amalgamated builds.
+- Added strict `FENC_TEST_EXPECT_*` assertions to `cmake/tests.cmake` and `tests/test_c_api.c` so `test_c_api` verifies optional C11 ABI modules are live whenever enabled at configure time.
+
 ## [0.21.3] - 2026-12-27
 
 ### Performance

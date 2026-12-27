@@ -549,6 +549,9 @@ static void test_c_api_parity(fenc_ctx* ctx) {
     /* 2. PQ signatures (ML-DSA-44) */
     const size_t sig_pk_len = fenc_sig_public_key_bytes(FENC_SIG_ML_DSA_44);
     const size_t sig_sk_len = fenc_sig_secret_key_bytes(FENC_SIG_ML_DSA_44);
+#if defined(FENC_TEST_EXPECT_SIGN)
+    CHECK(sig_pk_len > 0U && sig_sk_len > 0U);
+#endif
     if (sig_pk_len > 0U && sig_sk_len > 0U) {
         uint8_t* pk = (uint8_t*)malloc(sig_pk_len);
         uint8_t* sk = (uint8_t*)malloc(sig_sk_len);
@@ -578,6 +581,9 @@ static void test_c_api_parity(fenc_ctx* ctx) {
     const size_t kem_pk_len = fenc_kem_public_key_bytes(FENC_KEM_ML_KEM_768);
     const size_t kem_sk_len = fenc_kem_secret_key_bytes(FENC_KEM_ML_KEM_768);
     const size_t kem_ct_len = fenc_kem_ciphertext_bytes(FENC_KEM_ML_KEM_768);
+#if defined(FENC_TEST_EXPECT_MLKEM)
+    CHECK(kem_pk_len > 0U && kem_sk_len > 0U && kem_ct_len > 0U);
+#endif
     if (kem_pk_len > 0U && kem_sk_len > 0U && kem_ct_len > 0U) {
         uint8_t* pk = (uint8_t*)malloc(kem_pk_len);
         uint8_t* sk = (uint8_t*)malloc(kem_sk_len);
@@ -610,6 +616,9 @@ static void test_c_api_parity(fenc_ctx* ctx) {
         fenc_reader r = {mem_read, &rs};
         fenc_writer w = {mem_write, &wz};
         const fenc_error zrc = fenc_compress_stream(ctx, r, w, 0);
+#if defined(FENC_TEST_EXPECT_COMPRESS)
+        CHECK(zrc == FENC_OK);
+#endif
         if (zrc == FENC_OK) {
             mem_reader_state rz = {zbuf, wz.len, 0U, 0U, FENC_OK};
             mem_writer_state wo = {out, sizeof(out), 0U, FENC_OK};
@@ -630,6 +639,9 @@ static void test_c_api_parity(fenc_ctx* ctx) {
             shards[i] = (uint8_t)(i + 1U);
         }
         const fenc_error erc = fenc_ecc_encode(ctx, 2, 1, 8, shards, shards + 16);
+#if defined(FENC_TEST_EXPECT_ECC)
+        CHECK(erc == FENC_OK);
+#endif
         if (erc == FENC_OK) {
             uint8_t saved[8];
             memcpy(saved, shards, 8);
@@ -660,6 +672,9 @@ static void test_c_api_parity(fenc_ctx* ctx) {
         const fenc_error evrc =
             fenc_envelope_encrypt(ctx, 65536U, FENC_AEAD_XCHACHA20_POLY1305,
                                   FENC_COMPRESSION_NONE, pk, 1, r, w);
+#if defined(FENC_TEST_EXPECT_ENVELOPE)
+        CHECK(evrc == FENC_OK);
+#endif
         if (evrc == FENC_OK) {
             mem_reader_state re = {env_buf, we.len, 0U, 0U, FENC_OK};
             mem_writer_state wp = {pt_buf, sizeof(pt_buf), 0U, FENC_OK};

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(fenc
-    VERSION 0.21.3
+    VERSION 0.21.4
     DESCRIPTION "Misuse-resistant, PQ-ready C++23 streaming encryption library"
     LANGUAGES CXX
 )
@@ -44,10 +44,6 @@ if(FENC_WITH_SODIUM)
     include(crypto_sodium)
 endif()
 
-if(FENC_BUILD_C_API)
-    include(c_api)
-endif()
-
 if(FENC_BUILD_FS)
     include(io)
 endif()
@@ -74,6 +70,10 @@ endif()
 
 if(FENC_BUILD_SEEKABLE)
     include(seekable)
+endif()
+
+if(FENC_BUILD_C_API)
+    include(c_api)
 endif()
 
 if(FENC_BUILD_CLI)

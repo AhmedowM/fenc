@@ -172,7 +172,6 @@ def build_source(ver: str, commit: str) -> str:
     ]
     optional_units = [
         ("FENC_WITH_SODIUM", "src/crypto_sodium/sodium_backend.cpp"),
-        ("FENC_BUILD_C_API", "src/api/fenc_api.cpp"),
         ("FENC_BUILD_ARCHIVE", "src/archive/archive.cpp"),
         ("FENC_BUILD_ENVELOPE", "src/envelope/envelope.cpp"),
         ("FENC_WITH_ZSTD", "src/compress/compress.cpp"),
@@ -210,6 +209,27 @@ def build_source(ver: str, commit: str) -> str:
         parts.append(read_src(rel))
         parts.append(f"#endif // {macro}")
         parts.append("")
+
+    # Secondary C11 ABI wrapper placed after all optional layers so feature macros are wired.
+    parts.append("#ifdef FENC_BUILD_C_API")
+    parts.append("#if defined(FENC_WITH_OPENSSL) && !defined(FENC_C_API_HAS_SIGN)")
+    parts.append("#define FENC_C_API_HAS_SIGN 1")
+    parts.append("#endif")
+    parts.append("#if defined(FENC_WITH_OPENSSL) && !defined(FENC_C_API_HAS_MLKEM)")
+    parts.append("#define FENC_C_API_HAS_MLKEM 1")
+    parts.append("#endif")
+    parts.append("#if defined(FENC_BUILD_ENVELOPE) && !defined(FENC_C_API_HAS_ENVELOPE)")
+    parts.append("#define FENC_C_API_HAS_ENVELOPE 1")
+    parts.append("#endif")
+    parts.append("#if defined(FENC_WITH_ZSTD) && !defined(FENC_C_API_HAS_COMPRESS)")
+    parts.append("#define FENC_C_API_HAS_COMPRESS 1")
+    parts.append("#endif")
+    parts.append("#if defined(FENC_BUILD_ECC) && !defined(FENC_C_API_HAS_ECC)")
+    parts.append("#define FENC_C_API_HAS_ECC 1")
+    parts.append("#endif")
+    parts.append("// ===== src/api/fenc_api.cpp =====")
+    parts.append(read_src("src/api/fenc_api.cpp"))
+    parts.append("#endif // FENC_BUILD_C_API\n")
 
     # Filesystem adapter selects Win32 or POSIX implementation
     parts.append("#ifdef FENC_BUILD_FS")
