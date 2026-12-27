@@ -8,9 +8,23 @@
 #include <cstdint>
 #include <span>
 
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#define FENC_ECC_X86 1
+#include <immintrin.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#elif defined(__GNUC__) || defined(__clang__)
+#include <cpuid.h>
+#endif
+#elif defined(__aarch64__) || defined(_M_ARM64)
+#define FENC_ECC_ARM64_NEON 1
+#include <arm_neon.h>
+#endif
+
 namespace fenc::ecc {
 
 namespace {
+namespace ecc_detail {
 
 // GF(2^8) with AES/QR primitive polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11D).
 struct Gf256Tables {
@@ -121,8 +135,215 @@ constexpr Gf256Tables Gf{};
     return true;
 }
 
-// Branchless single-lookup GF(2^8) multiply-accumulate: dst[i] ^= coeff * src[i].
-// Fast-paths coeff == 0 (no-op) and coeff == 1 (auto-vectorizable XOR).
+// Build 4-bit nibble multiply tables for GF(2^8) SIMD shuffle kernels:
+// for any byte x = (hi << 4) | lo, coeff * x == lo_tbl[lo] ^ hi_tbl[hi].
+void build_nibble_tables(std::uint8_t coeff,
+                         std::array<std::uint8_t, 16>& lo_tbl,
+                         std::array<std::uint8_t, 16>& hi_tbl) noexcept {
+    lo_tbl[0] = 0U;
+    hi_tbl[0] = 0U;
+    for (std::size_t i = 1U; i < 16U; ++i) {
+        lo_tbl[i] = gf_mul(coeff, static_cast<std::uint8_t>(i));
+        hi_tbl[i] = gf_mul(coeff, static_cast<std::uint8_t>(i << 4U));
+    }
+}
+
+void gf_mul_add_tail(std::uint8_t* d, const std::uint8_t* s, std::size_t n,
+                     const std::array<std::uint8_t, 16>& lo_tbl,
+                     const std::array<std::uint8_t, 16>& hi_tbl) noexcept {
+    for (std::size_t i = 0U; i < n; ++i) {
+        const std::uint8_t x = s[i];
+        d[i] ^= static_cast<std::uint8_t>(lo_tbl[x & 0x0FU] ^ hi_tbl[x >> 4U]);
+    }
+}
+
+#if defined(FENC_ECC_X86)
+
+struct X86SimdCaps {
+    bool ssse3 = false;
+    bool avx2 = false;
+};
+
+[[nodiscard]] X86SimdCaps detect_x86_simd() noexcept {
+    X86SimdCaps caps{};
+#if defined(_MSC_VER)
+    int info[4]{};
+    __cpuid(info, 0);
+    const int max_leaf = info[0];
+    if (max_leaf >= 1) {
+        __cpuid(info, 1);
+        const bool has_ssse3 = (info[2] & (1 << 9)) != 0;
+        const bool has_osxsave = (info[2] & (1 << 27)) != 0;
+        const bool has_avx = (info[2] & (1 << 28)) != 0;
+        caps.ssse3 = has_ssse3;
+        if (has_osxsave && has_avx && max_leaf >= 7) {
+            const unsigned long long xcr0 = _xgetbv(0);
+            if ((xcr0 & 0x6ULL) == 0x6ULL) {
+                __cpuidex(info, 7, 0);
+                caps.avx2 = (info[1] & (1 << 5)) != 0;
+            }
+        }
+    }
+#elif defined(__GNUC__) || defined(__clang__)
+    unsigned int eax = 0U;
+    unsigned int ebx = 0U;
+    unsigned int ecx = 0U;
+    unsigned int edx = 0U;
+    const unsigned int max_leaf = __get_cpuid_max(0U, nullptr);
+    if (max_leaf >= 1U && __get_cpuid(1U, &eax, &ebx, &ecx, &edx) != 0) {
+        const bool has_ssse3 = (ecx & (1U << 9U)) != 0U;
+        const bool has_osxsave = (ecx & (1U << 27U)) != 0U;
+        const bool has_avx = (ecx & (1U << 28U)) != 0U;
+        caps.ssse3 = has_ssse3;
+        if (has_osxsave && has_avx && max_leaf >= 7U) {
+            std::uint32_t xcr0_lo = 0U;
+            std::uint32_t xcr0_hi = 0U;
+            __asm__ __volatile__(".byte 0x0f, 0x01, 0xd0"
+                                 : "=a"(xcr0_lo), "=d"(xcr0_hi)
+                                 : "c"(0U));
+            if ((xcr0_lo & 0x6U) == 0x6U &&
+                __get_cpuid_count(7U, 0U, &eax, &ebx, &ecx, &edx) != 0) {
+                caps.avx2 = (ebx & (1U << 5U)) != 0U;
+            }
+        }
+    }
+#endif
+    return caps;
+}
+
+[[nodiscard]] const X86SimdCaps& x86_simd_caps() noexcept {
+    static const X86SimdCaps caps = detect_x86_simd();
+    return caps;
+}
+
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline, target("ssse3")))
+#endif
+void gf_mul_add_ssse3(std::uint8_t* d, const std::uint8_t* s, std::size_t n,
+                      const std::array<std::uint8_t, 16>& lo_tbl,
+                      const std::array<std::uint8_t, 16>& hi_tbl) noexcept {
+    const __m128i v_lo = _mm_loadu_si128(reinterpret_cast<const __m128i*>(lo_tbl.data()));
+    const __m128i v_hi = _mm_loadu_si128(reinterpret_cast<const __m128i*>(hi_tbl.data()));
+    const __m128i mask = _mm_set1_epi8(0x0F);
+
+    std::size_t i = 0U;
+    for (; i + 16U <= n; i += 16U) {
+        const __m128i src = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + i));
+        const __m128i dst = _mm_loadu_si128(reinterpret_cast<const __m128i*>(d + i));
+        const __m128i lo = _mm_and_si128(src, mask);
+        const __m128i hi = _mm_and_si128(_mm_srli_epi16(src, 4), mask);
+        const __m128i prod = _mm_xor_si128(_mm_shuffle_epi8(v_lo, lo), _mm_shuffle_epi8(v_hi, hi));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(d + i), _mm_xor_si128(dst, prod));
+    }
+    if (i < n) {
+        gf_mul_add_tail(d + i, s + i, n - i, lo_tbl, hi_tbl);
+    }
+}
+
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline, target("avx2")))
+#endif
+void gf_mul_add_avx2(std::uint8_t* d, const std::uint8_t* s, std::size_t n,
+                     const std::array<std::uint8_t, 16>& lo_tbl,
+                     const std::array<std::uint8_t, 16>& hi_tbl) noexcept {
+    const __m128i lo128 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(lo_tbl.data()));
+    const __m128i hi128 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(hi_tbl.data()));
+    const __m256i v_lo = _mm256_broadcastsi128_si256(lo128);
+    const __m256i v_hi = _mm256_broadcastsi128_si256(hi128);
+    const __m256i mask = _mm256_set1_epi8(0x0F);
+
+    std::size_t i = 0U;
+    for (; i + 64U <= n; i += 64U) {
+        const __m256i s0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(s + i));
+        const __m256i s1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(s + i + 32U));
+        const __m256i d0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(d + i));
+        const __m256i d1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(d + i + 32U));
+
+        const __m256i lo0 = _mm256_and_si256(s0, mask);
+        const __m256i hi0 = _mm256_and_si256(_mm256_srli_epi16(s0, 4), mask);
+        const __m256i lo1 = _mm256_and_si256(s1, mask);
+        const __m256i hi1 = _mm256_and_si256(_mm256_srli_epi16(s1, 4), mask);
+
+        const __m256i p0 =
+            _mm256_xor_si256(_mm256_shuffle_epi8(v_lo, lo0), _mm256_shuffle_epi8(v_hi, hi0));
+        const __m256i p1 =
+            _mm256_xor_si256(_mm256_shuffle_epi8(v_lo, lo1), _mm256_shuffle_epi8(v_hi, hi1));
+
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(d + i), _mm256_xor_si256(d0, p0));
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(d + i + 32U), _mm256_xor_si256(d1, p1));
+    }
+    for (; i + 32U <= n; i += 32U) {
+        const __m256i src = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(s + i));
+        const __m256i dst = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(d + i));
+        const __m256i lo = _mm256_and_si256(src, mask);
+        const __m256i hi = _mm256_and_si256(_mm256_srli_epi16(src, 4), mask);
+        const __m256i prod =
+            _mm256_xor_si256(_mm256_shuffle_epi8(v_lo, lo), _mm256_shuffle_epi8(v_hi, hi));
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(d + i), _mm256_xor_si256(dst, prod));
+    }
+    if (i < n) {
+        gf_mul_add_tail(d + i, s + i, n - i, lo_tbl, hi_tbl);
+    }
+}
+
+#elif defined(FENC_ECC_ARM64_NEON)
+
+void gf_mul_add_neon(std::uint8_t* d, const std::uint8_t* s, std::size_t n,
+                     const std::array<std::uint8_t, 16>& lo_tbl,
+                     const std::array<std::uint8_t, 16>& hi_tbl) noexcept {
+    const uint8x16_t v_lo = vld1q_u8(lo_tbl.data());
+    const uint8x16_t v_hi = vld1q_u8(hi_tbl.data());
+    const uint8x16_t mask = vdupq_n_u8(0x0FU);
+
+    std::size_t i = 0U;
+    for (; i + 32U <= n; i += 32U) {
+        const uint8x16_t s0 = vld1q_u8(s + i);
+        const uint8x16_t s1 = vld1q_u8(s + i + 16U);
+        const uint8x16_t d0 = vld1q_u8(d + i);
+        const uint8x16_t d1 = vld1q_u8(d + i + 16U);
+
+        const uint8x16_t p0 =
+            veorq_u8(vqtbl1q_u8(v_lo, vandq_u8(s0, mask)), vqtbl1q_u8(v_hi, vshrq_n_u8(s0, 4)));
+        const uint8x16_t p1 =
+            veorq_u8(vqtbl1q_u8(v_lo, vandq_u8(s1, mask)), vqtbl1q_u8(v_hi, vshrq_n_u8(s1, 4)));
+
+        vst1q_u8(d + i, veorq_u8(d0, p0));
+        vst1q_u8(d + i + 16U, veorq_u8(d1, p1));
+    }
+    for (; i + 16U <= n; i += 16U) {
+        const uint8x16_t src = vld1q_u8(s + i);
+        const uint8x16_t dst = vld1q_u8(d + i);
+        const uint8x16_t prod =
+            veorq_u8(vqtbl1q_u8(v_lo, vandq_u8(src, mask)), vqtbl1q_u8(v_hi, vshrq_n_u8(src, 4)));
+        vst1q_u8(d + i, veorq_u8(dst, prod));
+    }
+    if (i < n) {
+        gf_mul_add_tail(d + i, s + i, n - i, lo_tbl, hi_tbl);
+    }
+}
+
+#endif
+
+void gf_mul_add_scalar(std::uint8_t* d, const std::uint8_t* s, std::size_t n,
+                       std::uint8_t coeff) noexcept {
+    std::array<std::uint8_t, 256> mul_tbl{};
+    mul_tbl[0] = 0U;
+    const std::size_t log_c = static_cast<std::size_t>(Gf.log[coeff]);
+    for (std::size_t x = 1U; x < 256U; ++x) {
+        mul_tbl[x] = Gf.exp[log_c + static_cast<std::size_t>(Gf.log[x])];
+    }
+    for (std::size_t i = 0U; i < n; ++i) {
+        d[i] ^= mul_tbl[s[i]];
+    }
+}
+
+// GF(2^8) multiply-accumulate: dst[i] ^= coeff * src[i].
+// Uses runtime-dispatched AVX2/SSSE3 or compile-time ARM64 NEON nibble shuffles,
+// with fast-paths for coeff == 0 (no-op) and coeff == 1 (auto-vectorizable XOR).
 void gf_mul_add_row(std::span<std::uint8_t> dst, std::span<const std::uint8_t> src,
                     std::uint8_t coeff) noexcept {
     if (coeff == 0U) {
@@ -137,17 +358,36 @@ void gf_mul_add_row(std::span<std::uint8_t> dst, std::span<const std::uint8_t> s
         }
         return;
     }
-    std::array<std::uint8_t, 256> mul_tbl{};
-    mul_tbl[0] = 0U;
-    const std::size_t log_c = static_cast<std::size_t>(Gf.log[coeff]);
-    for (std::size_t x = 1U; x < 256U; ++x) {
-        mul_tbl[x] = Gf.exp[log_c + static_cast<std::size_t>(Gf.log[x])];
+
+#if defined(FENC_ECC_X86)
+    const X86SimdCaps& caps = x86_simd_caps();
+    if (caps.avx2 && n >= 32U) {
+        std::array<std::uint8_t, 16> lo_tbl{};
+        std::array<std::uint8_t, 16> hi_tbl{};
+        build_nibble_tables(coeff, lo_tbl, hi_tbl);
+        gf_mul_add_avx2(d, s, n, lo_tbl, hi_tbl);
+        return;
     }
-    for (std::size_t i = 0U; i < n; ++i) {
-        d[i] ^= mul_tbl[s[i]];
+    if (caps.ssse3 && n >= 16U) {
+        std::array<std::uint8_t, 16> lo_tbl{};
+        std::array<std::uint8_t, 16> hi_tbl{};
+        build_nibble_tables(coeff, lo_tbl, hi_tbl);
+        gf_mul_add_ssse3(d, s, n, lo_tbl, hi_tbl);
+        return;
     }
+#elif defined(FENC_ECC_ARM64_NEON)
+    if (n >= 16U) {
+        std::array<std::uint8_t, 16> lo_tbl{};
+        std::array<std::uint8_t, 16> hi_tbl{};
+        build_nibble_tables(coeff, lo_tbl, hi_tbl);
+        gf_mul_add_neon(d, s, n, lo_tbl, hi_tbl);
+        return;
+    }
+#endif
+    gf_mul_add_scalar(d, s, n, coeff);
 }
 
+} // namespace ecc_detail
 } // namespace
 
 Status ReedSolomon::encode(
@@ -157,13 +397,13 @@ Status ReedSolomon::encode(
 ) const noexcept {
     const std::size_t data_shards = data_shards_;
     const std::size_t parity_shards = parity_shards_;
-    if (!validate_params(data_shards, parity_shards, shard_size)) {
+    if (!ecc_detail::validate_params(data_shards, parity_shards, shard_size)) {
         return std::unexpected(Error::Usage);
     }
     std::size_t data_bytes = 0U;
     std::size_t parity_bytes = 0U;
-    if (!checked_mul(data_shards, shard_size, data_bytes) ||
-        !checked_mul(parity_shards, shard_size, parity_bytes)) {
+    if (!ecc_detail::checked_mul(data_shards, shard_size, data_bytes) ||
+        !ecc_detail::checked_mul(parity_shards, shard_size, parity_bytes)) {
         return std::unexpected(Error::Usage);
     }
     if (data.size() != data_bytes || out_parity.size() != parity_bytes) {
@@ -174,9 +414,9 @@ Status ReedSolomon::encode(
     for (std::size_t p = 0U; p < parity_shards; ++p) {
         auto p_row = out_parity.subspan(p * shard_size, shard_size);
         for (std::size_t d = 0U; d < data_shards; ++d) {
-            const std::uint8_t coeff = cauchy_entry(data_shards, p, d);
+            const std::uint8_t coeff = ecc_detail::cauchy_entry(data_shards, p, d);
             const auto d_row = data.subspan(d * shard_size, shard_size);
-            gf_mul_add_row(p_row, d_row, coeff);
+            ecc_detail::gf_mul_add_row(p_row, d_row, coeff);
         }
     }
     return {};
@@ -190,12 +430,12 @@ Status ReedSolomon::reconstruct(
     const std::size_t data_shards = data_shards_;
     const std::size_t parity_shards = parity_shards_;
     const AllocatorPort alloc = alloc_;
-    if (!validate_params(data_shards, parity_shards, shard_size) || !alloc.is_valid()) {
+    if (!ecc_detail::validate_params(data_shards, parity_shards, shard_size) || !alloc.is_valid()) {
         return std::unexpected(Error::Usage);
     }
     const std::size_t total_shards = data_shards + parity_shards;
     std::size_t total_bytes = 0U;
-    if (!checked_mul(total_shards, shard_size, total_bytes)) {
+    if (!ecc_detail::checked_mul(total_shards, shard_size, total_bytes)) {
         return std::unexpected(Error::Usage);
     }
     if (shards.size() != total_bytes || present.size() != total_shards) {
@@ -243,13 +483,13 @@ Status ReedSolomon::reconstruct(
                     aug[r * aug_cols + c] = (shard_idx == c) ? std::uint8_t{1} : std::uint8_t{0};
                 } else {
                     aug[r * aug_cols + c] =
-                        cauchy_entry(data_shards, shard_idx - data_shards, c);
+                        ecc_detail::cauchy_entry(data_shards, shard_idx - data_shards, c);
                 }
             }
             aug[r * aug_cols + data_shards + r] = std::uint8_t{1};
         }
 
-        if (!invert_matrix(data_shards, aug)) {
+        if (!ecc_detail::invert_matrix(data_shards, aug)) {
             return std::unexpected(Error::Internal);
         }
 
@@ -267,7 +507,7 @@ Status ReedSolomon::reconstruct(
                     continue;
                 }
                 const auto src_row = shards.subspan(chosen[c] * shard_size, shard_size);
-                gf_mul_add_row(out_row, src_row, coeff);
+                ecc_detail::gf_mul_add_row(out_row, src_row, coeff);
             }
         }
     }
@@ -282,41 +522,14 @@ Status ReedSolomon::reconstruct(
             auto p_row = shards.subspan((data_shards + p) * shard_size, shard_size);
             std::fill(p_row.begin(), p_row.end(), std::uint8_t{0});
             for (std::size_t d = 0U; d < data_shards; ++d) {
-                const std::uint8_t coeff = cauchy_entry(data_shards, p, d);
+                const std::uint8_t coeff = ecc_detail::cauchy_entry(data_shards, p, d);
                 const auto d_row = data_view.subspan(d * shard_size, shard_size);
-                gf_mul_add_row(p_row, d_row, coeff);
+                ecc_detail::gf_mul_add_row(p_row, d_row, coeff);
             }
         }
     }
 
     return {};
-}
-
-// Branchless single-lookup GF(2^8) multiply-accumulate: dst[i] ^= coeff * src[i].
-// Fast-paths coeff == 0 (no-op) and coeff == 1 (auto-vectorizable XOR).
-void gf_mul_add_row(std::span<std::uint8_t> dst, std::span<const std::uint8_t> src,
-                    std::uint8_t coeff) noexcept {
-    if (coeff == 0U) {
-        return;
-    }
-    const std::size_t n = dst.size();
-    std::uint8_t* d = dst.data();
-    const std::uint8_t* s = src.data();
-    if (coeff == 1U) {
-        for (std::size_t i = 0U; i < n; ++i) {
-            d[i] ^= s[i];
-        }
-        return;
-    }
-    std::array<std::uint8_t, 256> mul_tbl{};
-    mul_tbl[0] = 0U;
-    const std::size_t log_c = static_cast<std::size_t>(Gf.log[coeff]);
-    for (std::size_t x = 1U; x < 256U; ++x) {
-        mul_tbl[x] = Gf.exp[log_c + static_cast<std::size_t>(Gf.log[x])];
-    }
-    for (std::size_t i = 0U; i < n; ++i) {
-        d[i] ^= mul_tbl[s[i]];
-    }
 }
 
 } // namespace fenc::ecc

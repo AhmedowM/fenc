@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.6] - 2026-12-27
+
+### Performance
+- **SIMD `GF(2^8)` Reed-Solomon (`src/ecc/ecc.cpp`):** Accelerated `gf_mul_add_row` with nibble-split table shuffles using runtime-dispatched x86 **AVX2** (`_mm256_shuffle_epi8`, 2× unrolled 64B/iter) and **SSSE3** (`_mm_shuffle_epi8`), compile-time **ARM64 NEON** (`vqtbl1q_u8`, 2× unrolled 32B/iter), and portable scalar fallback for bare-metal/WASM targets. Zero public API or thread-dependency changes; removed dead duplicate scalar helper.
+
 ## [0.21.5] - 2026-12-27
 
 ### Fixed
