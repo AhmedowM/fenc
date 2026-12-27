@@ -53,6 +53,31 @@ inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1
     std::uint64_t max_decompressed_bytes = DefaultMaxDecompressedBytes
 ) noexcept;
 
+/**
+ * @brief Wraps @p source in a single-pass streaming zstd compressing @ref Reader and invokes @p fn.
+ *
+ * Allows callers (such as `fenc_cli`) to stream `source -> zstd -> encrypt_stream` in one pass
+ * without writing temp files or including `<zstd.h>`.
+ */
+[[nodiscard]] Status with_compressing_reader(
+    Reader& source,
+    Status (*fn)(void* ctx, Reader& compressed_reader) noexcept,
+    void* ctx,
+    int level = DefaultLevel,
+    int workers = 0
+) noexcept;
+
+/**
+ * @brief Wraps @p destination in a single-pass streaming zstd decompressing @ref Writer with
+ *        a hard bomb cap and invokes @p fn.
+ */
+[[nodiscard]] Status with_decompressing_writer(
+    Writer& destination,
+    Status (*fn)(void* ctx, Writer& compressed_writer) noexcept,
+    void* ctx,
+    std::uint64_t max_decompressed_bytes = DefaultMaxDecompressedBytes
+) noexcept;
+
 } // namespace fenc::compress
 
 #endif // FENC_COMPRESS_HPP
