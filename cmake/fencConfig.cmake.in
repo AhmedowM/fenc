@@ -57,4 +57,13 @@ unset(_fenc_with_openssl)
 unset(_fenc_zstd_mode)
 unset(_fenc_build_seekable)
 
+foreach(_fenc_comp IN ITEMS core crypto_sodium crypto_openssl c_api io archive envelope sign mlkem compress ecc seekable async fenc)
+    if(TARGET "fenc::${_fenc_comp}")
+        set("fenc_${_fenc_comp}_FOUND" TRUE)
+    else()
+        set("fenc_${_fenc_comp}_FOUND" FALSE)
+    endif()
+endforeach()
+unset(_fenc_comp)
+
 check_required_components(fenc)

@@ -56,12 +56,27 @@ if(TARGET fenc_async)
     set_target_properties(fenc_async PROPERTIES EXPORT_NAME async)
 endif()
 
+# Convenience umbrella INTERFACE target linking all built C++23 library targets.
+# Excludes fenc_c_api (secondary C ABI) and fenc_cli (executable).
+add_library(fenc_all INTERFACE)
+add_library(fenc::fenc ALIAS fenc_all)
+set_target_properties(fenc_all PROPERTIES EXPORT_NAME fenc)
+target_link_libraries(fenc_all INTERFACE fenc::core)
+foreach(_fenc_cpp_tgt IN ITEMS
+        fenc_crypto_sodium fenc_io fenc_archive fenc_envelope
+        fenc_sign_openssl fenc_mlkem_openssl fenc_compress
+        fenc_ecc fenc_seekable fenc_async)
+    if(TARGET ${_fenc_cpp_tgt})
+        target_link_libraries(fenc_all INTERFACE ${_fenc_cpp_tgt})
+    endif()
+endforeach()
+list(APPEND _fenc_install_targets fenc_all)
+
 install(TARGETS ${_fenc_install_targets}
     EXPORT fencTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
 )
 
 if(TARGET fenc_cli)
@@ -110,7 +125,7 @@ if(DEFINED _fenc_sodium_mode)
 endif()
 set(FENC_EXPORT_SODIUM_LIB_NAME "")
 if(DEFINED FENC_SODIUM_ROOT AND NOT FENC_SODIUM_ROOT STREQUAL ""
-   AND DEFINED _fenc_sodium_lib AND NOT FENC_BUILD_SHARED_C_API)
+   AND DEFINED _fenc_sodium_lib)
     get_filename_component(FENC_EXPORT_SODIUM_LIB_NAME "${_fenc_sodium_lib}" NAME)
     install(FILES "${_fenc_sodium_lib}"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -238,3 +253,51 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/fencConfigVersion.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/fenc"
 )
+
+# Install license and README into docdir so binary distributions comply with MIT license.
+install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+    "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}"
+)
+
+# Generate and install pkg-config file (fenc.pc) for non-CMake C11 ABI consumers.
+if(TARGET fenc_c_api)
+    if(FENC_BUILD_SHARED_C_API)
+        set(FENC_PC_CFLAGS " -DFENC_SHARED_LIB")
+        set(FENC_PC_LIBS_PRIVATE "")
+    else()
+        set(FENC_PC_CFLAGS "")
+        set(_fenc_pc_priv "-lfenc_crypto_sodium -lfenc_core -lsodium")
+        if(TARGET fenc_sign_openssl)
+            string(APPEND _fenc_pc_priv " -lfenc_sign_openssl")
+        endif()
+        if(TARGET fenc_mlkem_openssl)
+            string(APPEND _fenc_pc_priv " -lfenc_mlkem_openssl")
+        endif()
+        if(TARGET fenc_crypto_openssl)
+            string(APPEND _fenc_pc_priv " -lfenc_crypto_openssl -lcrypto")
+        endif()
+        if(TARGET fenc_envelope)
+            string(APPEND _fenc_pc_priv " -lfenc_envelope")
+        endif()
+        if(TARGET fenc_compress)
+            string(APPEND _fenc_pc_priv " -lfenc_compress -lzstd")
+        endif()
+        if(TARGET fenc_ecc)
+            string(APPEND _fenc_pc_priv " -lfenc_ecc")
+        endif()
+        if(TARGET fenc_seekable)
+            string(APPEND _fenc_pc_priv " -lfenc_seekable -pthread")
+        endif()
+        set(FENC_PC_LIBS_PRIVATE "${_fenc_pc_priv}")
+    endif()
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/fenc.pc.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/fenc.pc"
+        @ONLY
+    )
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/fenc.pc"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+    )
+endif()

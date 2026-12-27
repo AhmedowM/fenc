@@ -4,7 +4,7 @@ Thin ESM/TypeScript wrapper over the `fenc` C11 ABI (`include/fenc.h`) compiled 
 
 ## Linking
 Use the release archive `fenc-<version>-wasm32.tar.gz`, which bundles:
-- `lib/libfenc_c_api.a`
+- `lib/libfenc.a`
 - `lib/libfenc_core.a`
 - `lib/libfenc_crypto_sodium.a`
 - `lib/libsodium.a`

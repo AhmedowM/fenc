@@ -16,6 +16,11 @@ add_executable(fenc_cli
     "${_fenc_cli_prompt}"
 )
 set_target_properties(fenc_cli PROPERTIES OUTPUT_NAME "fenc")
+if(APPLE)
+    set_target_properties(fenc_cli PROPERTIES INSTALL_RPATH "@executable_path/../lib")
+elseif(UNIX)
+    set_target_properties(fenc_cli PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+endif()
 
 target_link_libraries(fenc_cli
     PRIVATE

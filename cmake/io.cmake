@@ -26,4 +26,8 @@ target_link_libraries(fenc_io
         Threads::Threads
 )
 
+set_target_properties(fenc_io PROPERTIES
+    POSITION_INDEPENDENT_CODE "${FENC_BUILD_SHARED_C_API}"
+)
+
 fenc_apply_cxx_flags(fenc_io)

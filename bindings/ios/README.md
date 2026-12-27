@@ -29,8 +29,8 @@ cmake --build build-ios-sim --config Release
 
 # 3. Combine into XCFramework
 xcodebuild -create-xcframework \
-  -library build-ios-arm64/Release-iphoneos/libfenc_c_api.a -headers include \
-  -library build-ios-sim/Release-iphonesimulator/libfenc_c_api.a -headers include \
+  -library build-ios-arm64/Release-iphoneos/libfenc.a -headers include \
+  -library build-ios-sim/Release-iphonesimulator/libfenc.a -headers include \
   -output build/fenc.xcframework
 ```
 
