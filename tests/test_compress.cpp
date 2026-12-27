@@ -116,6 +116,23 @@ void test_compress_round_trip_and_caps() noexcept {
         check(out_rand.data == rand_data);
     }
 
+    // Multi-worker zstd compression (graceful fallback if single-threaded libzstd).
+    {
+        VecReader r_mt{plain};
+        VecWriter c_mt{};
+        check(fenc::compress::compress_stream(r_mt, c_mt, fenc::compress::DefaultLevel, 2).has_value());
+        VecReader r_cmt{c_mt.data};
+        VecWriter out_mt{};
+        check(fenc::compress::decompress_stream(r_cmt, out_mt).has_value());
+        check(out_mt.data == plain);
+
+        // Negative worker count rejected with Error::Usage.
+        VecReader r_neg{plain};
+        VecWriter c_neg{};
+        auto neg_st = fenc::compress::compress_stream(r_neg, c_neg, fenc::compress::DefaultLevel, -1);
+        check(!neg_st.has_value() && neg_st.error() == fenc::Error::Usage);
+    }
+
     // Truncated zstd frame fails Format.
     {
         auto trunc = compressed.data;

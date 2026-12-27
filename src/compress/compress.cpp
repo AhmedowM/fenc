@@ -47,13 +47,21 @@ struct StackWiper {
 
 } // namespace
 
-Status compress_stream(Reader& reader, Writer& writer, int level) noexcept {
+Status compress_stream(Reader& reader, Writer& writer, int level, int workers) noexcept {
+    if (workers < 0) {
+        return std::unexpected(Error::Usage);
+    }
     CCtxGuard guard{ZSTD_createCCtx()};
     if (guard.ctx == nullptr) {
         return std::unexpected(Error::NoMem);
     }
     if (ZSTD_isError(ZSTD_CCtx_setParameter(guard.ctx, ZSTD_c_compressionLevel, level)) != 0U) {
         return std::unexpected(Error::Usage);
+    }
+    if (workers > 0) {
+        const int clamped = workers > MaxWorkers ? MaxWorkers : workers;
+        // Gracefully fall back to single-threaded if libzstd lacks ZSTD_MULTITHREAD.
+        (void)ZSTD_CCtx_setParameter(guard.ctx, ZSTD_c_nbWorkers, clamped);
     }
     if (level > 19 &&
         ZSTD_isError(ZSTD_CCtx_setParameter(guard.ctx, ZSTD_c_windowLog, MaxZstdWindowLog)) != 0U) {

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
+### Added
+- **Caller-injectable `ExecutorPort` (`include/fenc/ports.hpp`):** Zero-OS, zero-thread-dependency `parallel_for` work-dispatch port matching `AllocatorPort` so callers can plug reusable thread pools (GCD, Win32 threadpool, Asio, Tokio, TBB, or custom pools) without spawning transient OS threads per call.
+- **Parallel dispatch across optional facades:**
+  - `SeekableContainer(const Engine&, ExecutorPort)` ([seekable.hpp](include/fenc/seekable.hpp)): dispatches chunk encryption/decryption through the caller's executor when `threads != 1`, falling back to its built-in `std::thread` pool otherwise.
+  - `ReedSolomon(..., ExecutorPort executor = {})` ([ecc.hpp](include/fenc/ecc.hpp)): stripes `encode()` and `reconstruct()` in 64 KiB cache-line-aligned blocks through `ExecutorPort` while preserving zero `Threads::Threads` dependency in `fenc::ecc`.
+  - `envelope::EncryptOptions::executor` ([envelope.hpp](include/fenc/envelope.hpp)): parallelizes multi-recipient X-Wing encapsulation + DEK wrapping across recipient slots while preserving zero `Threads::Threads` dependency in `fenc::envelope`.
+- **Multi-worker zstd compression (`include/fenc/compress.hpp`):** Added optional `int workers = 0` parameter to `compress_stream()` (`ZSTD_c_nbWorkers`, clamped to `MaxWorkers = 64`, graceful fallback if `libzstd` was built single-threaded).
+
 ## [0.21.7] - 2026-12-27
 
 ### Performance

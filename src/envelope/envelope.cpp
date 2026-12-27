@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -64,26 +65,24 @@ Status Envelope::encrypt(
         return st;
     }
 
-    std::array<std::uint8_t, SlotBytes> slot_buf{};
-    std::array<std::uint8_t, limits::XWingSharedSecretBytes> wrap_key{};
-    KeyWiper wk_wiper{crypto, wrap_key};
-    std::array<std::uint8_t, WrapAadBytes> aad{};
+    auto wrap_one_slot = [&](std::uint16_t i, std::span<std::uint8_t> out_slot) noexcept -> Status {
+        std::array<std::uint8_t, limits::XWingSharedSecretBytes> wrap_key{};
+        KeyWiper wk_wiper{crypto, wrap_key};
+        std::array<std::uint8_t, WrapAadBytes> aad{};
 
-    for (std::uint16_t i = 0U; i < count; ++i) {
         auto kem_ct = std::span<std::uint8_t, limits::XWingCiphertextBytes>{
-            slot_buf.data(), limits::XWingCiphertextBytes};
+            out_slot.data(), limits::XWingCiphertextBytes};
         auto wrap_hdr = std::span<std::uint8_t, limits::StreamHeaderBytes>{
-            slot_buf.data() + limits::XWingCiphertextBytes, limits::StreamHeaderBytes};
+            out_slot.data() + limits::XWingCiphertextBytes, limits::StreamHeaderBytes};
         auto wrapped_dek = std::span<std::uint8_t>{
-            slot_buf.data() + limits::XWingCiphertextBytes + limits::StreamHeaderBytes,
+            out_slot.data() + limits::XWingCiphertextBytes + limits::StreamHeaderBytes,
             limits::KeyBytes + limits::AeadTagBytes};
 
         if (auto st = crypto.xwing_enc(kem_ct, wrap_key, recipients[i]); !st.has_value()) {
             return st;
         }
-        auto enc = crypto.create_stream_encryptor(
-            AeadId::XChaCha20Poly1305, wrap_key, wrap_hdr, alloc
-        );
+        auto enc =
+            crypto.create_stream_encryptor(AeadId::XChaCha20Poly1305, wrap_key, wrap_hdr, alloc);
         if (!enc.has_value()) {
             return std::unexpected(enc.error());
         }
@@ -96,8 +95,56 @@ Status Envelope::encrypt(
         if (*written != wrapped_dek.size()) {
             return std::unexpected(Error::Internal);
         }
-        if (auto st = writer.write(slot_buf); !st.has_value()) {
+        return {};
+    };
+
+    if (opts.executor.is_valid() && count >= 2U) {
+        auto slots_buf = SecretBuffer::create(static_cast<std::size_t>(count) * SlotBytes, alloc);
+        if (!slots_buf.has_value()) {
+            return std::unexpected(slots_buf.error());
+        }
+        auto all_slots = slots_buf->span();
+        std::atomic<int> first_err{0};
+
+        struct DispatchCtx {
+            decltype(wrap_one_slot)* fn;
+            std::span<std::uint8_t> all;
+            std::atomic<int>* err;
+        } dctx{&wrap_one_slot, all_slots, &first_err};
+
+        opts.executor.parallel_for(
+            opts.executor.ctx, count,
+            [](void* raw, std::size_t idx) noexcept {
+                auto* c = static_cast<DispatchCtx*>(raw);
+                if (c->err->load(std::memory_order_relaxed) != 0) {
+                    return;
+                }
+                auto st = (*c->fn)(static_cast<std::uint16_t>(idx),
+                                   c->all.subspan(idx * SlotBytes, SlotBytes));
+                if (!st.has_value()) {
+                    int expected = 0;
+                    c->err->compare_exchange_strong(
+                        expected, static_cast<int>(st.error()), std::memory_order_relaxed);
+                }
+            },
+            &dctx);
+
+        const int err_code = first_err.load(std::memory_order_relaxed);
+        if (err_code != 0) {
+            return std::unexpected(static_cast<Error>(err_code));
+        }
+        if (auto st = writer.write(all_slots); !st.has_value()) {
             return st;
+        }
+    } else {
+        std::array<std::uint8_t, SlotBytes> slot_buf{};
+        for (std::uint16_t i = 0U; i < count; ++i) {
+            if (auto st = wrap_one_slot(i, slot_buf); !st.has_value()) {
+                return st;
+            }
+            if (auto st = writer.write(slot_buf); !st.has_value()) {
+                return st;
+            }
         }
     }
 

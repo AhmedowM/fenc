@@ -168,10 +168,69 @@ void test_simd_boundary_lengths_and_reference() noexcept {
     }
 }
 
+void test_executor_port_parallel_stripes() noexcept {
+    const fenc::AllocatorPort alloc{&std_alloc, &std_free, nullptr};
+    std::size_t dispatch_calls = 0U;
+    std::size_t total_tasks = 0U;
+
+    struct CountingExec {
+        std::size_t* calls;
+        std::size_t* tasks;
+    } exec_ctx{&dispatch_calls, &total_tasks};
+
+    const fenc::ExecutorPort exec{
+        .parallel_for =
+            [](void* raw, std::size_t count,
+               void (*task)(void* task_ctx, std::size_t index) noexcept,
+               void* task_ctx) noexcept {
+                auto* c = static_cast<CountingExec*>(raw);
+                ++(*c->calls);
+                *c->tasks += count;
+                // Run in reverse order to prove stripes are strictly independent.
+                for (std::size_t i = count; i > 0U; --i) {
+                    task(task_ctx, i - 1U);
+                }
+            },
+        .ctx = &exec_ctx,
+    };
+
+    constexpr std::size_t K = 4U;
+    constexpr std::size_t M = 2U;
+    constexpr std::size_t ShardSize = 150000U; // 3 x 64 KiB stripes
+    const fenc::ecc::ReedSolomon rs_seq{K, M, alloc};
+    const fenc::ecc::ReedSolomon rs_par{K, M, alloc, exec};
+
+    std::vector<std::uint8_t> shards_seq((K + M) * ShardSize);
+    for (std::size_t i = 0U; i < K * ShardSize; ++i) {
+        shards_seq[i] = static_cast<std::uint8_t>((i * 53U + 11U) & 0xFFU);
+    }
+    auto shards_par = shards_seq;
+
+    check(rs_seq.encode(ShardSize, std::span<const std::uint8_t>{shards_seq.data(), K * ShardSize},
+                        std::span<std::uint8_t>{shards_seq.data() + K * ShardSize, M * ShardSize})
+              .has_value());
+    check(rs_par.encode(ShardSize, std::span<const std::uint8_t>{shards_par.data(), K * ShardSize},
+                        std::span<std::uint8_t>{shards_par.data() + K * ShardSize, M * ShardSize})
+              .has_value());
+    check(shards_par == shards_seq);
+    check(dispatch_calls == 1U && total_tasks == 3U);
+
+    // Erase 1 data + 1 parity shard and reconstruct via ExecutorPort.
+    std::array<bool, K + M> present = {true, false, true, true, false, true};
+    std::fill_n(shards_par.begin() + static_cast<std::ptrdiff_t>(1U * ShardSize), ShardSize,
+                std::uint8_t{0});
+    std::fill_n(shards_par.begin() + static_cast<std::ptrdiff_t>(4U * ShardSize), ShardSize,
+                std::uint8_t{0});
+    check(rs_par.reconstruct(ShardSize, shards_par, present).has_value());
+    check(shards_par == shards_seq);
+    check(dispatch_calls == 3U && total_tasks == 9U);
+}
+
 } // namespace
 
 int main() {
     test_rs_round_trip_and_erasures();
     test_simd_boundary_lengths_and_reference();
+    test_executor_port_parallel_stripes();
     return g_failures == 0 ? 0 : 1;
 }

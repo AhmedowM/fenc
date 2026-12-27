@@ -30,9 +30,19 @@ inline constexpr std::size_t MaxTotalShards = 255U;
  */
 class ReedSolomon {
   public:
-    /** @brief Constructs a codec with @p data_shards data and @p parity_shards parity shards. */
-    ReedSolomon(std::size_t data_shards, std::size_t parity_shards, AllocatorPort alloc) noexcept
-        : data_shards_(data_shards), parity_shards_(parity_shards), alloc_(alloc) {}
+    /**
+     * @brief Constructs a codec with @p data_shards data and @p parity_shards parity shards.
+     * @param data_shards Number of systematic data shards (`>= 1`).
+     * @param parity_shards Number of Cauchy parity shards (`>= 1`, `data + parity <= 255`).
+     * @param alloc Allocator callbacks for temporary inversion matrix storage.
+     * @param executor Optional reusable parallel work dispatcher for large shard stripes.
+     */
+    ReedSolomon(std::size_t data_shards, std::size_t parity_shards, AllocatorPort alloc,
+                ExecutorPort executor = {}) noexcept
+        : data_shards_(data_shards),
+          parity_shards_(parity_shards),
+          alloc_(alloc),
+          executor_(executor) {}
 
     /**
      * @brief Computes `parity_shards` parity shards from `data_shards` data shards.
@@ -56,6 +66,7 @@ class ReedSolomon {
     std::size_t data_shards_;
     std::size_t parity_shards_;
     AllocatorPort alloc_;
+    ExecutorPort executor_{};
 };
 
 } // namespace fenc::ecc

@@ -37,6 +37,27 @@ struct AllocatorPort {
 };
 
 /**
+ * @brief Caller-provided parallel work-dispatch port (zero OS/thread dependencies in `fenc_core`).
+ *
+ * Allows callers to inject an existing thread pool (Win32 threadpool, Grand Central Dispatch,
+ * Boost.Asio, Tokio, TBB, or `fenc::async::ThreadPoolExecutor`) into parallel-capable layers
+ * (`SeekableContainer`, `ReedSolomon`, `Envelope`) without spawning transient OS threads per call.
+ */
+struct ExecutorPort {
+    /**
+     * @brief Invokes `task(task_ctx, i)` for every `i` in `[0, count)` and blocks until all
+     *        invocations complete.
+     */
+    void (*parallel_for)(void* ctx, std::size_t count,
+                         void (*task)(void* task_ctx, std::size_t index) noexcept,
+                         void* task_ctx) noexcept = nullptr;
+    void* ctx = nullptr; ///< Opaque caller-owned context passed to @ref parallel_for.
+
+    /** @brief Returns true if @ref parallel_for is non-null. */
+    [[nodiscard]] constexpr bool is_valid() const noexcept { return parallel_for != nullptr; }
+};
+
+/**
  * @brief Pull-based sequential byte stream reader.
  */
 class Reader {

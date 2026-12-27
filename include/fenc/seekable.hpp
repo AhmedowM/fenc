@@ -54,6 +54,15 @@ class SeekableContainer {
     /** @brief Constructs a seekable facade referencing @p engine (must outlive this object). */
     explicit SeekableContainer(const Engine& engine) noexcept : engine_(engine) {}
 
+    /**
+     * @brief Constructs a seekable facade referencing @p engine and a reusable @p executor.
+     *
+     * When @p executor is valid and `threads != 1` (or `threads == 0`), chunks are dispatched
+     * through @p executor without spawning transient OS threads per call.
+     */
+    SeekableContainer(const Engine& engine, ExecutorPort executor) noexcept
+        : engine_(engine), executor_(executor) {}
+
     /** @brief Computes exact ciphertext byte size for @p plain_len and @p chunk_size. */
     [[nodiscard]] static Result<std::size_t>
     encrypted_size(std::size_t plain_len,
@@ -123,6 +132,7 @@ class SeekableContainer {
 
   private:
     const Engine& engine_;
+    ExecutorPort executor_{};
 };
 
 } // namespace fenc::seekable

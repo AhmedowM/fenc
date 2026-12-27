@@ -107,6 +107,29 @@ void test_aead(const fenc::Engine& engine, fenc::AeadId aead) noexcept {
                 }
             }
             check(all_wiped);
+
+            // ExecutorPort dispatch produces identical decrypt output without spawning threads.
+            std::size_t dispatched = 0U;
+            const fenc::ExecutorPort exec{
+                .parallel_for =
+                    [](void* raw, std::size_t count,
+                       void (*task)(void* task_ctx, std::size_t index) noexcept,
+                       void* task_ctx) noexcept {
+                        *static_cast<std::size_t*>(raw) += count;
+                        for (std::size_t i = 0U; i < count; ++i) {
+                            task(task_ctx, i);
+                        }
+                    },
+                .ctx = &dispatched,
+            };
+            const fenc::seekable::SeekableContainer sc_exec{engine, exec};
+            std::vector<std::uint8_t> ct_exec(*ct_sz);
+            auto enc_ex = sc_exec.encrypt_buffer(key, aead, Chunk, plain, ct_exec, 0U);
+            check(enc_ex.has_value() && *enc_ex == *ct_sz);
+            std::vector<std::uint8_t> pt_exec(sz);
+            auto dec_ex = sc_exec.decrypt_buffer(key, ct_exec, pt_exec, 0U);
+            check(dec_ex.has_value() && *dec_ex == sz && pt_exec == plain);
+            check(dispatched == 2U * static_cast<std::size_t>(n));
         }
         auto ext = ct;
         ext.push_back(0x00U);

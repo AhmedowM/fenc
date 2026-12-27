@@ -217,55 +217,74 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
     std::copy(hdr.begin(), hdr.end(), out_cipher.begin());
 
     const std::uint64_t n_chunks = chunk_count(plain.size(), chunk_size);
-    // Avoid OS thread-creation overhead for single-chunk or tiny workloads.
-    const std::size_t workers =
-        (n_chunks < 2U || plain.size() < 2U * limits::MinChunkSize)
-            ? 1U
-            : std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
-                                    static_cast<std::size_t>(n_chunks));
+    const bool allow_parallel = (n_chunks >= 2U && plain.size() >= 2U * limits::MinChunkSize);
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
-    std::atomic<std::uint64_t> next_idx{0U};
     std::atomic<int> first_err{0};
 
-    auto run_worker = [&]() noexcept {
-        for (;;) {
-            const std::uint64_t idx = next_idx.fetch_add(1U, std::memory_order_relaxed);
-            if (idx >= n_chunks || first_err.load(std::memory_order_relaxed) != 0) {
-                return;
-            }
-            const std::size_t p_off = static_cast<std::size_t>(idx) * chunk_size;
-            const std::size_t p_len = std::min<std::size_t>(chunk_size, plain.size() - p_off);
-            std::size_t c_off = 0U;
-            if (!checked_chunk_offset(idx, chunk_size, c_off)) {
-                int expected = 0;
-                first_err.compare_exchange_strong(
-                    expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
-                return;
-            }
-            auto st = encrypt_one_chunk(
-                crypto, alloc, aead, key, hdr, idx,
-                plain.subspan(p_off, p_len),
-                out_cipher.subspan(c_off, p_len + ChunkOverheadBytes));
-            if (!st.has_value()) {
-                int expected = 0;
-                first_err.compare_exchange_strong(
-                    expected, static_cast<int>(st.error()), std::memory_order_relaxed);
-                return;
-            }
+    auto process_chunk = [&](std::uint64_t idx) noexcept {
+        if (first_err.load(std::memory_order_relaxed) != 0) {
+            return;
+        }
+        const std::size_t p_off = static_cast<std::size_t>(idx) * chunk_size;
+        const std::size_t p_len = std::min<std::size_t>(chunk_size, plain.size() - p_off);
+        std::size_t c_off = 0U;
+        if (!checked_chunk_offset(idx, chunk_size, c_off)) {
+            int expected = 0;
+            first_err.compare_exchange_strong(
+                expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
+            return;
+        }
+        auto st = encrypt_one_chunk(
+            crypto, alloc, aead, key, hdr, idx,
+            plain.subspan(p_off, p_len),
+            out_cipher.subspan(c_off, p_len + ChunkOverheadBytes));
+        if (!st.has_value()) {
+            int expected = 0;
+            first_err.compare_exchange_strong(
+                expected, static_cast<int>(st.error()), std::memory_order_relaxed);
         }
     };
 
-    if (workers == 1U) {
-        run_worker();
+    if (allow_parallel && executor_.is_valid() && threads != 1U) {
+        struct DispatchCtx {
+            decltype(process_chunk)* fn;
+        } dctx{&process_chunk};
+        executor_.parallel_for(
+            executor_.ctx, static_cast<std::size_t>(n_chunks),
+            [](void* raw, std::size_t idx) noexcept {
+                (*static_cast<DispatchCtx*>(raw)->fn)(static_cast<std::uint64_t>(idx));
+            },
+            &dctx);
     } else {
-        std::array<std::thread, MaxThreads - 1U> pool{};
-        for (std::size_t t = 1U; t < workers; ++t) {
-            pool[t - 1U] = std::thread(run_worker);
-        }
-        run_worker();
-        for (std::size_t t = 1U; t < workers; ++t) {
-            pool[t - 1U].join();
+        // Avoid OS thread-creation overhead for single-chunk or tiny workloads.
+        const std::size_t workers =
+            !allow_parallel
+                ? 1U
+                : std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
+                                        static_cast<std::size_t>(n_chunks));
+        std::atomic<std::uint64_t> next_idx{0U};
+        auto run_worker = [&]() noexcept {
+            for (;;) {
+                const std::uint64_t idx = next_idx.fetch_add(1U, std::memory_order_relaxed);
+                if (idx >= n_chunks || first_err.load(std::memory_order_relaxed) != 0) {
+                    return;
+                }
+                process_chunk(idx);
+            }
+        };
+
+        if (workers == 1U) {
+            run_worker();
+        } else {
+            std::array<std::thread, MaxThreads - 1U> pool{};
+            for (std::size_t t = 1U; t < workers; ++t) {
+                pool[t - 1U] = std::thread(run_worker);
+            }
+            run_worker();
+            for (std::size_t t = 1U; t < workers; ++t) {
+                pool[t - 1U].join();
+            }
         }
     }
 
@@ -342,55 +361,74 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
     }
 
     const std::uint64_t n_chunks = chunk_count(plain_len, info->chunk_size);
-    const std::size_t workers =
-        (n_chunks < 2U || plain_len < 2U * limits::MinChunkSize)
-            ? 1U
-            : std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
-                                    static_cast<std::size_t>(n_chunks));
+    const bool allow_parallel = (n_chunks >= 2U && plain_len >= 2U * limits::MinChunkSize);
     const auto hdr = std::span<const std::uint8_t, HeaderBytes>{cipher.data(), HeaderBytes};
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
-    std::atomic<std::uint64_t> next_idx{0U};
     std::atomic<int> first_err{0};
 
-    auto run_worker = [&]() noexcept {
-        for (;;) {
-            const std::uint64_t idx = next_idx.fetch_add(1U, std::memory_order_relaxed);
-            if (idx >= n_chunks || first_err.load(std::memory_order_relaxed) != 0) {
-                return;
-            }
-            const std::size_t p_off = static_cast<std::size_t>(idx) * info->chunk_size;
-            const std::size_t p_len = std::min<std::size_t>(info->chunk_size, plain_len - p_off);
-            std::size_t c_off = 0U;
-            if (!checked_chunk_offset(idx, info->chunk_size, c_off)) {
-                int expected = 0;
-                first_err.compare_exchange_strong(
-                    expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
-                return;
-            }
-            auto pt_len = decrypt_one_chunk(
-                crypto, alloc, info->aead_id, key, hdr, idx,
-                cipher.subspan(c_off, p_len + ChunkOverheadBytes),
-                out_plain.subspan(p_off, p_len));
-            if (!pt_len.has_value()) {
-                int expected = 0;
-                first_err.compare_exchange_strong(
-                    expected, static_cast<int>(pt_len.error()), std::memory_order_relaxed);
-                return;
-            }
+    auto process_chunk = [&](std::uint64_t idx) noexcept {
+        if (first_err.load(std::memory_order_relaxed) != 0) {
+            return;
+        }
+        const std::size_t p_off = static_cast<std::size_t>(idx) * info->chunk_size;
+        const std::size_t p_len = std::min<std::size_t>(info->chunk_size, plain_len - p_off);
+        std::size_t c_off = 0U;
+        if (!checked_chunk_offset(idx, info->chunk_size, c_off)) {
+            int expected = 0;
+            first_err.compare_exchange_strong(
+                expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
+            return;
+        }
+        auto pt_len = decrypt_one_chunk(
+            crypto, alloc, info->aead_id, key, hdr, idx,
+            cipher.subspan(c_off, p_len + ChunkOverheadBytes),
+            out_plain.subspan(p_off, p_len));
+        if (!pt_len.has_value()) {
+            int expected = 0;
+            first_err.compare_exchange_strong(
+                expected, static_cast<int>(pt_len.error()), std::memory_order_relaxed);
         }
     };
 
-    if (workers == 1U) {
-        run_worker();
+    if (allow_parallel && executor_.is_valid() && threads != 1U) {
+        struct DispatchCtx {
+            decltype(process_chunk)* fn;
+        } dctx{&process_chunk};
+        executor_.parallel_for(
+            executor_.ctx, static_cast<std::size_t>(n_chunks),
+            [](void* raw, std::size_t idx) noexcept {
+                (*static_cast<DispatchCtx*>(raw)->fn)(static_cast<std::uint64_t>(idx));
+            },
+            &dctx);
     } else {
-        std::array<std::thread, MaxThreads - 1U> pool{};
-        for (std::size_t t = 1U; t < workers; ++t) {
-            pool[t - 1U] = std::thread(run_worker);
-        }
-        run_worker();
-        for (std::size_t t = 1U; t < workers; ++t) {
-            pool[t - 1U].join();
+        const std::size_t workers =
+            !allow_parallel
+                ? 1U
+                : std::min<std::size_t>(std::clamp<std::size_t>(threads, 1U, MaxThreads),
+                                        static_cast<std::size_t>(n_chunks));
+        std::atomic<std::uint64_t> next_idx{0U};
+        auto run_worker = [&]() noexcept {
+            for (;;) {
+                const std::uint64_t idx = next_idx.fetch_add(1U, std::memory_order_relaxed);
+                if (idx >= n_chunks || first_err.load(std::memory_order_relaxed) != 0) {
+                    return;
+                }
+                process_chunk(idx);
+            }
+        };
+
+        if (workers == 1U) {
+            run_worker();
+        } else {
+            std::array<std::thread, MaxThreads - 1U> pool{};
+            for (std::size_t t = 1U; t < workers; ++t) {
+                pool[t - 1U] = std::thread(run_worker);
+            }
+            run_worker();
+            for (std::size_t t = 1U; t < workers; ++t) {
+                pool[t - 1U].join();
+            }
         }
     }
 

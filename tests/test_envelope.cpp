@@ -141,7 +141,22 @@ void test_multi_recipient_round_trip() noexcept {
         const std::vector<std::uint8_t> msg = {1, 2, 3, 4, 5, 6, 7};
         VecReader r_in{msg};
         VecWriter max_env{};
-        check(envelope.encrypt(eopts, max_pks, r_in, max_env).has_value());
+        std::size_t env_dispatches = 0U;
+        fenc::envelope::EncryptOptions par_opts = eopts;
+        par_opts.executor = fenc::ExecutorPort{
+            .parallel_for =
+                [](void* raw, std::size_t count,
+                   void (*task)(void* task_ctx, std::size_t index) noexcept,
+                   void* task_ctx) noexcept {
+                    *static_cast<std::size_t*>(raw) += count;
+                    for (std::size_t i = count; i > 0U; --i) {
+                        task(task_ctx, i - 1U);
+                    }
+                },
+            .ctx = &env_dispatches,
+        };
+        check(envelope.encrypt(par_opts, max_pks, r_in, max_env).has_value());
+        check(env_dispatches == fenc::envelope::MaxRecipients);
         VecReader r_first{max_env.data};
         VecWriter out_first{};
         check(envelope.decrypt(dopts, first_sk, r_first, out_first).has_value());

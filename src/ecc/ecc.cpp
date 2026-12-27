@@ -410,13 +410,34 @@ Status ReedSolomon::encode(
         return std::unexpected(Error::Usage);
     }
 
-    std::fill(out_parity.begin(), out_parity.end(), std::uint8_t{0});
-    for (std::size_t p = 0U; p < parity_shards; ++p) {
-        auto p_row = out_parity.subspan(p * shard_size, shard_size);
-        for (std::size_t d = 0U; d < data_shards; ++d) {
-            const std::uint8_t coeff = ecc_detail::cauchy_entry(data_shards, p, d);
-            const auto d_row = data.subspan(d * shard_size, shard_size);
-            ecc_detail::gf_mul_add_row(p_row, d_row, coeff);
+    constexpr std::size_t StripeBytes = 65536U;
+    const std::size_t stripes = (shard_size + StripeBytes - 1U) / StripeBytes;
+
+    auto encode_stripe = [&](std::size_t stripe_idx) noexcept {
+        const std::size_t off = stripe_idx * StripeBytes;
+        const std::size_t len = std::min(StripeBytes, shard_size - off);
+        for (std::size_t p = 0U; p < parity_shards; ++p) {
+            auto p_slice = out_parity.subspan(p * shard_size + off, len);
+            std::fill(p_slice.begin(), p_slice.end(), std::uint8_t{0});
+            for (std::size_t d = 0U; d < data_shards; ++d) {
+                const std::uint8_t coeff = ecc_detail::cauchy_entry(data_shards, p, d);
+                const auto d_slice = data.subspan(d * shard_size + off, len);
+                ecc_detail::gf_mul_add_row(p_slice, d_slice, coeff);
+            }
+        }
+    };
+
+    if (executor_.is_valid() && stripes >= 2U) {
+        struct DispatchCtx {
+            decltype(encode_stripe)* fn;
+        } dctx{&encode_stripe};
+        executor_.parallel_for(
+            executor_.ctx, stripes,
+            [](void* raw, std::size_t s) noexcept { (*static_cast<DispatchCtx*>(raw)->fn)(s); },
+            &dctx);
+    } else {
+        for (std::size_t s = 0U; s < stripes; ++s) {
+            encode_stripe(s);
         }
     }
     return {};
@@ -495,36 +516,76 @@ Status ReedSolomon::reconstruct(
 
         // Reconstruct missing data shards directly in-place: every missing index `d` is
         // disjoint from every present source index `chosen[c]`, eliminating temp allocation.
-        for (std::size_t d = 0U; d < data_shards; ++d) {
-            if (present[d]) {
-                continue;
-            }
-            auto out_row = shards.subspan(d * shard_size, shard_size);
-            std::fill(out_row.begin(), out_row.end(), std::uint8_t{0});
-            for (std::size_t c = 0U; c < data_shards; ++c) {
-                const std::uint8_t coeff = aug[d * aug_cols + data_shards + c];
-                if (coeff == 0U) {
+        constexpr std::size_t StripeBytes = 65536U;
+        const std::size_t stripes = (shard_size + StripeBytes - 1U) / StripeBytes;
+        auto rec_data_stripe = [&](std::size_t stripe_idx) noexcept {
+            const std::size_t off = stripe_idx * StripeBytes;
+            const std::size_t len = std::min(StripeBytes, shard_size - off);
+            for (std::size_t d = 0U; d < data_shards; ++d) {
+                if (present[d]) {
                     continue;
                 }
-                const auto src_row = shards.subspan(chosen[c] * shard_size, shard_size);
-                ecc_detail::gf_mul_add_row(out_row, src_row, coeff);
+                auto out_slice = shards.subspan(d * shard_size + off, len);
+                std::fill(out_slice.begin(), out_slice.end(), std::uint8_t{0});
+                for (std::size_t c = 0U; c < data_shards; ++c) {
+                    const std::uint8_t coeff = aug[d * aug_cols + data_shards + c];
+                    if (coeff == 0U) {
+                        continue;
+                    }
+                    const auto src_slice = shards.subspan(chosen[c] * shard_size + off, len);
+                    ecc_detail::gf_mul_add_row(out_slice, src_slice, coeff);
+                }
+            }
+        };
+
+        if (executor_.is_valid() && stripes >= 2U) {
+            struct DispatchCtx {
+                decltype(rec_data_stripe)* fn;
+            } dctx{&rec_data_stripe};
+            executor_.parallel_for(
+                executor_.ctx, stripes,
+                [](void* raw, std::size_t s) noexcept { (*static_cast<DispatchCtx*>(raw)->fn)(s); },
+                &dctx);
+        } else {
+            for (std::size_t s = 0U; s < stripes; ++s) {
+                rec_data_stripe(s);
             }
         }
     }
 
     // Recompute any missing parity shards directly from the now-complete data shards.
     if (any_missing_parity) {
+        constexpr std::size_t StripeBytes = 65536U;
+        const std::size_t stripes = (shard_size + StripeBytes - 1U) / StripeBytes;
         const auto data_view = shards.first(data_shards * shard_size);
-        for (std::size_t p = 0U; p < parity_shards; ++p) {
-            if (present[data_shards + p]) {
-                continue;
+        auto rec_parity_stripe = [&](std::size_t stripe_idx) noexcept {
+            const std::size_t off = stripe_idx * StripeBytes;
+            const std::size_t len = std::min(StripeBytes, shard_size - off);
+            for (std::size_t p = 0U; p < parity_shards; ++p) {
+                if (present[data_shards + p]) {
+                    continue;
+                }
+                auto p_slice = shards.subspan((data_shards + p) * shard_size + off, len);
+                std::fill(p_slice.begin(), p_slice.end(), std::uint8_t{0});
+                for (std::size_t d = 0U; d < data_shards; ++d) {
+                    const std::uint8_t coeff = ecc_detail::cauchy_entry(data_shards, p, d);
+                    const auto d_slice = data_view.subspan(d * shard_size + off, len);
+                    ecc_detail::gf_mul_add_row(p_slice, d_slice, coeff);
+                }
             }
-            auto p_row = shards.subspan((data_shards + p) * shard_size, shard_size);
-            std::fill(p_row.begin(), p_row.end(), std::uint8_t{0});
-            for (std::size_t d = 0U; d < data_shards; ++d) {
-                const std::uint8_t coeff = ecc_detail::cauchy_entry(data_shards, p, d);
-                const auto d_row = data_view.subspan(d * shard_size, shard_size);
-                ecc_detail::gf_mul_add_row(p_row, d_row, coeff);
+        };
+
+        if (executor_.is_valid() && stripes >= 2U) {
+            struct DispatchCtx {
+                decltype(rec_parity_stripe)* fn;
+            } dctx{&rec_parity_stripe};
+            executor_.parallel_for(
+                executor_.ctx, stripes,
+                [](void* raw, std::size_t s) noexcept { (*static_cast<DispatchCtx*>(raw)->fn)(s); },
+                &dctx);
+        } else {
+            for (std::size_t s = 0U; s < stripes; ++s) {
+                rec_parity_stripe(s);
             }
         }
     }

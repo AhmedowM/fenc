@@ -43,6 +43,7 @@ struct EncryptOptions {
     AeadId aead_id = AeadId::XChaCha20Poly1305;          ///< Bulk payload streaming AEAD cipher.
     CompressionId compression_id = CompressionId::None;  ///< Pre-encryption compression tag.
     std::span<std::uint8_t> scratch{}; ///< Optional caller-owned scratch buffer.
+    ExecutorPort executor{};           ///< Optional parallel dispatcher for multi-recipient wrapping.
 };
 
 /** @brief Options for @ref Envelope::decrypt. */

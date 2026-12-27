@@ -18,6 +18,9 @@ namespace fenc::compress {
 /** @brief Default compression level (`3`, balanced speed and ratio). */
 inline constexpr int DefaultLevel = 3;
 
+/** @brief Maximum zstd compression worker threads (`64`). */
+inline constexpr int MaxWorkers = 64;
+
 /** @brief Default decompression bomb cap (64 GiB). */
 inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 
@@ -26,11 +29,15 @@ inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1
  * @param reader Uncompressed input stream.
  * @param writer Compressed output stream.
  * @param level Compression level (e.g. `1..19`; default @ref DefaultLevel).
+ * @param workers Number of zstd background worker threads (`0` = single-threaded default;
+ *                positive values are clamped to @ref MaxWorkers and fall back cleanly to
+ *                single-threaded if `libzstd` was built without multi-threading).
  */
 [[nodiscard]] Status compress_stream(
     Reader& reader,
     Writer& writer,
-    int level = DefaultLevel
+    int level = DefaultLevel,
+    int workers = 0
 ) noexcept;
 
 /**
