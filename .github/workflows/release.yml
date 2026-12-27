@@ -248,6 +248,28 @@ jobs:
           name: dist-wasm32
           path: dist/*.tar.gz
 
+  package-amalgamation:
+    name: Package Amalgamation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Generate, verify & package amalgamation
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          PKG="fenc-${VER}-amalgamated"
+          mkdir -p "stage/${PKG}" dist
+          python3 tools/amalgamate.py --out "stage/${PKG}" --version "${VER}"
+          g++ -std=c++23 -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Werror \
+            -c "stage/${PKG}/fenc.cpp" -I "stage/${PKG}" -o /tmp/fenc_amalg_lite.o
+          cp LICENSE README.md "stage/${PKG}/"
+          tar -C stage -czf "dist/${PKG}.tar.gz" "${PKG}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-amalgamated
+          path: dist/*.tar.gz
+
   publish:
     name: Publish GitHub Release
     needs:
@@ -256,6 +278,7 @@ jobs:
       - package-windows
       - package-android
       - package-wasm32
+      - package-amalgamation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -124,12 +124,13 @@ Existing destination files are never overwritten (`Error::Exists`), and failed d
 
 ```cmake
 find_package(fenc CONFIG REQUIRED)
-target_link_libraries(my_app PRIVATE fenc::crypto_sodium)
+target_link_libraries(my_app PRIVATE fenc::fenc) # umbrella for all built C++23 targets
+# Or link individual components: fenc::core, fenc::crypto_sodium, fenc::io,
+# fenc::envelope, fenc::sign, fenc::mlkem, fenc::archive, fenc::compress,
+# fenc::ecc, fenc::seekable, fenc::async, or fenc::c_api (C11 ABI)
 ```
 
 For runnable end-to-end samples covering core basics, buffer & password+MFA streaming, `X-Wing` multi-recipient envelopes, `ML-DSA-65` signing, `archive -> compress -> encrypt` pipelines, and the C11 ABI, see [examples/](examples/README.md).
-# Optional: fenc::io, fenc::c_api (C11 ABI)
-```
 
 ### C++23 API
 

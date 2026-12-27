@@ -241,6 +241,16 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
           cmake --preset android-${{ matrix.abi }}
           cmake --build --preset android-${{ matrix.abi }}
+          cmake --install build/android-${{ matrix.abi }} --prefix build/android-${{ matrix.abi }}-install
+      - name: Build Android JNI wrapper (${{ matrix.abi }})
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
+          cmake -S bindings/android -B build/android-jni-${{ matrix.abi }} -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_PREFIX_PATH="${PWD}/build/android-${{ matrix.abi }}-install"
+          cmake --build build/android-jni-${{ matrix.abi }}
 
   wasm:
     name: WebAssembly (wasm preset)
@@ -269,3 +279,19 @@ jobs:
         run: |
           cmake --preset wasm
           cmake --build --preset wasm
+      - name: Syntax-check WASM ESM wrapper
+        run: node --check bindings/wasm/index.mjs
+
+  amalgamation:
+    name: Amalgamation (lite + full syntax check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Generate amalgamation
+        run: python3 tools/amalgamate.py --out build/amalgamated
+      - name: Compile lite amalgamation (zero external deps)
+        run: |
+          g++ -std=c++23 -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Werror \
+            -c build/amalgamated/fenc.cpp -I build/amalgamated -o build/amalgamated/fenc_lite.o
