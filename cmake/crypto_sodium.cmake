@@ -61,24 +61,24 @@ if(NOT DEFINED _fenc_sodium_target)
     )
 endif()
 
-add_library(fenc_crypto_sodium STATIC
+add_library(fenc_sodium STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src/crypto_sodium/sodium_backend.cpp"
 )
-add_library(fenc::crypto_sodium ALIAS fenc_crypto_sodium)
+add_library(fenc::sodium ALIAS fenc_sodium)
 
 if(NOT DEFINED _fenc_sodium_link_expr)
     set(_fenc_sodium_link_expr "${_fenc_sodium_target}")
 endif()
 
-target_link_libraries(fenc_crypto_sodium
+target_link_libraries(fenc_sodium
     PUBLIC
         fenc::core
     PRIVATE
         ${_fenc_sodium_link_expr}
 )
 
-set_target_properties(fenc_crypto_sodium PROPERTIES
+set_target_properties(fenc_sodium PROPERTIES
     POSITION_INDEPENDENT_CODE "${FENC_BUILD_SHARED_C_API}"
 )
 
-fenc_apply_cxx_flags(fenc_crypto_sodium)
+fenc_apply_cxx_flags(fenc_sodium)

@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-27
+
 ### Changed
+- **Consolidated library targets (13 → 6):** Merged targets by external dependency boundary into `fenc_core` (`fenc::core`), `fenc_sodium` (`fenc::sodium`), `fenc_openssl` (`fenc::openssl`, replacing `crypto_openssl` + `sign_openssl` + `mlkem_openssl`), `fenc_zstd` (`fenc::zstd`, replacing `compress`), `fenc_ext` (`fenc::ext`, replacing `io` + `archive` + `envelope` + `ecc` + `seekable` + `async`), and `fenc` (`fenc::c_api`). Added `cmake/ext.cmake`, removed the 6 obsolete per-module `.cmake` files, and kept backwards-compatible `INTERFACE IMPORTED` forwarding targets in `fencConfig.cmake.in`.
 - **Top-level umbrella headers:** Moved `include/fenc/fenc.hpp` → `include/fenc.hpp` and `include/fenc/fenc.h` → `include/fenc.h` (`#include <fenc.hpp>` / `#include <fenc.h>`); modular subheaders remain in `include/fenc/*.hpp`. Updated `cmake/install.cmake` so `fenc.h` is installed alongside `fenc.hpp` when `FENC_BUILD_C_API=ON`.
 - **Amalgamation (`tools/amalgamate.py`):** Hoisted and deduplicated unconditional system `#include <...>` headers cleanly to the top of `fenc.hpp` and `fenc.cpp` (preserving `#if`-guarded SIMD/platform headers and `<windows.h>` in-place), grouped consecutive optional macro blocks, fixed missing `@FENC_VERSION_FULL_STRING@` substitution (with fail-fast assertion), and wired `FENC_C_API_HAS_SEEKABLE`.
 

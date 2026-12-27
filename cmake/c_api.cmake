@@ -1,6 +1,7 @@
 # cmake/c_api.cmake
 # Secondary extern "C" ABI wrapper over the first-class C++23 API.
 # Supports STATIC (default) or SHARED (when FENC_BUILD_SHARED_C_API=ON).
+# Always outputs libfenc.{a,so,dylib} / fenc.dll (+ fenc.lib).
 
 if(NOT FENC_WITH_SODIUM)
     message(FATAL_ERROR "FENC_BUILD_C_API=ON requires FENC_WITH_SODIUM=ON")
@@ -27,40 +28,30 @@ target_include_directories(fenc_c_api
 if(FENC_BUILD_SHARED_C_API)
     # Shared C ABI encapsulates the C++23 static libraries internally so pure C
     # consumers do not transitively pull in C++ static archives or cxx_std_23.
-    target_link_libraries(fenc_c_api
-        PRIVATE
-            fenc::crypto_sodium
-    )
+    target_link_libraries(fenc_c_api PRIVATE fenc::sodium)
 else()
-    target_link_libraries(fenc_c_api
-        PUBLIC
-            fenc::crypto_sodium
-    )
+    target_link_libraries(fenc_c_api PUBLIC fenc::sodium)
 endif()
 
-if(TARGET fenc_sign_openssl)
-    target_link_libraries(fenc_c_api PRIVATE fenc::sign)
-    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_SIGN=1)
+if(TARGET fenc_openssl)
+    target_link_libraries(fenc_c_api PRIVATE fenc::openssl)
+    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_SIGN=1 FENC_C_API_HAS_MLKEM=1)
 endif()
-if(TARGET fenc_mlkem_openssl)
-    target_link_libraries(fenc_c_api PRIVATE fenc::mlkem)
-    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_MLKEM=1)
-endif()
-if(TARGET fenc_envelope)
-    target_link_libraries(fenc_c_api PRIVATE fenc::envelope)
-    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_ENVELOPE=1)
-endif()
-if(TARGET fenc_compress)
-    target_link_libraries(fenc_c_api PRIVATE fenc::compress)
+if(TARGET fenc_zstd)
+    target_link_libraries(fenc_c_api PRIVATE fenc::zstd)
     target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_COMPRESS=1)
 endif()
-if(TARGET fenc_ecc)
-    target_link_libraries(fenc_c_api PRIVATE fenc::ecc)
-    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_ECC=1)
-endif()
-if(TARGET fenc_seekable)
-    target_link_libraries(fenc_c_api PRIVATE fenc::seekable)
-    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_SEEKABLE=1)
+if(TARGET fenc_ext)
+    target_link_libraries(fenc_c_api PRIVATE fenc::ext)
+    if(FENC_BUILD_ENVELOPE)
+        target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_ENVELOPE=1)
+    endif()
+    if(FENC_BUILD_ECC)
+        target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_ECC=1)
+    endif()
+    if(FENC_BUILD_SEEKABLE)
+        target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_SEEKABLE=1)
+    endif()
 endif()
 
 set_target_properties(fenc_c_api PROPERTIES
@@ -79,13 +70,9 @@ if(FENC_BUILD_SHARED_C_API)
         SOVERSION "${PROJECT_VERSION_MAJOR}"
     )
     if(APPLE)
-        set_target_properties(fenc_c_api PROPERTIES
-            INSTALL_RPATH "@loader_path"
-        )
+        set_target_properties(fenc_c_api PROPERTIES INSTALL_RPATH "@loader_path")
     elseif(UNIX)
-        set_target_properties(fenc_c_api PROPERTIES
-            INSTALL_RPATH "$ORIGIN"
-        )
+        set_target_properties(fenc_c_api PROPERTIES INSTALL_RPATH "$ORIGIN")
     endif()
 endif()
 

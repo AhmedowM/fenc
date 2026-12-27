@@ -9,7 +9,7 @@
 
 Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
-> **Status:** `v0.24.0` — Core (`Engine`, sans-I/O `EncryptSession`/`DecryptSession`, `ExecutorPort`, `kdf`, `packet`, `ratchet`, constant-time SIMD `armor`) + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, multi-lane `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine` + pipelined I/O + `transform`/`with_reader`, `Envelope`, `Signer`, `ReedSolomon`, `SeekableContainer`, `ThreadPoolExecutor` / `fenc::async`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Multi-worker streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + SIMD `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android/iOS Swift bindings + thread-safe static/shared C11 ABI + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
+> **Status:** `v0.25.0` — Core (`Engine`, sans-I/O `EncryptSession`/`DecryptSession`, `ExecutorPort`, `kdf`, `packet`, `ratchet`, constant-time SIMD `armor`) + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, multi-lane `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine` + pipelined I/O + `transform`/`with_reader`, `Envelope`, `Signer`, `ReedSolomon`, `SeekableContainer`, `ThreadPoolExecutor` / `fenc::async`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Multi-worker streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + SIMD `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android/iOS Swift bindings + thread-safe static/shared C11 ABI + CLI + fuzz targets + 11-target release packaging (incl. amalgamation) + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
 
 ## Contents
 
@@ -125,9 +125,8 @@ Existing destination files are never overwritten (`Error::Exists`), and failed d
 ```cmake
 find_package(fenc CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE fenc::fenc) # umbrella for all built C++23 targets
-# Or link individual components: fenc::core, fenc::crypto_sodium, fenc::io,
-# fenc::envelope, fenc::sign, fenc::mlkem, fenc::archive, fenc::compress,
-# fenc::ecc, fenc::seekable, fenc::async, or fenc::c_api (C11 ABI)
+# Or link consolidated components: fenc::core, fenc::sodium, fenc::openssl,
+# fenc::zstd, fenc::ext, or fenc::c_api (C11 ABI)
 ```
 
 For runnable end-to-end samples covering core basics, buffer & password+MFA streaming, `X-Wing` multi-recipient envelopes, `ML-DSA-65` signing, `archive -> compress -> encrypt` pipelines, and the C11 ABI, see [examples/](examples/README.md).

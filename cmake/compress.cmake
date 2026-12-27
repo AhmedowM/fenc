@@ -24,20 +24,20 @@ else()
     set(_fenc_zstd_mode "pkgconfig")
 endif()
 
-add_library(fenc_compress STATIC
+add_library(fenc_zstd STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src/compress/compress.cpp"
 )
-add_library(fenc::compress ALIAS fenc_compress)
+add_library(fenc::zstd ALIAS fenc_zstd)
 
-target_link_libraries(fenc_compress
+target_link_libraries(fenc_zstd
     PUBLIC
         fenc::core
     PRIVATE
         ${_fenc_zstd_target}
 )
 
-set_target_properties(fenc_compress PROPERTIES
+set_target_properties(fenc_zstd PROPERTIES
     POSITION_INDEPENDENT_CODE "${FENC_BUILD_SHARED_C_API}"
 )
 
-fenc_apply_cxx_flags(fenc_compress)
+fenc_apply_cxx_flags(fenc_zstd)

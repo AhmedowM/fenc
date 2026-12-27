@@ -1,5 +1,12 @@
 # cmake/install.cmake
 # Install and CMake package-config export rules for downstream find_package(fenc).
+# Ships 6 clean library targets (plus the fenc::fenc C++23 umbrella INTERFACE target):
+#   fenc::core    (fenc_core.lib    / libfenc_core.a)
+#   fenc::sodium  (fenc_sodium.lib  / libfenc_sodium.a)
+#   fenc::openssl (fenc_openssl.lib / libfenc_openssl.a)
+#   fenc::zstd    (fenc_zstd.lib    / libfenc_zstd.a)
+#   fenc::ext     (fenc_ext.lib     / libfenc_ext.a)
+#   fenc::c_api   (fenc.dll+fenc.lib / libfenc.{so,dylib,a})
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -7,53 +14,25 @@ include(CMakePackageConfigHelpers)
 set(_fenc_install_targets fenc_core)
 set_target_properties(fenc_core PROPERTIES EXPORT_NAME core)
 
-if(TARGET fenc_crypto_sodium)
-    list(APPEND _fenc_install_targets fenc_crypto_sodium)
-    set_target_properties(fenc_crypto_sodium PROPERTIES EXPORT_NAME crypto_sodium)
+if(TARGET fenc_sodium)
+    list(APPEND _fenc_install_targets fenc_sodium)
+    set_target_properties(fenc_sodium PROPERTIES EXPORT_NAME sodium)
+endif()
+if(TARGET fenc_openssl)
+    list(APPEND _fenc_install_targets fenc_openssl)
+    set_target_properties(fenc_openssl PROPERTIES EXPORT_NAME openssl)
+endif()
+if(TARGET fenc_zstd)
+    list(APPEND _fenc_install_targets fenc_zstd)
+    set_target_properties(fenc_zstd PROPERTIES EXPORT_NAME zstd)
+endif()
+if(TARGET fenc_ext)
+    list(APPEND _fenc_install_targets fenc_ext)
+    set_target_properties(fenc_ext PROPERTIES EXPORT_NAME ext)
 endif()
 if(TARGET fenc_c_api)
     list(APPEND _fenc_install_targets fenc_c_api)
     set_target_properties(fenc_c_api PROPERTIES EXPORT_NAME c_api)
-endif()
-if(TARGET fenc_io)
-    list(APPEND _fenc_install_targets fenc_io)
-    set_target_properties(fenc_io PROPERTIES EXPORT_NAME io)
-endif()
-if(TARGET fenc_archive)
-    list(APPEND _fenc_install_targets fenc_archive)
-    set_target_properties(fenc_archive PROPERTIES EXPORT_NAME archive)
-endif()
-if(TARGET fenc_envelope)
-    list(APPEND _fenc_install_targets fenc_envelope)
-    set_target_properties(fenc_envelope PROPERTIES EXPORT_NAME envelope)
-endif()
-if(TARGET fenc_sign_openssl)
-    list(APPEND _fenc_install_targets fenc_sign_openssl)
-    set_target_properties(fenc_sign_openssl PROPERTIES EXPORT_NAME sign)
-endif()
-if(TARGET fenc_mlkem_openssl)
-    list(APPEND _fenc_install_targets fenc_mlkem_openssl)
-    set_target_properties(fenc_mlkem_openssl PROPERTIES EXPORT_NAME mlkem)
-endif()
-if(TARGET fenc_crypto_openssl)
-    list(APPEND _fenc_install_targets fenc_crypto_openssl)
-    set_target_properties(fenc_crypto_openssl PROPERTIES EXPORT_NAME crypto_openssl)
-endif()
-if(TARGET fenc_compress)
-    list(APPEND _fenc_install_targets fenc_compress)
-    set_target_properties(fenc_compress PROPERTIES EXPORT_NAME compress)
-endif()
-if(TARGET fenc_ecc)
-    list(APPEND _fenc_install_targets fenc_ecc)
-    set_target_properties(fenc_ecc PROPERTIES EXPORT_NAME ecc)
-endif()
-if(TARGET fenc_seekable)
-    list(APPEND _fenc_install_targets fenc_seekable)
-    set_target_properties(fenc_seekable PROPERTIES EXPORT_NAME seekable)
-endif()
-if(TARGET fenc_async)
-    list(APPEND _fenc_install_targets fenc_async)
-    set_target_properties(fenc_async PROPERTIES EXPORT_NAME async)
 endif()
 
 # Convenience umbrella INTERFACE target linking all built C++23 library targets.
@@ -62,10 +41,7 @@ add_library(fenc_all INTERFACE)
 add_library(fenc::fenc ALIAS fenc_all)
 set_target_properties(fenc_all PROPERTIES EXPORT_NAME fenc)
 target_link_libraries(fenc_all INTERFACE fenc::core)
-foreach(_fenc_cpp_tgt IN ITEMS
-        fenc_crypto_sodium fenc_io fenc_archive fenc_envelope
-        fenc_sign_openssl fenc_mlkem_openssl fenc_compress
-        fenc_ecc fenc_seekable fenc_async)
+foreach(_fenc_cpp_tgt IN ITEMS fenc_sodium fenc_openssl fenc_zstd fenc_ext)
     if(TARGET ${_fenc_cpp_tgt})
         target_link_libraries(fenc_all INTERFACE ${_fenc_cpp_tgt})
     endif()
@@ -133,19 +109,26 @@ if(DEFINED FENC_SODIUM_ROOT AND NOT FENC_SODIUM_ROOT STREQUAL ""
 endif()
 
 set(FENC_EXPORT_WITH_OPENSSL OFF)
-if(TARGET fenc_sign_openssl)
+if(TARGET fenc_openssl)
     set(FENC_EXPORT_WITH_OPENSSL ON)
 endif()
 
 set(FENC_EXPORT_ZSTD_MODE "")
-if(TARGET fenc_compress AND DEFINED _fenc_zstd_mode)
+if(TARGET fenc_zstd AND DEFINED _fenc_zstd_mode)
     set(FENC_EXPORT_ZSTD_MODE "${_fenc_zstd_mode}")
 endif()
 
-set(FENC_EXPORT_BUILD_SEEKABLE OFF)
-if(TARGET fenc_seekable OR TARGET fenc_io OR TARGET fenc_async)
-    set(FENC_EXPORT_BUILD_SEEKABLE ON)
+set(FENC_EXPORT_EXT_THREADS OFF)
+if(DEFINED _fenc_ext_needs_threads AND _fenc_ext_needs_threads)
+    set(FENC_EXPORT_EXT_THREADS ON)
 endif()
+
+set(FENC_EXPORT_BUILD_FS "${FENC_BUILD_FS}")
+set(FENC_EXPORT_BUILD_ARCHIVE "${FENC_BUILD_ARCHIVE}")
+set(FENC_EXPORT_BUILD_ENVELOPE "${FENC_BUILD_ENVELOPE}")
+set(FENC_EXPORT_BUILD_ECC "${FENC_BUILD_ECC}")
+set(FENC_EXPORT_BUILD_SEEKABLE "${FENC_BUILD_SEEKABLE}")
+set(FENC_EXPORT_BUILD_ASYNC "${FENC_BUILD_ASYNC}")
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc.hpp"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
@@ -172,55 +155,44 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "async.hpp" EXCLUDE
 )
 
-if(TARGET fenc_io)
+if(FENC_BUILD_FS)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/io.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()
-
-if(TARGET fenc_archive)
+if(FENC_BUILD_ARCHIVE)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/archive.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()
-
-if(TARGET fenc_envelope)
+if(FENC_BUILD_ENVELOPE)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/envelope.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()
-
-if(TARGET fenc_sign_openssl)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/sign.hpp"
+if(TARGET fenc_openssl)
+    install(FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/sign.hpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/mlkem.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()
-
-if(TARGET fenc_mlkem_openssl)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/mlkem.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
-    )
-endif()
-
-if(TARGET fenc_compress)
+if(TARGET fenc_zstd)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/compress.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()
-
-if(TARGET fenc_ecc)
+if(FENC_BUILD_ECC)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/ecc.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()
-
-if(TARGET fenc_seekable)
+if(FENC_BUILD_SEEKABLE)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/seekable.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()
-
-if(TARGET fenc_async)
+if(FENC_BUILD_ASYNC)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/async.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
@@ -261,34 +233,25 @@ install(FILES
     DESTINATION "${CMAKE_INSTALL_DOCDIR}"
 )
 
-# Generate and install pkg-config file (fenc.pc) for non-CMake C11 ABI consumers.
+# Generate and install relocatable pkg-config file (fenc.pc) for non-CMake C11 ABI consumers.
 if(TARGET fenc_c_api)
     if(FENC_BUILD_SHARED_C_API)
         set(FENC_PC_CFLAGS " -DFENC_SHARED_LIB")
         set(FENC_PC_LIBS_PRIVATE "")
     else()
         set(FENC_PC_CFLAGS "")
-        set(_fenc_pc_priv "-lfenc_crypto_sodium -lfenc_core -lsodium")
-        if(TARGET fenc_sign_openssl)
-            string(APPEND _fenc_pc_priv " -lfenc_sign_openssl")
+        set(_fenc_pc_priv "-lfenc_sodium -lfenc_core -lsodium")
+        if(TARGET fenc_openssl)
+            string(APPEND _fenc_pc_priv " -lfenc_openssl -lcrypto")
         endif()
-        if(TARGET fenc_mlkem_openssl)
-            string(APPEND _fenc_pc_priv " -lfenc_mlkem_openssl")
+        if(TARGET fenc_zstd)
+            string(APPEND _fenc_pc_priv " -lfenc_zstd -lzstd")
         endif()
-        if(TARGET fenc_crypto_openssl)
-            string(APPEND _fenc_pc_priv " -lfenc_crypto_openssl -lcrypto")
-        endif()
-        if(TARGET fenc_envelope)
-            string(APPEND _fenc_pc_priv " -lfenc_envelope")
-        endif()
-        if(TARGET fenc_compress)
-            string(APPEND _fenc_pc_priv " -lfenc_compress -lzstd")
-        endif()
-        if(TARGET fenc_ecc)
-            string(APPEND _fenc_pc_priv " -lfenc_ecc")
-        endif()
-        if(TARGET fenc_seekable)
-            string(APPEND _fenc_pc_priv " -lfenc_seekable -pthread")
+        if(TARGET fenc_ext)
+            string(APPEND _fenc_pc_priv " -lfenc_ext")
+            if(_fenc_ext_needs_threads)
+                string(APPEND _fenc_pc_priv " -pthread")
+            endif()
         endif()
         set(FENC_PC_LIBS_PRIVATE "${_fenc_pc_priv}")
     endif()
