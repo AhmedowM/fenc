@@ -115,11 +115,86 @@ void test_armor() {
           "extra chars after padded quantum rejected");
 }
 
+void test_simd_base64_exhaustive() {
+    static constexpr const char* Alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    // Reference scalar RFC 4648 Base64 encoder for cross-checking SIMD paths.
+    auto ref_encode = [](std::span<const std::uint8_t> raw) -> std::string {
+        std::string out;
+        out.reserve(((raw.size() + 2U) / 3U) * 4U);
+        std::size_t i = 0U;
+        while (i + 3U <= raw.size()) {
+            const std::uint32_t v = (static_cast<std::uint32_t>(raw[i]) << 16U) |
+                                    (static_cast<std::uint32_t>(raw[i + 1U]) << 8U) |
+                                    static_cast<std::uint32_t>(raw[i + 2U]);
+            out.push_back(Alphabet[(v >> 18U) & 0x3FU]);
+            out.push_back(Alphabet[(v >> 12U) & 0x3FU]);
+            out.push_back(Alphabet[(v >> 6U) & 0x3FU]);
+            out.push_back(Alphabet[v & 0x3FU]);
+            i += 3U;
+        }
+        const std::size_t rem = raw.size() - i;
+        if (rem == 1U) {
+            const std::uint32_t v = static_cast<std::uint32_t>(raw[i]) << 16U;
+            out.push_back(Alphabet[(v >> 18U) & 0x3FU]);
+            out.push_back(Alphabet[(v >> 12U) & 0x3FU]);
+            out.push_back('=');
+            out.push_back('=');
+        } else if (rem == 2U) {
+            const std::uint32_t v = (static_cast<std::uint32_t>(raw[i]) << 16U) |
+                                    (static_cast<std::uint32_t>(raw[i + 1U]) << 8U);
+            out.push_back(Alphabet[(v >> 18U) & 0x3FU]);
+            out.push_back(Alphabet[(v >> 12U) & 0x3FU]);
+            out.push_back(Alphabet[(v >> 6U) & 0x3FU]);
+            out.push_back('=');
+        }
+        return out;
+    };
+
+    // 1. Every raw length 0..130 (hits scalar, SSSE3, AVX2, NEON + all tail/padding cases).
+    for (std::size_t len = 0U; len <= 130U; ++len) {
+        std::vector<std::uint8_t> raw(len);
+        for (std::size_t i = 0U; i < len; ++i) {
+            raw[i] = static_cast<std::uint8_t>((i * 251U + len * 13U) & 0xFFU);
+        }
+        const std::string expected = ref_encode(raw);
+        std::string got(fenc::armor::base64_encoded_size(len), '\0');
+        auto er = fenc::armor::encode_base64(raw, got);
+        check(er.has_value() && *er == expected.size() && got == expected,
+              "SIMD encode_base64 matches reference");
+
+        std::vector<std::uint8_t> dec(len, 0U);
+        auto dr = fenc::armor::decode_base64(got, dec);
+        check(dr.has_value() && *dr == len && dec == raw,
+              "SIMD decode_base64 round-trip matches raw");
+    }
+
+    // 2. Exhaustive 256-byte validation matrix across SIMD lane positions (0..31 inside 96-char block).
+    const std::string valid96(96U, 'A');
+    std::vector<std::uint8_t> out72(72U, 0xCCU);
+    auto is_b64 = [](unsigned char c) -> bool {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+               c == '+' || c == '/';
+    };
+    for (int ch = 0; ch < 256; ++ch) {
+        const bool ok_char = is_b64(static_cast<unsigned char>(ch));
+        for (const std::size_t pos : {std::size_t{0}, std::size_t{15}, std::size_t{16},
+                                      std::size_t{31}, std::size_t{32}, std::size_t{63}}) {
+            std::string buf = valid96;
+            buf[pos] = static_cast<char>(static_cast<unsigned char>(ch));
+            auto dr = fenc::armor::decode_base64(buf, out72);
+            check(dr.has_value() == ok_char, "SIMD decode_base64 256-byte validity matrix");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
     test_base64();
     test_armor();
+    test_simd_base64_exhaustive();
     if (g_failures > 0) {
         std::fprintf(stderr, "test_armor: %d failure(s)\n", g_failures);
         return 1;

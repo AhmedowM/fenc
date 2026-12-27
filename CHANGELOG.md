@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.7] - 2026-12-27
+
+### Performance
+- **Constant-time SIMD Base64 (`src/core/armor.cpp`):** Accelerated `encode_base64` and `decode_base64` with branchless, table-free Muła–Lemire vectorized kernels using runtime-dispatched x86 **AVX2** and **SSSE3**, compile-time **ARM64 NEON** (`vld3q_u8`/`vqtbl4q_u8`/`vst4q_u8` and `vld4q_u8`/`vst3q_u8`), and portable scalar fallback for Embedded ARM Cortex-M4 and WebAssembly. Zero public API changes; wipes partial decode output on malformed input.
+
 ## [0.21.6] - 2026-12-27
 
 ### Performance
