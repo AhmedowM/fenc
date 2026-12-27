@@ -2,28 +2,19 @@
 #include <fenc/secret.hpp>
 
 #include <cstdint>
+#include <cstring>
 
 namespace fenc {
 
 namespace detail {
 
 void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept {
-    volatile std::uint8_t* p = buf.data();
-    std::size_t n = buf.size();
-    while (n > 0U && (reinterpret_cast<std::uintptr_t>(p) & (alignof(std::uint64_t) - 1U)) != 0U) {
-        *p++ = 0U;
-        --n;
+    if (buf.empty()) {
+        return;
     }
-    auto* pw = reinterpret_cast<volatile std::uint64_t*>(p);
-    while (n >= sizeof(std::uint64_t)) {
-        *pw++ = 0ULL;
-        n -= sizeof(std::uint64_t);
-    }
-    p = reinterpret_cast<volatile std::uint8_t*>(pw);
-    while (n > 0U) {
-        *p++ = 0U;
-        --n;
-    }
+    using MemsetFn = void* (*)(void*, int, std::size_t);
+    static volatile MemsetFn kVolatileMemset = &std::memset;
+    kVolatileMemset(buf.data(), 0, buf.size());
 }
 
 bool constant_time_equal(std::span<const std::uint8_t> a,
