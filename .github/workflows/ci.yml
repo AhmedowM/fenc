@@ -40,15 +40,21 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /opt/openssl-3.5
-          key: openssl-${{ env.OPENSSL_VERSION }}-linux-${{ matrix.arch }}
-      - name: Build OpenSSL ${{ env.OPENSSL_VERSION }} (for ML-DSA-65 / SLH-DSA / ML-KEM-1024)
+          key: openssl-${{ env.OPENSSL_VERSION }}-minimal-linux-${{ matrix.arch }}
+      - name: Build OpenSSL ${{ env.OPENSSL_VERSION }} (trimmed libcrypto for PQ / AES-GCM / Argon2id)
         if: steps.cache-openssl.outputs.cache-hit != 'true'
         run: |
           curl -fsSL "${OPENSSL_URL}" -o openssl.tar.gz
           echo "${OPENSSL_SHA256}  openssl.tar.gz" | sha256sum -c -
           tar -xzf openssl.tar.gz
           cd "openssl-${OPENSSL_VERSION}"
-          ./Configure --prefix=/opt/openssl-3.5 --libdir=lib no-tests no-docs
+          ./Configure --prefix=/opt/openssl-3.5 --libdir=lib \
+            no-tests no-docs no-apps no-ssl no-tls no-dtls no-quic \
+            no-http no-cmp no-cms no-ocsp no-ts no-srp no-psk no-ct \
+            no-deprecated no-legacy no-comp no-zlib no-dso no-engine \
+            no-bf no-camellia no-cast no-des no-idea no-md2 no-md4 no-mdc2 \
+            no-rc2 no-rc4 no-rc5 no-rmd160 no-seed no-sm2 no-sm3 no-sm4 \
+            no-whirlpool no-aria no-gost no-dsa no-dh no-scrypt no-siphash
           make -j"$(nproc)"
           sudo make install_sw
           rm -rf "openssl-${OPENSSL_VERSION}" openssl.tar.gz
