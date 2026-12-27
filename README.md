@@ -9,7 +9,7 @@
 
 Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption library with a secondary **C11 ABI** and optional CLI.
 
-> **Status:** `v0.23.0` — Core (`Engine`, sans-I/O `EncryptSession`/`DecryptSession`, `ExecutorPort`, `kdf`, `packet`, `ratchet`, constant-time SIMD `armor`) + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, multi-lane `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine` + `transform`/`with_reader`, `Envelope`, `Signer`, `ReedSolomon`, `SeekableContainer`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Multi-worker streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + SIMD `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android/iOS Swift bindings + thread-safe static/shared C11 ABI + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
+> **Status:** `v0.24.0` — Core (`Engine`, sans-I/O `EncryptSession`/`DecryptSession`, `ExecutorPort`, `kdf`, `packet`, `ratchet`, constant-time SIMD `armor`) + `libsodium 1.0.22` + OpenSSL 3.5+ `CryptoPort` (`AES-256-GCM`, multi-lane `Argon2id`, `BLAKE2b-256`) + Password/MFA + Hybrid PQ `X-Wing` + Domain facades (`Engine`, `FileEngine` + pipelined I/O + `transform`/`with_reader`, `Envelope`, `Signer`, `ReedSolomon`, `SeekableContainer`, `ThreadPoolExecutor` / `fenc::async`) + `ML-DSA-{44,65,87}` / `SLH-DSA-SHA2-{128f,128s}` (`fenc::sign`) + `ML-KEM-{512,768,1024}` (`fenc::mlkem`) + Multi-worker streaming `zstd` (`fenc::compress`) + Entry-Stream `fenc::archive` + SIMD `GF(2^8)` Reed-Solomon `fenc::ecc` + `SecretArray<N>` + 1-header/1-source amalgamation + WASM/Android/iOS Swift bindings + thread-safe static/shared C11 ABI + CLI + fuzz targets + 10-target release packaging + bare-metal ARM Cortex-M4 CI. See [docs/SPEC.md](docs/SPEC.md) and [docs/DEFERRED.md](docs/DEFERRED.md).
 
 ## Contents
 
@@ -192,6 +192,7 @@ See [include/fenc/fenc.hpp](include/fenc/fenc.hpp), [include/fenc/engine.hpp](in
 | `FENC_WITH_ZSTD` | `OFF` | Build the optional single-pass streaming `zstd` layer (`fenc::compress`) |
 | `FENC_BUILD_ECC` | `OFF` | Build the optional `GF(2^8)` Reed-Solomon erasure-coding layer (`fenc::ecc`) |
 | `FENC_BUILD_SEEKABLE` | `OFF` | Build the optional seekable / parallel chunked AEAD layer (`fenc::seekable`) |
+| `FENC_BUILD_ASYNC` | `OFF` | Build the optional `ThreadPoolExecutor` and `-fno-exceptions` async offload layer (`fenc::async`) |
 | `FENC_BUILD_CLI` | `OFF` | Build the optional desktop CLI executable (`fenc`) |
 | `FENC_BUILD_FUZZ` | `OFF` | Build fuzz targets (`fuzz_header`, `fuzz_framing`, `fuzz_stream`) |
 | `FENC_USE_LIBFUZZER` | `OFF` | Link fuzz targets with `libFuzzer` + ASan/UBSan (Linux/Clang) |

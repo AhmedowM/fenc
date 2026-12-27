@@ -51,6 +51,10 @@ if(TARGET fenc_seekable)
     list(APPEND _fenc_install_targets fenc_seekable)
     set_target_properties(fenc_seekable PROPERTIES EXPORT_NAME seekable)
 endif()
+if(TARGET fenc_async)
+    list(APPEND _fenc_install_targets fenc_async)
+    set_target_properties(fenc_async PROPERTIES EXPORT_NAME async)
+endif()
 
 install(TARGETS ${_fenc_install_targets}
     EXPORT fencTargets
@@ -124,7 +128,7 @@ if(TARGET fenc_compress AND DEFINED _fenc_zstd_mode)
 endif()
 
 set(FENC_EXPORT_BUILD_SEEKABLE OFF)
-if(TARGET fenc_seekable)
+if(TARGET fenc_seekable OR TARGET fenc_io OR TARGET fenc_async)
     set(FENC_EXPORT_BUILD_SEEKABLE ON)
 endif()
 
@@ -141,6 +145,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     PATTERN "compress.hpp" EXCLUDE
     PATTERN "ecc.hpp" EXCLUDE
     PATTERN "seekable.hpp" EXCLUDE
+    PATTERN "async.hpp" EXCLUDE
 )
 
 if(TARGET fenc_io)
@@ -187,6 +192,12 @@ endif()
 
 if(TARGET fenc_seekable)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/seekable.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
+    )
+endif()
+
+if(TARGET fenc_async)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc/async.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fenc"
     )
 endif()

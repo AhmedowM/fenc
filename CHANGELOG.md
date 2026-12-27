@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-27
+
+### Added
+- **Pipelined double-buffered disk I/O (`include/fenc/io.hpp`, `src/io/pipeline.cpp`):** Added `FileEngine::encrypt_pipelined()` and `FileEngine::decrypt_pipelined()` overlapping background file prefetch/flush in auto-wiping `SecretBuffer` slots with streaming AEAD/BLAKE2b computation while preserving exact `"FENC"` v1 wire format, symlink checks, durable sync, and atomic no-replace publication.
+- **Optional `fenc::async` worker-pool & offload module (`FENC_BUILD_ASYNC=ON`, `include/fenc/async.hpp`, `src/async/async.cpp`):**
+  - `ThreadPoolExecutor`: reusable, bounded, `-fno-exceptions` worker thread pool implementing `fenc::ExecutorPort` (deadlock-free under recursive `parallel_for`, zero per-call `std::thread` spawns when plugged into `SeekableContainer`, `ReedSolomon`, or `Envelope`).
+  - `AsyncHandle` + `submit_async`, `derive_key_argon2id_async`, `encrypt_buffer_async`, `decrypt_buffer_async`: reference-counted `-fno-exceptions` completion handles with optional completion callbacks for offloading blocking work off UI/event-loop threads.
+- Wired `FENC_BUILD_ASYNC` and `FENC_BUILD_SEEKABLE` into `_all-features` (`CMakePresets.json`), `cmake/install.cmake`, `cmake/tests.cmake`, and `tools/amalgamate.py`.
+
 ## [0.23.0] - 2026-12-27
 
 ### Added

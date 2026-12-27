@@ -200,6 +200,28 @@ if(FENC_BUILD_SEEKABLE AND FENC_WITH_SODIUM)
     add_test(NAME test_seekable COMMAND test_seekable)
 endif()
 
+# 8h. Optional ThreadPoolExecutor and async offload tests
+if(FENC_BUILD_ASYNC AND FENC_WITH_SODIUM)
+    add_executable(test_async
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_async.cpp"
+    )
+    target_link_libraries(test_async PRIVATE fenc::async fenc::crypto_sodium)
+    if(TARGET fenc_seekable)
+        target_link_libraries(test_async PRIVATE fenc::seekable)
+        target_compile_definitions(test_async PRIVATE FENC_TEST_ASYNC_HAS_SEEKABLE=1)
+    endif()
+    if(TARGET fenc_ecc)
+        target_link_libraries(test_async PRIVATE fenc::ecc)
+        target_compile_definitions(test_async PRIVATE FENC_TEST_ASYNC_HAS_ECC=1)
+    endif()
+    if(TARGET fenc_envelope)
+        target_link_libraries(test_async PRIVATE fenc::envelope)
+        target_compile_definitions(test_async PRIVATE FENC_TEST_ASYNC_HAS_ENVELOPE=1)
+    endif()
+    fenc_apply_cxx_flags(test_async)
+    add_test(NAME test_async COMMAND test_async)
+endif()
+
 # 9. Optional desktop CLI smoke tests
 if(FENC_BUILD_CLI)
     add_test(NAME cli_version COMMAND fenc_cli --version)

@@ -5,6 +5,8 @@ if(NOT FENC_WITH_SODIUM)
     message(FATAL_ERROR "FENC_BUILD_FS=ON requires FENC_WITH_SODIUM=ON")
 endif()
 
+find_package(Threads REQUIRED)
+
 if(WIN32)
     set(_fenc_io_platform "${CMAKE_CURRENT_SOURCE_DIR}/src/io/platform_win32.cpp")
 else()
@@ -13,12 +15,15 @@ endif()
 
 add_library(fenc_io STATIC
     "${_fenc_io_platform}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/io/pipeline.cpp"
 )
 add_library(fenc::io ALIAS fenc_io)
 
 target_link_libraries(fenc_io
     PUBLIC
         fenc::core
+    PRIVATE
+        Threads::Threads
 )
 
 fenc_apply_cxx_flags(fenc_io)

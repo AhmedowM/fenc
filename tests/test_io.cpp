@@ -178,6 +178,29 @@ int main() {
     check(fenc::io::FileEngine::with_reader(plain_path.string(), count_fn, &counted).has_value());
     check(counted == payload.size());
 
+    // 10. Pipelined double-buffered FileEngine encrypt_pipelined / decrypt_pipelined.
+    const auto pipe_enc = dir / "big.pipe.fenc";
+    const auto pipe_dec = dir / "big.pipe.dec";
+    const auto pipe_cross = dir / "big.pipe.cross.dec";
+    check(files.encrypt_pipelined(eopts, big_plain.string(), pipe_enc.string()).has_value());
+    check(files.decrypt_pipelined(dopts, pipe_enc.string(), pipe_dec.string()).has_value());
+    check(read_bytes(pipe_dec) == big_payload);
+    // Cross-interop: standard FileEngine::decrypt must accept encrypt_pipelined output.
+    check(files.decrypt(dopts, pipe_enc.string(), pipe_cross.string()).has_value());
+    check(read_bytes(pipe_cross) == big_payload);
+    // No-replace guarantee preserved on pipelined methods.
+    auto pipe_exists = files.encrypt_pipelined(eopts, big_plain.string(), pipe_enc.string());
+    check(!pipe_exists.has_value() && pipe_exists.error() == fenc::Error::Exists);
+    // Tampered pipelined decrypt rejects Auth and leaves no destination file.
+    const auto pipe_bad = dir / "big.pipe.bad.fenc";
+    const auto pipe_bad_dec = dir / "big.pipe.bad.dec";
+    auto bad_bytes = read_bytes(pipe_enc);
+    bad_bytes.back() ^= 0xFFU;
+    write_bytes(pipe_bad, bad_bytes);
+    auto pipe_auth = files.decrypt_pipelined(dopts, pipe_bad.string(), pipe_bad_dec.string());
+    check(!pipe_auth.has_value() && pipe_auth.error() == fenc::Error::Auth);
+    check(!std::filesystem::exists(pipe_bad_dec, ec));
+
     std::filesystem::remove_all(dir, ec);
     return g_failures == 0 ? 0 : 1;
 }

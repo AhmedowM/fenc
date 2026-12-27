@@ -41,6 +41,23 @@ class FileEngine {
                                  std::string_view dst_path) const noexcept;
 
     /**
+     * @brief Encrypts @p src_path to @p dst_path atomically using double-buffered async I/O
+     *        to overlap disk reads/writes with streaming AEAD and BLAKE2b-256 computation.
+     *
+     * Produces the exact same `"FENC"` v1 container as @ref encrypt with identical symlink
+     * protection, durable flush, and atomic no-replace publication.
+     */
+    [[nodiscard]] Status encrypt_pipelined(const EncryptOptions& opts, std::string_view src_path,
+                                           std::string_view dst_path) const noexcept;
+
+    /**
+     * @brief Decrypts @p src_path to @p dst_path atomically using double-buffered async I/O
+     *        to overlap disk reads/writes with streaming AEAD and BLAKE2b-256 verification.
+     */
+    [[nodiscard]] Status decrypt_pipelined(const DecryptOptions& opts, std::string_view src_path,
+                                           std::string_view dst_path) const noexcept;
+
+    /**
      * @brief Authenticates an encrypted file end-to-end without writing plaintext to disk.
      */
     [[nodiscard]] Status verify(const DecryptOptions& opts,

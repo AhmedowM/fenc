@@ -15,6 +15,7 @@ Optional feature macros when compiling fenc.cpp / including fenc.hpp:
   FENC_WITH_ZSTD      - streaming zstd compression (fenc::compress)
   FENC_BUILD_ECC      - pure C++23 GF(2^8) Reed-Solomon (fenc::ecc)
   FENC_BUILD_SEEKABLE - seekable / parallel chunked AEAD (fenc::seekable)
+  FENC_BUILD_ASYNC    - reusable ThreadPoolExecutor & async offload (fenc::async)
 """
 
 from __future__ import annotations
@@ -132,6 +133,7 @@ def build_header(ver: str, major: int, minor: int, patch: int, commit: str) -> s
         ("FENC_WITH_ZSTD", "include/fenc/compress.hpp"),
         ("FENC_BUILD_ECC", "include/fenc/ecc.hpp"),
         ("FENC_BUILD_SEEKABLE", "include/fenc/seekable.hpp"),
+        ("FENC_BUILD_ASYNC", "include/fenc/async.hpp"),
         ("FENC_BUILD_C_API", "include/fenc/fenc.h"),
     ]
 
@@ -179,6 +181,7 @@ def build_source(ver: str, commit: str) -> str:
         ("FENC_WITH_ZSTD", "src/compress/compress.cpp"),
         ("FENC_BUILD_ECC", "src/ecc/ecc.cpp"),
         ("FENC_BUILD_SEEKABLE", "src/seekable/seekable.cpp"),
+        ("FENC_BUILD_ASYNC", "src/async/async.cpp"),
     ]
 
     parts = [
@@ -233,7 +236,7 @@ def build_source(ver: str, commit: str) -> str:
     parts.append(read_src("src/api/fenc_api.cpp"))
     parts.append("#endif // FENC_BUILD_C_API\n")
 
-    # Filesystem adapter selects Win32 or POSIX implementation
+    # Filesystem adapter selects Win32 or POSIX implementation + pipelined double-buffered I/O
     parts.append("#ifdef FENC_BUILD_FS")
     parts.append("#ifdef _WIN32")
     parts.append("// ===== src/io/platform_win32.cpp =====")
@@ -242,6 +245,8 @@ def build_source(ver: str, commit: str) -> str:
     parts.append("// ===== src/io/platform_posix.cpp =====")
     parts.append(read_src("src/io/platform_posix.cpp"))
     parts.append("#endif // _WIN32")
+    parts.append("// ===== src/io/pipeline.cpp =====")
+    parts.append(read_src("src/io/pipeline.cpp"))
     parts.append("#endif // FENC_BUILD_FS\n")
 
     return "\n".join(parts)
