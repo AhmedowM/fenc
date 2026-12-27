@@ -7,6 +7,7 @@
 #include <openssl/opensslv.h>
 #include <openssl/params.h>
 #include <openssl/rand.h>
+#include <openssl/thread.h>
 
 #if OPENSSL_VERSION_NUMBER < 0x30500000L
 #error "fenc_crypto_openssl requires native OpenSSL 3.5+"
@@ -91,9 +92,44 @@ class ReusableCipherCtx {
     return instance.get();
 }
 
+class CachedArgon2id {
+  public:
+    CachedArgon2id() noexcept : ptr_(EVP_KDF_fetch(nullptr, "ARGON2ID", nullptr)) {}
+    ~CachedArgon2id() noexcept {
+        if (ptr_ != nullptr) {
+            EVP_KDF_free(ptr_);
+        }
+    }
+    CachedArgon2id(const CachedArgon2id&) = delete;
+    CachedArgon2id& operator=(const CachedArgon2id&) = delete;
+    [[nodiscard]] EVP_KDF* get() const noexcept { return ptr_; }
+
+  private:
+    EVP_KDF* ptr_ = nullptr;
+};
+
 [[nodiscard]] const EVP_MD* cached_blake2b_512() noexcept {
     static const CachedBlake2b512 instance{};
     return instance.get();
+}
+
+[[nodiscard]] EVP_KDF* cached_argon2id() noexcept {
+    static const CachedArgon2id instance{};
+    return instance.get();
+}
+
+[[nodiscard]] std::uint64_t ensure_argon2_thread_pool() noexcept {
+    static const std::uint64_t max_threads = []() noexcept -> std::uint64_t {
+        const std::uint64_t existing = OSSL_get_max_threads(nullptr);
+        if (existing >= limits::MaxKdfParallelism) {
+            return existing;
+        }
+        if (OSSL_set_max_threads(nullptr, limits::MaxKdfParallelism) == 1) {
+            return OSSL_get_max_threads(nullptr);
+        }
+        return existing;
+    }();
+    return max_threads;
 }
 
 struct HandleDeleterCtx {
@@ -465,12 +501,11 @@ class OpenSslCryptoPort final : public CryptoPort {
             return std::unexpected(Error::NoMem);
         }
 
-        EVP_KDF* kdf = EVP_KDF_fetch(nullptr, "ARGON2ID", nullptr);
+        EVP_KDF* kdf = cached_argon2id();
         if (kdf == nullptr) {
             return std::unexpected(Error::Unsupported);
         }
         EVP_KDF_CTX* kctx = EVP_KDF_CTX_new(kdf);
-        EVP_KDF_free(kdf);
         if (kctx == nullptr) {
             return std::unexpected(Error::NoMem);
         }
@@ -479,6 +514,12 @@ class OpenSslCryptoPort final : public CryptoPort {
         std::uint32_t memcost = params.mem_kib;
         std::uint32_t lanes = params.parallelism;
         std::uint32_t threads = 1U;
+        if (lanes > 1U) {
+            const std::uint64_t avail = ensure_argon2_thread_pool();
+            if (avail > 1U) {
+                threads = static_cast<std::uint32_t>(std::min<std::uint64_t>(lanes, avail));
+            }
+        }
         const char* pw_ptr =
             password.empty() ? "" : reinterpret_cast<const char*>(password.data());
         OSSL_PARAM ossl_params[] = {

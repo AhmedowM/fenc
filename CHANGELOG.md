@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.5] - 2026-12-27
+
+### Fixed
+- **Thread-safe `fenc_ctx` (`src/api/fenc_api.cpp`, `include/fenc/fenc.h`):** Made `fenc_ctx::last_error` `std::atomic<fenc::Error>` (`memory_order_relaxed`) so sharing a single `fenc_ctx*` concurrently across threads is data-race-free under TSan with zero C11 ABI break.
+
+### Performance
+- **Multi-lane Argon2id (`src/crypto_openssl/openssl_backend.cpp`, `src/crypto_sodium/sodium_backend.cpp`):** Cached `EVP_KDF*` (`ARGON2ID`) statically, enabled OpenSSL 3.5+ multi-threaded Argon2id (`OSSL_set_max_threads` + `OSSL_KDF_PARAM_THREADS = min(lanes, avail)`), and routed `kdf.parallelism > 1` on the default backend to OpenSSL 3.5 when `FENC_WITH_OPENSSL=ON`.
+
 ## [0.21.4] - 2026-12-27
 
 ### Fixed

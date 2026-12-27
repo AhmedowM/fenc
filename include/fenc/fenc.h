@@ -167,13 +167,20 @@ typedef struct fenc_header_info {
  * @brief Creates a new opaque `fenc_ctx` (requires a compiled-in cryptographic backend).
  * @param alloc Optional custom allocator (pass NULL for standard allocator).
  * @param[out] out_ctx Receives the allocated context handle on success.
+ * @note A `fenc_ctx` may be shared concurrently across threads provided @p alloc is
+ *       thread-safe and callers do not share per-call buffers/readers/writers.
  */
 FENC_API fenc_error fenc_ctx_create(const fenc_allocator* alloc, fenc_ctx** out_ctx);
 
 /** @brief Destroys a context created by @ref fenc_ctx_create. Safe to call with NULL. */
 FENC_API void fenc_ctx_destroy(fenc_ctx* ctx);
 
-/** @brief Returns the human-readable message for the last error recorded on @p ctx. */
+/**
+ * @brief Returns the human-readable message for the last error recorded on @p ctx.
+ * @note Atomic and data-race-free across threads; if multiple threads invoke APIs on the
+ *       same `fenc_ctx` simultaneously, check the direct `fenc_error` return value for
+ *       per-call status or use one `fenc_ctx` per thread.
+ */
 FENC_API const char* fenc_ctx_last_error(const fenc_ctx* ctx);
 
 /** @brief Reads and validates only the 64-byte metadata header from @p reader. */

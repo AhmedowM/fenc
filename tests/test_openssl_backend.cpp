@@ -130,6 +130,34 @@ void test_argon2id_and_cap() noexcept {
     dopts.max_mem_kib = fenc::limits::MinKdfMemKiB / 2U;
     auto cap = engine.decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
     check(!cap.has_value() && cap.error() == fenc::Error::NoMem);
+
+    // Multi-lane Argon2id (p=2, p=4) must produce deterministic, lane-dependent keys
+    // and round-trip cleanly via OpenSslBackend.
+    std::array<std::uint8_t, fenc::limits::SaltBytes> salt{};
+    salt.fill(0x3CU);
+    std::array<std::uint8_t, fenc::limits::KeyBytes> k_p1{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> k_p2_a{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> k_p2_b{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> k_p4{};
+    check((*crypto)->derive_key_argon2id(
+              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U},
+              0U, k_p1)
+              .has_value());
+    check((*crypto)->derive_key_argon2id(
+              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 2U},
+              0U, k_p2_a)
+              .has_value());
+    check((*crypto)->derive_key_argon2id(
+              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 2U},
+              0U, k_p2_b)
+              .has_value());
+    check((*crypto)->derive_key_argon2id(
+              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 4U},
+              0U, k_p4)
+              .has_value());
+    check(k_p2_a == k_p2_b);
+    check(k_p1 != k_p2_a);
+    check(k_p2_a != k_p4);
 }
 
 #if defined(FENC_TEST_HAS_DEFAULT_BACKEND)
@@ -138,6 +166,34 @@ void test_default_engine_routes_aes256gcm() noexcept {
     check(engine.has_value());
     if (!engine.has_value()) {
         return;
+    }
+
+    // Multi-lane Argon2id (p=4) routed through default Engine -> OpenSSL 3.5.
+    {
+        const std::array<std::uint8_t, 6> pw = {'m', 'l', 'a', 'n', 'e', '4'};
+        const std::array<std::uint8_t, 6> plain = {'a', 'r', 'g', 'o', 'n', '2'};
+        auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize);
+        check(max_ct.has_value());
+        std::vector<std::uint8_t> ct(*max_ct);
+        std::vector<std::uint8_t> pt(plain.size());
+
+        fenc::EncryptOptions eo{};
+        eo.key_mode = fenc::KeyMode::Password;
+        eo.aead_id = fenc::AeadId::XChaCha20Poly1305;
+        eo.chunk_size = fenc::limits::MinChunkSize;
+        eo.kdf = {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 4U};
+        eo.secret = pw;
+        auto written = engine->encrypt_buffer(eo, plain, ct);
+        check(written.has_value() && *written == *max_ct);
+
+        fenc::DecryptOptions dopts{};
+        dopts.key_mode = fenc::KeyMode::Password;
+        dopts.max_mem_kib = fenc::limits::MinKdfMemKiB;
+        dopts.secret = pw;
+        auto pt_len = engine->decrypt_buffer(
+            dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
+        check(pt_len.has_value() && *pt_len == plain.size() &&
+              std::equal(plain.begin(), plain.end(), pt.begin()));
     }
 
     // Default engine supports both XChaCha20-Poly1305 and AES-256-GCM transparently,

@@ -289,9 +289,20 @@ public:
         if (salt.size() != crypto_pwhash_SALTBYTES || out_key.empty()) {
             return std::unexpected(Error::Usage);
         }
+        if (params.parallelism == 0U || params.parallelism > limits::MaxKdfParallelism) {
+            return std::unexpected(Error::Format);
+        }
         if (params.parallelism != 1U) {
+#if defined(FENC_WITH_OPENSSL)
+            auto ossl = OpenSslBackend::get();
+            if (!ossl.has_value()) {
+                return std::unexpected(ossl.error());
+            }
+            return (*ossl)->derive_key_argon2id(password, salt, params, max_mem_kib, out_key);
+#else
             // libsodium's crypto_pwhash uses p=1 (Argon2id13 standard interface).
             return std::unexpected(Error::Unsupported);
+#endif
         }
         if (params.mem_kib > limits::MaxKdfMemKiB ||
             params.iterations > limits::MaxKdfIterations) {

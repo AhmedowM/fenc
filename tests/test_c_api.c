@@ -5,6 +5,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#elif !defined(__EMSCRIPTEN__)
+#include <pthread.h>
+#endif
+
 static int g_failures = 0;
 
 static void check_impl(int cond, int line, const char* expr) {
@@ -746,6 +755,118 @@ static void test_messaging_c_api(fenc_ctx* ctx) {
     fenc_ratchet_destroy(NULL);
 }
 
+#if defined(_WIN32) || !defined(__EMSCRIPTEN__)
+typedef struct concurrent_worker_arg {
+    fenc_ctx* ctx;
+    uint8_t thread_id;
+    int failures;
+} concurrent_worker_arg;
+
+static void run_concurrent_worker(concurrent_worker_arg* arg) {
+    uint8_t key[32];
+    uint8_t bad_key[32];
+    uint8_t plain[128];
+    uint8_t cipher[512];
+    uint8_t out[128];
+
+    memset(key, (int)(0x30U + arg->thread_id), sizeof(key));
+    memset(bad_key, (int)(0xA0U + arg->thread_id), sizeof(bad_key));
+    for (size_t i = 0; i < sizeof(plain); ++i) {
+        plain[i] = (uint8_t)((i * 7U + arg->thread_id) & 0xFFU);
+    }
+
+    fenc_encrypt_opts eopts;
+    memset(&eopts, 0, sizeof(eopts));
+    eopts.key_mode = FENC_KEY_RAW_256;
+    eopts.chunk_size = 65536U;
+    eopts.secret = key;
+    eopts.secret_len = sizeof(key);
+
+    fenc_decrypt_opts dopts;
+    memset(&dopts, 0, sizeof(dopts));
+    dopts.key_mode = FENC_KEY_RAW_256;
+    dopts.secret = key;
+    dopts.secret_len = sizeof(key);
+
+    fenc_decrypt_opts bad_dopts = dopts;
+    bad_dopts.secret = bad_key;
+
+    for (int iter = 0; iter < 32; ++iter) {
+        size_t ct_len = 0U;
+        size_t pt_len = 0U;
+        if (fenc_encrypt_buffer(arg->ctx, &eopts, plain, sizeof(plain), cipher, sizeof(cipher),
+                                &ct_len) != FENC_OK) {
+            ++arg->failures;
+        }
+        if (fenc_decrypt_buffer(arg->ctx, &dopts, cipher, ct_len, out, sizeof(out), &pt_len) !=
+                FENC_OK ||
+            pt_len != sizeof(plain) || memcmp(out, plain, sizeof(plain)) != 0) {
+            ++arg->failures;
+        }
+        if (fenc_decrypt_buffer(arg->ctx, &bad_dopts, cipher, ct_len, out, sizeof(out), &pt_len) !=
+            FENC_E_AUTH) {
+            ++arg->failures;
+        }
+        const char* msg = fenc_ctx_last_error(arg->ctx);
+        if (msg == NULL || msg[0] == '\0') {
+            ++arg->failures;
+        }
+    }
+}
+
+#if defined(_WIN32)
+static DWORD WINAPI concurrent_worker_entry(LPVOID raw) {
+    run_concurrent_worker((concurrent_worker_arg*)raw);
+    return 0U;
+}
+#else
+static void* concurrent_worker_entry(void* raw) {
+    run_concurrent_worker((concurrent_worker_arg*)raw);
+    return NULL;
+}
+#endif
+
+static void test_concurrent_shared_ctx(fenc_ctx* ctx) {
+    enum { N_THREADS = 4 };
+    concurrent_worker_arg args[N_THREADS];
+    for (int i = 0; i < N_THREADS; ++i) {
+        args[i].ctx = ctx;
+        args[i].thread_id = (uint8_t)i;
+        args[i].failures = 0;
+    }
+
+#if defined(_WIN32)
+    HANDLE threads[N_THREADS];
+    for (int i = 0; i < N_THREADS; ++i) {
+        threads[i] = CreateThread(NULL, 0, concurrent_worker_entry, &args[i], 0, NULL);
+        CHECK(threads[i] != NULL);
+    }
+    for (int i = 0; i < N_THREADS; ++i) {
+        if (threads[i] != NULL) {
+            (void)WaitForSingleObject(threads[i], INFINITE);
+            CloseHandle(threads[i]);
+        }
+    }
+#else
+    pthread_t threads[N_THREADS];
+    int created[N_THREADS];
+    for (int i = 0; i < N_THREADS; ++i) {
+        created[i] = (pthread_create(&threads[i], NULL, concurrent_worker_entry, &args[i]) == 0);
+        CHECK(created[i]);
+    }
+    for (int i = 0; i < N_THREADS; ++i) {
+        if (created[i]) {
+            (void)pthread_join(threads[i], NULL);
+        }
+    }
+#endif
+
+    for (int i = 0; i < N_THREADS; ++i) {
+        CHECK(args[i].failures == 0);
+    }
+}
+#endif
+
 int main(void) {
     test_metadata_and_null_guards();
 
@@ -760,6 +881,9 @@ int main(void) {
         test_xwing_hybrid_pq(ctx);
         test_c_api_parity(ctx);
         test_messaging_c_api(ctx);
+#if defined(_WIN32) || !defined(__EMSCRIPTEN__)
+        test_concurrent_shared_ctx(ctx);
+#endif
         fenc_ctx_destroy(ctx);
     }
 

@@ -19,6 +19,7 @@
 #include <fenc/ecc.hpp>
 #endif
 
+#include <atomic>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -170,7 +171,7 @@ struct fenc_ctx {
     fenc::CryptoPort* crypto = nullptr;
     fenc_allocator c_alloc{};
     fenc::AllocatorPort alloc{};
-    fenc::Error last_error = fenc::Error::Ok;
+    std::atomic<fenc::Error> last_error{fenc::Error::Ok};
 };
 
 namespace {
@@ -187,7 +188,7 @@ void c_free_trampoline(void* ctx, void* ptr, std::size_t size) noexcept {
 
 fenc_error record_error(fenc_ctx* ctx, fenc::Error err) noexcept {
     if (ctx != nullptr) {
-        ctx->last_error = err;
+        ctx->last_error.store(err, std::memory_order_relaxed);
     }
     return to_c_error(err);
 }
@@ -273,7 +274,7 @@ const char* fenc_ctx_last_error(const fenc_ctx* ctx) {
     if (ctx == nullptr) {
         return fenc_strerror(FENC_E_USAGE);
     }
-    return fenc::error_message(ctx->last_error).data();
+    return fenc::error_message(ctx->last_error.load(std::memory_order_relaxed)).data();
 }
 
 fenc_error fenc_inspect_header(
