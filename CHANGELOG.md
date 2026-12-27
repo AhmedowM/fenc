@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-27
+
+### Security
+- **SEC-04 (`fenc::archive`, CLI):** Hardened `validate_entry_path` to reject colons anywhere (Windows drive letters & Alternate Data Streams), ASCII control characters (`0x00..0x1F`, `0x7F`), trailing dots/spaces on any segment, and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`, with or without extension). Hardened CLI `archive pack` / `unpack` to use symlink-safe `FileEngine::with_reader`, verify intermediate directories aren't symlinks, check `create_directories` errors, and delete partially extracted files on failure.
+- **SEC-07 (`fenc::core`, `fenc::archive`, `fenc::compress`, CLI):** Wiped partial decrypted plaintext in `Engine::decrypt_buffer` on stream/trailer error, auto-wiped caller-supplied `opts.scratch` on exit from `Engine::encrypt_stream`/`decrypt_stream`, and zeroed plaintext stack buffers in `archive.cpp`, `compress.cpp`, and CLI `zstd` stream adapters.
+- **SEC-08 (CLI):** Routed CLI `encrypt --compress zstd`, `decrypt` (zstd), `envelope encrypt`/`decrypt`, and `sign` through `FileEngine::transform` (atomic sibling temp + durable flush + no-replace publish), routed `verify-sig` and `ecc` reads through `FileEngine::with_reader`, added `total * shard_sz` overflow checks in `ecc`, and cleaned up orphaned public keys on `keygen` failure.
+- **SEC-10 (`fenc::core`):** Made `SecretArray<N>::operator==` constant-time (`detail::constant_time_equal`) and replaced table/branch Base64 in `fenc::armor` with branchless constant-time arithmetic (also eliminating the double-scan in `decode_armor` and requiring a newline before `-----END <LABEL>-----`).
+- **SEC-11 (`fenc::io`):** Verified `S_ISREG` in `PosixFileReader::open`, `FILE_TYPE_DISK` in `WinFileReader::open`, and `INT_MAX` path-length bounds in Win32 UTF-8 conversion.
+- **SEC-13 (CLI):** Switched `read_password` on POSIX and Win32 to unbuffered `read`/`ReadFile` with RAII echo restoration (zero password bytes in `stdio` buffers), hardened Win32 `read_key_file` with `FILE_FLAG_OPEN_REPARSE_POINT` + `FILE_TYPE_DISK`, and disabled POSIX core dumps (`RLIMIT_CORE=0`, Linux `PR_SET_DUMPABLE=0`).
+- **PERF-06 (`fenc::core`):** Upgraded `detail::fallback_secure_zero` to 64-bit word-wide volatile stores with byte-wise head/tail.
+
 ## [0.21.1] - 2026-12-27
 
 ### Security

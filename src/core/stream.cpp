@@ -104,13 +104,46 @@ namespace {
 }
 
 // Acquires two disjoint buffers (plain_buf, cipher_buf) from caller scratch or AllocatorPort.
+// Always wipes caller-provided scratch on scope exit so plaintext chunks never linger.
 struct WorkBuffers {
     SecretBuffer owned{};
+    CryptoPort* crypto = nullptr;
+    std::span<std::uint8_t> scratch_to_wipe{};
     std::span<std::uint8_t> plain{};
     std::span<std::uint8_t> cipher{};
+
+    WorkBuffers() noexcept = default;
+    WorkBuffers(const WorkBuffers&) = delete;
+    WorkBuffers& operator=(const WorkBuffers&) = delete;
+    WorkBuffers(WorkBuffers&& other) noexcept
+        : owned(std::move(other.owned)),
+          crypto(std::exchange(other.crypto, nullptr)),
+          scratch_to_wipe(std::exchange(other.scratch_to_wipe, std::span<std::uint8_t>{})),
+          plain(std::exchange(other.plain, std::span<std::uint8_t>{})),
+          cipher(std::exchange(other.cipher, std::span<std::uint8_t>{})) {}
+    WorkBuffers& operator=(WorkBuffers&& other) noexcept {
+        if (this != &other) {
+            wipe_scratch();
+            owned = std::move(other.owned);
+            crypto = std::exchange(other.crypto, nullptr);
+            scratch_to_wipe = std::exchange(other.scratch_to_wipe, std::span<std::uint8_t>{});
+            plain = std::exchange(other.plain, std::span<std::uint8_t>{});
+            cipher = std::exchange(other.cipher, std::span<std::uint8_t>{});
+        }
+        return *this;
+    }
+    ~WorkBuffers() noexcept { wipe_scratch(); }
+
+    void wipe_scratch() noexcept {
+        if (crypto != nullptr && !scratch_to_wipe.empty()) {
+            crypto->secure_zero(scratch_to_wipe);
+            scratch_to_wipe = {};
+        }
+    }
 };
 
 [[nodiscard]] Result<WorkBuffers> acquire_work_buffers(
+    CryptoPort& crypto,
     std::uint32_t chunk_size,
     std::span<std::uint8_t> caller_scratch,
     AllocatorPort alloc
@@ -126,6 +159,8 @@ struct WorkBuffers {
     std::span<std::uint8_t> backing{};
     if (caller_scratch.size() >= total) {
         backing = caller_scratch.first(total);
+        bufs.crypto = &crypto;
+        bufs.scratch_to_wipe = backing;
     } else {
         auto allocated = SecretBuffer::create(total, alloc);
         if (!allocated.has_value()) {
@@ -229,7 +264,7 @@ Status Engine::encrypt_stream(
     if (!hasher.has_value()) {
         return std::unexpected(hasher.error());
     }
-    auto work = acquire_work_buffers(info.chunk_size, opts.scratch, alloc);
+    auto work = acquire_work_buffers(crypto, info.chunk_size, opts.scratch, alloc);
     if (!work.has_value()) {
         return std::unexpected(work.error());
     }
@@ -353,7 +388,7 @@ Status Engine::decrypt_stream(
     if (!hasher.has_value()) {
         return std::unexpected(hasher.error());
     }
-    auto work = acquire_work_buffers(parsed->info.chunk_size, opts.scratch, alloc);
+    auto work = acquire_work_buffers(crypto, parsed->info.chunk_size, opts.scratch, alloc);
     if (!work.has_value()) {
         return std::unexpected(work.error());
     }

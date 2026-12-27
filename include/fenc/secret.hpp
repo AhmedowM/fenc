@@ -19,10 +19,16 @@ namespace fenc {
 namespace detail {
 
 /**
- * @brief Volatile byte-wise memory wipe used when no backend `secure_zero` callback is supplied.
+ * @brief Volatile word/byte memory wipe used when no backend `secure_zero` callback is supplied.
  * @param buf Buffer to overwrite with zeroes.
  */
 void fallback_secure_zero(std::span<std::uint8_t> buf) noexcept;
+
+/**
+ * @brief Constant-time byte-span comparison (never short-circuits on mismatch).
+ */
+[[nodiscard]] bool constant_time_equal(std::span<const std::uint8_t> a,
+                                       std::span<const std::uint8_t> b) noexcept;
 
 } // namespace detail
 
@@ -179,7 +185,7 @@ template <std::size_t N> class SecretArray {
     [[nodiscard]] std::uint8_t& operator[](std::size_t i) noexcept { return data_[i]; }
     [[nodiscard]] const std::uint8_t& operator[](std::size_t i) const noexcept { return data_[i]; }
     [[nodiscard]] bool operator==(const SecretArray& other) const noexcept {
-        return data_ == other.data_;
+        return detail::constant_time_equal(data_, other.data_);
     }
 
   private:

@@ -1,5 +1,6 @@
 #include "prompt.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
 #include <string>
@@ -11,17 +12,31 @@ namespace fenc::cli {
 
 namespace {
 
-void set_terminal_echo(bool enabled) noexcept {
-    termios t{};
-    if (tcgetattr(STDIN_FILENO, &t) == 0) {
-        if (enabled) {
-            t.c_lflag |= static_cast<tcflag_t>(ECHO);
-        } else {
-            t.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+class EchoGuard {
+  public:
+    EchoGuard() noexcept {
+        if (::tcgetattr(STDIN_FILENO, &saved_) == 0) {
+            termios no_echo = saved_;
+            no_echo.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+            if (::tcsetattr(STDIN_FILENO, TCSANOW, &no_echo) == 0) {
+                active_ = true;
+            }
         }
-        tcsetattr(STDIN_FILENO, TCSANOW, &t);
     }
-}
+
+    ~EchoGuard() noexcept {
+        if (active_) {
+            ::tcsetattr(STDIN_FILENO, TCSANOW, &saved_);
+        }
+    }
+
+    EchoGuard(const EchoGuard&) = delete;
+    EchoGuard& operator=(const EchoGuard&) = delete;
+
+  private:
+    termios saved_{};
+    bool active_ = false;
+};
 
 } // namespace
 
@@ -40,21 +55,38 @@ Result<SecretBuffer> read_password(
     std::fwrite(prompt.data(), 1U, prompt.size(), stderr);
     std::fflush(stderr);
 
-    set_terminal_echo(false);
     std::size_t len = 0;
-    int ch = 0;
-    while ((ch = std::fgetc(stdin)) != EOF && ch != '\n' && ch != '\r') {
-        if (len >= MaxPasswordBytes) {
-            set_terminal_echo(true);
-            std::fputc('\n', stderr);
-            crypto.secure_zero(buf->span());
-            return std::unexpected(Error::Format);
+    bool overflow = false;
+    {
+        EchoGuard guard;
+        std::uint8_t byte = 0U;
+        for (;;) {
+            const ssize_t n = ::read(STDIN_FILENO, &byte, 1U);
+            if (n < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+                crypto.secure_zero(buf->span());
+                std::fputc('\n', stderr);
+                return std::unexpected(Error::Io);
+            }
+            if (n == 0 || byte == '\n' || byte == '\r') {
+                break;
+            }
+            if (len >= MaxPasswordBytes) {
+                overflow = true;
+                break;
+            }
+            buf->span()[len++] = byte;
         }
-        buf->span()[len++] = static_cast<std::uint8_t>(ch);
+        crypto.secure_zero(std::span<std::uint8_t>{&byte, 1U});
     }
-    set_terminal_echo(true);
     std::fputc('\n', stderr);
 
+    if (overflow) {
+        crypto.secure_zero(buf->span());
+        return std::unexpected(Error::Format);
+    }
     if (len == 0U) {
         crypto.secure_zero(buf->span());
         return std::unexpected(Error::Usage);
@@ -81,26 +113,31 @@ Result<SecretBuffer> read_key_file(
         ::close(fd);
         return std::unexpected(Error::Io);
     }
-    std::FILE* fp = ::fdopen(fd, "rb");
-    if (fp == nullptr) {
-        ::close(fd);
-        return std::unexpected(Error::Io);
-    }
 
     auto buf = SecretBuffer::create(max_bytes + 1U, alloc);
     if (!buf.has_value()) {
-        std::fclose(fp);
+        ::close(fd);
         return std::unexpected(buf.error());
     }
 
-    const std::size_t got = std::fread(buf->data(), 1U, max_bytes + 1U, fp);
-    const bool read_err = std::ferror(fp) != 0;
-    std::fclose(fp);
-
-    if (read_err) {
-        crypto.secure_zero(buf->span());
-        return std::unexpected(Error::Io);
+    std::size_t got = 0U;
+    while (got < max_bytes + 1U) {
+        const ssize_t n = ::read(fd, buf->data() + got, (max_bytes + 1U) - got);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            ::close(fd);
+            crypto.secure_zero(buf->span());
+            return std::unexpected(Error::Io);
+        }
+        if (n == 0) {
+            break;
+        }
+        got += static_cast<std::size_t>(n);
     }
+    ::close(fd);
+
     if (got == 0U || got > max_bytes) {
         crypto.secure_zero(buf->span());
         return std::unexpected(Error::Format);

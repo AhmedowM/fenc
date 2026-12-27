@@ -68,6 +68,20 @@ void test_path_validation() noexcept {
     check(!validate_entry_path("dir/../secret").has_value());
     check(!validate_entry_path("dir/./file").has_value());
     check(!validate_entry_path(std::string_view{"a\0b", 3U}).has_value());
+    // Windows ADS / colons, reserved device names, trailing dot/space, and control chars.
+    check(!validate_entry_path("dir/file.txt:stream").has_value());
+    check(!validate_entry_path("CON").has_value());
+    check(!validate_entry_path("dir/nul.txt").has_value());
+    check(!validate_entry_path("sub/Com1.dat").has_value());
+    check(!validate_entry_path("sub/LPT9").has_value());
+    check(!validate_entry_path("dir/trailing.").has_value());
+    check(!validate_entry_path("dir/trailing ").has_value());
+    check(!validate_entry_path("dir/esc\x1b[31m").has_value());
+    check(!validate_entry_path("dir/nl\nname").has_value());
+    check(!validate_entry_path("dir/del\x7f").has_value());
+    // Valid names containing reserved prefixes as substrings remain allowed.
+    check(validate_entry_path("dir/console.txt").has_value());
+    check(validate_entry_path("dir/COM10.bin").has_value());
 }
 
 void test_round_trip_and_encrypted_compose() noexcept {

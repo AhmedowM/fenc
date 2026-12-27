@@ -1,4 +1,5 @@
 #include <fenc/compress.hpp>
+#include <fenc/secret.hpp>
 
 #include "../common/wire.hpp"
 
@@ -35,6 +36,15 @@ struct DCtxGuard {
     }
 };
 
+struct StackWiper {
+    std::span<std::uint8_t> a;
+    std::span<std::uint8_t> b;
+    ~StackWiper() noexcept {
+        detail::fallback_secure_zero(a);
+        detail::fallback_secure_zero(b);
+    }
+};
+
 } // namespace
 
 Status compress_stream(Reader& reader, Writer& writer, int level) noexcept {
@@ -52,6 +62,7 @@ Status compress_stream(Reader& reader, Writer& writer, int level) noexcept {
 
     std::array<std::uint8_t, IoChunkBytes> in_buf{};
     std::array<std::uint8_t, IoChunkBytes> out_buf{};
+    StackWiper wiper{in_buf, out_buf};
 
     for (;;) {
         auto got = reader.read(in_buf);
@@ -103,6 +114,7 @@ Status decompress_stream(
 
     std::array<std::uint8_t, IoChunkBytes> in_buf{};
     std::array<std::uint8_t, IoChunkBytes> out_buf{};
+    StackWiper wiper{in_buf, out_buf};
     std::uint64_t total_out = 0U;
     std::size_t last_ret = 0U;
     bool seen_any_input = false;
@@ -145,5 +157,14 @@ Status decompress_stream(
         }
     }
 }
+
+struct StackWiper {
+    std::span<std::uint8_t> a;
+    std::span<std::uint8_t> b;
+    ~StackWiper() noexcept {
+        detail::fallback_secure_zero(a);
+        detail::fallback_secure_zero(b);
+    }
+};
 
 } // namespace fenc::compress

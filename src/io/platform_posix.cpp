@@ -45,6 +45,11 @@ public:
         if (fd_ < 0) {
             return std::unexpected(Error::Io);
         }
+        struct stat st{};
+        if (::fstat(fd_, &st) != 0 || !S_ISREG(st.st_mode)) {
+            close();
+            return std::unexpected(Error::Io);
+        }
         return {};
     }
 

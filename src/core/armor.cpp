@@ -13,12 +13,34 @@ namespace fenc::armor {
 
 namespace {
 
-constexpr std::string_view Alphabet =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
 constexpr std::string_view BeginPrefix = "-----BEGIN ";
 constexpr std::string_view EndPrefix = "-----END ";
 constexpr std::string_view BoundarySuffix = "-----";
+
+[[nodiscard]] constexpr std::uint8_t ct_gt_u8(std::uint8_t a, std::uint8_t b) noexcept {
+    return static_cast<std::uint8_t>(
+        0U - ((static_cast<unsigned>(b) - static_cast<unsigned>(a)) >> 31U));
+}
+
+[[nodiscard]] constexpr std::uint8_t ct_eq_u8(std::uint8_t a, std::uint8_t b) noexcept {
+    return static_cast<std::uint8_t>(~ct_gt_u8(a, b) & ~ct_gt_u8(b, a));
+}
+
+[[nodiscard]] constexpr std::uint8_t ct_in_range_u8(std::uint8_t c, std::uint8_t lo,
+                                                    std::uint8_t hi) noexcept {
+    return static_cast<std::uint8_t>(ct_gt_u8(c, static_cast<std::uint8_t>(lo - 1U)) &
+                                     ct_gt_u8(static_cast<std::uint8_t>(hi + 1U), c));
+}
+
+// Constant-time, branchless, table-free RFC 4648 Base64 sextet encoder (0..63 -> ASCII).
+[[nodiscard]] constexpr char encode_sextet_ct(std::uint8_t v) noexcept {
+    std::int32_t res = static_cast<std::int32_t>(v) + 65;
+    res += static_cast<std::int32_t>(ct_gt_u8(v, 25U) & 1U) * 6;
+    res -= static_cast<std::int32_t>(ct_gt_u8(v, 51U) & 1U) * 75;
+    res -= static_cast<std::int32_t>(ct_gt_u8(v, 61U) & 1U) * 15;
+    res += static_cast<std::int32_t>(ct_gt_u8(v, 62U) & 1U) * 3;
+    return static_cast<char>(res);
+}
 
 [[nodiscard]] constexpr bool is_valid_label(std::string_view label) noexcept {
     if (label.empty() || label.size() > 64U) {
@@ -35,23 +57,27 @@ constexpr std::string_view BoundarySuffix = "-----";
     return true;
 }
 
+// Constant-time, branchless, table-free RFC 4648 Base64 character decoder (returns 0..63 or -1).
 [[nodiscard]] constexpr int decode_char(char ch) noexcept {
-    if (ch >= 'A' && ch <= 'Z') {
-        return static_cast<int>(ch - 'A');
-    }
-    if (ch >= 'a' && ch <= 'z') {
-        return static_cast<int>(ch - 'a') + 26;
-    }
-    if (ch >= '0' && ch <= '9') {
-        return static_cast<int>(ch - '0') + 52;
-    }
-    if (ch == '+') {
-        return 62;
-    }
-    if (ch == '/') {
-        return 63;
-    }
-    return -1;
+    const auto c = static_cast<std::uint8_t>(ch);
+    const std::uint8_t is_upper = ct_in_range_u8(c, static_cast<std::uint8_t>('A'),
+                                                 static_cast<std::uint8_t>('Z'));
+    const std::uint8_t is_lower = ct_in_range_u8(c, static_cast<std::uint8_t>('a'),
+                                                 static_cast<std::uint8_t>('z'));
+    const std::uint8_t is_digit = ct_in_range_u8(c, static_cast<std::uint8_t>('0'),
+                                                 static_cast<std::uint8_t>('9'));
+    const std::uint8_t is_plus = ct_eq_u8(c, static_cast<std::uint8_t>('+'));
+    const std::uint8_t is_slash = ct_eq_u8(c, static_cast<std::uint8_t>('/'));
+    const std::uint8_t valid =
+        static_cast<std::uint8_t>(is_upper | is_lower | is_digit | is_plus | is_slash);
+    const std::uint8_t val = static_cast<std::uint8_t>(
+        (is_upper & static_cast<std::uint8_t>(c - 65U)) |
+        (is_lower & static_cast<std::uint8_t>(c - 71U)) |
+        (is_digit & static_cast<std::uint8_t>(c + 4U)) |
+        (is_plus & 62U) |
+        (is_slash & 63U));
+    const int invalid_mask = ~static_cast<int>(static_cast<std::int8_t>(valid));
+    return static_cast<int>(val) | invalid_mask;
 }
 
 [[nodiscard]] constexpr bool is_outer_ws(char ch) noexcept {
@@ -79,26 +105,26 @@ Result<std::size_t> encode_base64(std::span<const std::uint8_t> in,
         const std::uint32_t v = (static_cast<std::uint32_t>(in[i]) << 16U) |
                                 (static_cast<std::uint32_t>(in[i + 1U]) << 8U) |
                                 static_cast<std::uint32_t>(in[i + 2U]);
-        out[oi++] = Alphabet[(v >> 18U) & 0x3FU];
-        out[oi++] = Alphabet[(v >> 12U) & 0x3FU];
-        out[oi++] = Alphabet[(v >> 6U) & 0x3FU];
-        out[oi++] = Alphabet[v & 0x3FU];
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 18U) & 0x3FU));
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 12U) & 0x3FU));
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 6U) & 0x3FU));
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>(v & 0x3FU));
         i += 3U;
     }
 
     const std::size_t rem = in.size() - i;
     if (rem == 1U) {
         const std::uint32_t v = static_cast<std::uint32_t>(in[i]) << 16U;
-        out[oi++] = Alphabet[(v >> 18U) & 0x3FU];
-        out[oi++] = Alphabet[(v >> 12U) & 0x3FU];
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 18U) & 0x3FU));
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 12U) & 0x3FU));
         out[oi++] = '=';
         out[oi++] = '=';
     } else if (rem == 2U) {
         const std::uint32_t v = (static_cast<std::uint32_t>(in[i]) << 16U) |
                                 (static_cast<std::uint32_t>(in[i + 1U]) << 8U);
-        out[oi++] = Alphabet[(v >> 18U) & 0x3FU];
-        out[oi++] = Alphabet[(v >> 12U) & 0x3FU];
-        out[oi++] = Alphabet[(v >> 6U) & 0x3FU];
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 18U) & 0x3FU));
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 12U) & 0x3FU));
+        out[oi++] = encode_sextet_ct(static_cast<std::uint8_t>((v >> 6U) & 0x3FU));
         out[oi++] = '=';
     }
     return oi;
@@ -287,13 +313,20 @@ Result<std::size_t> decode_armor(std::string_view label, std::string_view in,
     }
     in.remove_suffix(end_len);
 
-    // Decode body line-by-line / in 4-character quanta while skipping '\r' and '\n'.
+    // Non-empty armored body must end with a line break before -----END <LABEL>-----.
+    if (!in.empty() && in.back() != '\n') {
+        return std::unexpected(Error::Format);
+    }
+
+    // Decode body in 4-character quanta while skipping '\r' and '\n'.
     std::array<char, 4> quantum{};
     std::size_t qlen = 0U;
     std::size_t written = 0U;
     bool seen_pad = false;
+    std::size_t idx = 0U;
 
-    for (const char ch : in) {
+    for (; idx < in.size(); ++idx) {
+        const char ch = in[idx];
         if (ch == '\r' || ch == '\n') {
             continue;
         }
@@ -305,9 +338,6 @@ Result<std::size_t> decode_armor(std::string_view label, std::string_view in,
         }
         quantum[qlen++] = ch;
         if (qlen == 4U) {
-            if (written >= out.size() && out.empty()) {
-                return std::unexpected(Error::NoMem);
-            }
             const auto dec =
                 decode_base64(std::string_view{quantum.data(), 4U}, out.subspan(written));
             if (!dec.has_value()) {
@@ -316,7 +346,7 @@ Result<std::size_t> decode_armor(std::string_view label, std::string_view in,
             written += *dec;
             qlen = 0U;
             if (seen_pad) {
-                // Only valid at the very end of the armored body.
+                ++idx;
                 break;
             }
         }
@@ -325,18 +355,9 @@ Result<std::size_t> decode_armor(std::string_view label, std::string_view in,
     if (qlen != 0U) {
         return std::unexpected(Error::Format);
     }
-    if (seen_pad) {
-        // Ensure no extra non-newline characters remain after the padded final quantum.
-        std::size_t count = 0U;
-        for (const char ch : in) {
-            if (ch == '\r' || ch == '\n') {
-                continue;
-            }
-            ++count;
-        }
-        // Check that all decoded characters accounted for the entire body.
-        const std::size_t expected_b64_quanta = (written + 2U) / 3U;
-        if (count != expected_b64_quanta * 4U) {
+    // Reject any non-newline trailing characters after a padded final quantum in a single pass.
+    for (; idx < in.size(); ++idx) {
+        if (in[idx] != '\r' && in[idx] != '\n') {
             return std::unexpected(Error::Format);
         }
     }

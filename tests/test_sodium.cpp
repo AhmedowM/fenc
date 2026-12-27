@@ -315,6 +315,38 @@ void test_scratch_buffer_boundaries() noexcept {
         dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
     );
     check(d_ok.has_value() && *d_ok == plain.size() && out == plain);
+    // Caller-provided scratch must be wiped on return.
+    bool scratch_wiped = true;
+    for (const auto b : scratch) {
+        if (b != 0U) {
+            scratch_wiped = false;
+            break;
+        }
+    }
+    check(scratch_wiped);
+
+    // Multi-chunk decrypt_buffer failure on trailing byte must wipe out_plain.
+    std::vector<std::uint8_t> big_plain(Chunk + 64U, 0xABU);
+    auto big_max = fenc::Engine::max_encrypted_size(big_plain.size(), Chunk);
+    check(big_max.has_value());
+    std::vector<std::uint8_t> big_ct(*big_max);
+    eopts.scratch = {};
+    auto big_len = engine->encrypt_buffer(eopts, big_plain, big_ct);
+    check(big_len.has_value());
+    big_ct.resize(*big_len);
+    big_ct.push_back(0xEEU); // trailing byte triggers Format error after chunk 0 was written
+    std::vector<std::uint8_t> big_out(big_plain.size(), 0x55U);
+    dopts.scratch = {};
+    auto bad_dec = engine->decrypt_buffer(dopts, big_ct, big_out);
+    check(!bad_dec.has_value() && bad_dec.error() == fenc::Error::Format);
+    bool out_wiped = true;
+    for (const auto b : big_out) {
+        if (b != 0U) {
+            out_wiped = false;
+            break;
+        }
+    }
+    check(out_wiped);
 }
 
 void test_stream_final_latch_and_alignment() noexcept {

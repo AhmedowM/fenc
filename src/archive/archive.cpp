@@ -1,4 +1,5 @@
 #include <fenc/archive.hpp>
+#include <fenc/secret.hpp>
 
 #include "../common/wire.hpp"
 
@@ -22,8 +23,43 @@ using wire::put_u32_le;
 using wire::put_u64_le;
 using wire::read_exact;
 
-bool is_ascii_alpha(char c) noexcept {
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+struct StackWiper {
+    std::span<std::uint8_t> buf;
+    ~StackWiper() noexcept { detail::fallback_secure_zero(buf); }
+};
+
+[[nodiscard]] char ascii_upper(char c) noexcept {
+    return (c >= 'a' && c <= 'z') ? static_cast<char>(c - ('a' - 'A')) : c;
+}
+
+[[nodiscard]] bool equals_ci(std::string_view a, std::string_view b) noexcept {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (std::size_t i = 0U; i < a.size(); ++i) {
+        if (ascii_upper(a[i]) != ascii_upper(b[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Rejects Windows reserved DOS device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9),
+// with or without trailing extension (e.g. "NUL.txt").
+[[nodiscard]] bool is_windows_reserved_name(std::string_view seg) noexcept {
+    const std::size_t dot = seg.find('.');
+    const std::string_view stem = (dot == std::string_view::npos) ? seg : seg.substr(0U, dot);
+    if (equals_ci(stem, "CON") || equals_ci(stem, "PRN") || equals_ci(stem, "AUX") ||
+        equals_ci(stem, "NUL")) {
+        return true;
+    }
+    if (stem.size() == 4U && stem[3] >= '1' && stem[3] <= '9') {
+        const std::string_view pfx = stem.substr(0U, 3U);
+        if (equals_ci(pfx, "COM") || equals_ci(pfx, "LPT")) {
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -35,16 +71,17 @@ Status validate_entry_path(std::string_view path) noexcept {
     if (path.front() == '/' || path.back() == '/') {
         return std::unexpected(Error::Format);
     }
-    if (path.size() >= 2U && is_ascii_alpha(path[0]) && path[1] == ':') {
-        return std::unexpected(Error::Format);
-    }
 
     std::size_t seg_start = 0U;
     for (std::size_t i = 0U; i <= path.size(); ++i) {
         const bool at_end = (i == path.size());
         const char ch = at_end ? '/' : path[i];
-        if (!at_end && (ch == '\0' || ch == '\\')) {
-            return std::unexpected(Error::Format);
+        if (!at_end) {
+            const auto uc = static_cast<unsigned char>(ch);
+            // Reject NUL, control characters (0x01..0x1F, 0x7F), backslashes, and colons (drive/ADS).
+            if (uc < 0x20U || uc == 0x7FU || ch == '\\' || ch == ':') {
+                return std::unexpected(Error::Format);
+            }
         }
         if (ch == '/') {
             const std::size_t seg_len = i - seg_start;
@@ -52,7 +89,8 @@ Status validate_entry_path(std::string_view path) noexcept {
                 return std::unexpected(Error::Format);
             }
             const std::string_view seg = path.substr(seg_start, seg_len);
-            if (seg == "." || seg == "..") {
+            if (seg == "." || seg == ".." || seg.back() == '.' || seg.back() == ' ' ||
+                is_windows_reserved_name(seg)) {
                 return std::unexpected(Error::Format);
             }
             seg_start = i + 1U;
@@ -131,6 +169,7 @@ Status ArchiveWriter::add_file(
     }
 
     std::array<std::uint8_t, IoChunkBytes> buf{};
+    StackWiper wiper{buf};
     std::uint64_t remaining = size;
     while (remaining > 0U) {
         const std::size_t want = static_cast<std::size_t>(
@@ -261,6 +300,7 @@ Status ArchiveReader::read_entry_data(Writer& dst) noexcept {
         return std::unexpected(Error::Usage);
     }
     std::array<std::uint8_t, IoChunkBytes> buf{};
+    StackWiper wiper{buf};
     while (entry_remaining_ > 0U) {
         const std::size_t want = static_cast<std::size_t>(
             std::min<std::uint64_t>(entry_remaining_, buf.size())

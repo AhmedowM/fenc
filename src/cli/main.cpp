@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -34,10 +35,24 @@
 
 #ifndef _WIN32
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
 #endif
 
 namespace {
+
+void harden_process() noexcept {
+#ifndef _WIN32
+    const rlimit zero_lim{0, 0};
+    (void)::setrlimit(RLIMIT_CORE, &zero_lim);
+#if defined(__linux__) && defined(PR_SET_DUMPABLE)
+    (void)::prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+#endif
+#endif
+}
 
 void print_usage(std::FILE* out) noexcept {
     std::fputs(
@@ -213,27 +228,6 @@ bool parse_sig_alg(std::string_view s, fenc::SignatureId& out) noexcept {
 }
 #endif
 
-class StdFileReader final : public fenc::Reader {
-  public:
-    explicit StdFileReader(std::FILE* f) noexcept : file_(f) {}
-    fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
-        if (file_ == nullptr) {
-            return std::unexpected(fenc::Error::Io);
-        }
-        if (dst.empty()) {
-            return std::size_t{0};
-        }
-        const std::size_t n = std::fread(dst.data(), 1U, dst.size(), file_);
-        if (n == 0U && std::ferror(file_) != 0) {
-            return std::unexpected(fenc::Error::Io);
-        }
-        return n;
-    }
-
-  private:
-    std::FILE* file_ = nullptr;
-};
-
 class StdFileWriter final : public fenc::Writer {
   public:
     explicit StdFileWriter(std::FILE* f) noexcept : file_(f) {}
@@ -250,19 +244,6 @@ class StdFileWriter final : public fenc::Writer {
   private:
     std::FILE* file_ = nullptr;
 };
-
-std::FILE* open_file_ro(std::string_view path) noexcept {
-    std::string p{path};
-    std::FILE* f = nullptr;
-#ifdef _MSC_VER
-    if (fopen_s(&f, p.c_str(), "rb") != 0) {
-        return nullptr;
-    }
-#else
-    f = std::fopen(p.c_str(), "rb");
-#endif
-    return f;
-}
 
 std::FILE* open_file_new_wb(std::string_view path) noexcept {
     std::string p{path};
@@ -303,6 +284,7 @@ class ZstdCompressingReader final : public fenc::Reader {
         if (ctx_ != nullptr) {
             ZSTD_freeCCtx(ctx_);
         }
+        fenc::detail::fallback_secure_zero(in_buf_);
     }
 
     fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
@@ -365,6 +347,7 @@ class ZstdDecompressingWriter final : public fenc::Writer {
         if (ctx_ != nullptr) {
             ZSTD_freeDCtx(ctx_);
         }
+        fenc::detail::fallback_secure_zero(out_buf_);
     }
 
     fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
@@ -551,6 +534,7 @@ int cmd_info(std::string_view path) noexcept {
 } // namespace
 
 int main(int argc, char** argv) {
+    harden_process();
     if (argc < 2) {
         print_usage(stderr);
         return 2;
@@ -608,6 +592,8 @@ int main(int argc, char** argv) {
                 return print_err("keygen pub", st.error());
             }
             if (auto st = write_bytes_new(sk_path, sk.span()); !st.has_value()) {
+                std::string pkp{pk_path};
+                std::remove(pkp.c_str());
                 return print_err("keygen sec", st.error());
             }
             return 0;
@@ -630,6 +616,8 @@ int main(int argc, char** argv) {
             return print_err("keygen pub", st.error());
         }
         if (auto st = write_bytes_new(sk_path, sk_buf->span()); !st.has_value()) {
+            std::string pkp{pk_path};
+            std::remove(pkp.c_str());
             return print_err("keygen sec", st.error());
         }
         return 0;
@@ -656,40 +644,49 @@ int main(int argc, char** argv) {
         if (!key_buf.has_value() || key_len != expected_key) {
             return print_err("sign key", key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
         }
-        std::FILE* data_f = open_file_ro(argv[4]);
-        if (data_f == nullptr) {
-            return print_err("sign input", fenc::Error::Io);
-        }
         const fenc::Engine engine{**crypto, alloc};
+        const fenc::io::FileEngine files{engine};
         const fenc::sign::Signer signer{alg, engine};
-        StdFileReader data_r{data_f};
+        const auto key_span = key_buf->span().first(key_len);
         if (is_sign) {
-            std::FILE* sig_f = open_file_new_wb(argv[5]);
-            if (sig_f == nullptr) {
-                std::fclose(data_f);
-                return print_err("sign output", fenc::Error::Exists);
-            }
-            StdFileWriter sig_w{sig_f};
-            auto st = signer.sign(key_buf->span().first(key_len), data_r, sig_w);
-            const bool close_ok = std::fclose(sig_f) == 0;
-            std::fclose(data_f);
+            struct SignCtx {
+                const fenc::sign::Signer* signer;
+                std::span<const std::uint8_t> sk;
+            } sctx{&signer, key_span};
+            auto st = files.transform(
+                argv[4], argv[5],
+                [](void* ctx, fenc::Reader& r, fenc::Writer& w) noexcept -> fenc::Status {
+                    auto* c = static_cast<SignCtx*>(ctx);
+                    return c->signer->sign(c->sk, r, w);
+                },
+                &sctx);
             if (!st.has_value()) {
                 return print_err("sign", st.error());
             }
-            if (!close_ok) {
-                return print_err("sign close", fenc::Error::Io);
-            }
             return 0;
         }
-        std::FILE* sig_f = open_file_ro(argv[5]);
-        if (sig_f == nullptr) {
-            std::fclose(data_f);
-            return print_err("verify-sig input", fenc::Error::Io);
-        }
-        StdFileReader sig_r{sig_f};
-        auto st = signer.verify(key_buf->span().first(key_len), data_r, sig_r);
-        std::fclose(sig_f);
-        std::fclose(data_f);
+        struct VerifyCtx {
+            const fenc::sign::Signer* signer;
+            std::span<const std::uint8_t> pk;
+            std::string_view sig_path;
+        } vctx{&signer, key_span, argv[5]};
+        auto st = fenc::io::FileEngine::with_reader(
+            argv[4],
+            [](void* ctx, fenc::Reader& data_r) noexcept -> fenc::Status {
+                auto* c = static_cast<VerifyCtx*>(ctx);
+                struct InnerCtx {
+                    const VerifyCtx* outer;
+                    fenc::Reader* data_r;
+                } ictx{c, &data_r};
+                return fenc::io::FileEngine::with_reader(
+                    c->sig_path,
+                    [](void* raw_in, fenc::Reader& sig_r) noexcept -> fenc::Status {
+                        auto* in = static_cast<InnerCtx*>(raw_in);
+                        return in->outer->signer->verify(in->outer->pk, *in->data_r, sig_r);
+                    },
+                    &ictx);
+            },
+            &vctx);
         if (!st.has_value()) {
             return print_err("verify-sig", st.error());
         }
@@ -739,26 +736,23 @@ int main(int argc, char** argv) {
             if (pks.empty()) {
                 return print_err("envelope", fenc::Error::Usage);
             }
-            std::FILE* in_f = open_file_ro(src_path);
-            if (in_f == nullptr) {
-                return print_err("envelope input", fenc::Error::Io);
-            }
-            std::FILE* out_f = open_file_new_wb(dst_path);
-            if (out_f == nullptr) {
-                std::fclose(in_f);
-                return print_err("envelope output", fenc::Error::Exists);
-            }
-            StdFileReader r{in_f};
-            StdFileWriter w{out_f};
+            const fenc::io::FileEngine files{engine};
             fenc::envelope::EncryptOptions eopts{};
             eopts.aead_id = aead;
-            auto st = env.encrypt(eopts, pks, r, w);
-            std::fclose(in_f);
-            const bool ok = std::fclose(out_f) == 0;
-            if (!st.has_value() || !ok) {
-                std::string dp{dst_path};
-                std::remove(dp.c_str());
-                return print_err("envelope encrypt", st.has_value() ? fenc::Error::Io : st.error());
+            struct EnvEncCtx {
+                const fenc::envelope::Envelope* env;
+                const fenc::envelope::EncryptOptions* opts;
+                std::span<const fenc::envelope::PublicKey> pks;
+            } ectx{&env, &eopts, pks};
+            auto st = files.transform(
+                src_path, dst_path,
+                [](void* ctx, fenc::Reader& r, fenc::Writer& w) noexcept -> fenc::Status {
+                    auto* c = static_cast<EnvEncCtx*>(ctx);
+                    return c->env->encrypt(*c->opts, c->pks, r, w);
+                },
+                &ectx);
+            if (!st.has_value()) {
+                return print_err("envelope encrypt", st.error());
             }
             return 0;
         }
@@ -776,24 +770,20 @@ int main(int argc, char** argv) {
             }
             fenc::envelope::SecretKey sk{};
             std::memcpy(sk.data(), sk_buf->data(), fenc::limits::XWingSecretKeyBytes);
-            std::FILE* in_f = open_file_ro(src_path);
-            if (in_f == nullptr) {
-                return print_err("envelope input", fenc::Error::Io);
-            }
-            std::FILE* out_f = open_file_new_wb(dst_path);
-            if (out_f == nullptr) {
-                std::fclose(in_f);
-                return print_err("envelope output", fenc::Error::Exists);
-            }
-            StdFileReader r{in_f};
-            StdFileWriter w{out_f};
-            auto st = env.decrypt({}, sk, r, w);
-            std::fclose(in_f);
-            const bool ok = std::fclose(out_f) == 0;
-            if (!st.has_value() || !ok) {
-                std::string dp{dst_path};
-                std::remove(dp.c_str());
-                return print_err("envelope decrypt", st.has_value() ? fenc::Error::Io : st.error());
+            const fenc::io::FileEngine files{engine};
+            struct EnvDecCtx {
+                const fenc::envelope::Envelope* env;
+                const fenc::envelope::SecretKey* sk;
+            } dctx{&env, &sk};
+            auto st = files.transform(
+                src_path, dst_path,
+                [](void* ctx, fenc::Reader& r, fenc::Writer& w) noexcept -> fenc::Status {
+                    auto* c = static_cast<EnvDecCtx*>(ctx);
+                    return c->env->decrypt({}, *c->sk, r, w);
+                },
+                &dctx);
+            if (!st.has_value()) {
+                return print_err("envelope decrypt", st.error());
             }
             return 0;
         }
@@ -853,19 +843,24 @@ int main(int argc, char** argv) {
                     }
                 } else if (entry.is_regular_file(ec)) {
                     const auto fsz = static_cast<std::uint64_t>(entry.file_size(ec));
-                    std::FILE* inf = open_file_ro(entry.path().string());
-                    if (inf == nullptr || ec) {
-                        if (inf != nullptr) {
-                            std::fclose(inf);
-                        }
+                    if (ec) {
                         std::fclose(out_f);
                         std::string dp{p2};
                         std::remove(dp.c_str());
                         return print_err("archive file", fenc::Error::Io);
                     }
-                    StdFileReader fr{inf};
-                    auto st = aw.add_file(rel_str, fsz, fr);
-                    std::fclose(inf);
+                    struct AddFileCtx {
+                        fenc::archive::ArchiveWriter* aw;
+                        std::string_view rel_str;
+                        std::uint64_t fsz;
+                    } afctx{&aw, rel_str, fsz};
+                    auto st = fenc::io::FileEngine::with_reader(
+                        entry.path().string(),
+                        [](void* ctx, fenc::Reader& fr) noexcept -> fenc::Status {
+                            auto* c = static_cast<AddFileCtx*>(ctx);
+                            return c->aw->add_file(c->rel_str, c->fsz, fr);
+                        },
+                        &afctx);
                     if (!st.has_value()) {
                         std::fclose(out_f);
                         std::string dp{p2};
@@ -885,54 +880,78 @@ int main(int argc, char** argv) {
         }
         if (sub == "unpack") {
             const fs::path dst_root{p2};
+            if (fs::is_symlink(dst_root, ec)) {
+                return print_err("archive dst", fenc::Error::Io);
+            }
+            ec.clear();
             fs::create_directories(dst_root, ec);
             if (ec) {
                 return print_err("archive mkdir", fenc::Error::Io);
             }
-            std::FILE* in_f = open_file_ro(p1);
-            if (in_f == nullptr) {
-                return print_err("archive input", fenc::Error::Io);
-            }
-            StdFileReader r{in_f};
-            fenc::archive::ArchiveReader ar{r};
-            if (auto st = ar.begin(); !st.has_value()) {
-                std::fclose(in_f);
-                return print_err("archive begin", st.error());
-            }
-            std::vector<char> path_buf(fenc::archive::MaxPathBytes);
-            for (;;) {
-                fenc::archive::EntryMeta meta{};
-                if (auto st = ar.next_entry(path_buf, meta); !st.has_value()) {
-                    std::fclose(in_f);
-                    return print_err("archive entry", st.error());
-                }
-                if (meta.kind == fenc::archive::EntryKind::EndOfArchive) {
-                    break;
-                }
-                const fs::path target = dst_root / fs::path{std::string{meta.path}};
-                if (meta.kind == fenc::archive::EntryKind::Directory) {
-                    fs::create_directories(target, ec);
-                    if (ec) {
-                        std::fclose(in_f);
-                        return print_err("archive mkdir", fenc::Error::Io);
+            struct UnpackCtx {
+                const fs::path* dst_root;
+            } uctx{&dst_root};
+            auto st = fenc::io::FileEngine::with_reader(
+                p1,
+                [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+                    const auto& root = *static_cast<UnpackCtx*>(ctx)->dst_root;
+                    fenc::archive::ArchiveReader ar{r};
+                    if (auto bst = ar.begin(); !bst.has_value()) {
+                        return bst;
                     }
-                } else {
-                    fs::create_directories(target.parent_path(), ec);
-                    std::FILE* outf = open_file_new_wb(target.string());
-                    if (outf == nullptr) {
-                        std::fclose(in_f);
-                        return print_err("archive extract", fenc::Error::Exists);
+                    std::vector<char> path_buf(fenc::archive::MaxPathBytes);
+                    std::error_code lec;
+                    for (;;) {
+                        fenc::archive::EntryMeta meta{};
+                        if (auto est = ar.next_entry(path_buf, meta); !est.has_value()) {
+                            return est;
+                        }
+                        if (meta.kind == fenc::archive::EntryKind::EndOfArchive) {
+                            return {};
+                        }
+                        const fs::path rel{std::string{meta.path}};
+                        fs::path cur = root;
+                        for (const auto& part : rel.parent_path()) {
+                            cur /= part;
+                            if (fs::is_symlink(cur, lec)) {
+                                return std::unexpected(fenc::Error::Io);
+                            }
+                            lec.clear();
+                        }
+                        const fs::path target = root / rel;
+                        if (fs::is_symlink(target, lec)) {
+                            return std::unexpected(fenc::Error::Io);
+                        }
+                        lec.clear();
+                        if (meta.kind == fenc::archive::EntryKind::Directory) {
+                            fs::create_directories(target, lec);
+                            if (lec) {
+                                return std::unexpected(fenc::Error::Io);
+                            }
+                        } else {
+                            fs::create_directories(target.parent_path(), lec);
+                            if (lec) {
+                                return std::unexpected(fenc::Error::Io);
+                            }
+                            const std::string target_str = target.string();
+                            std::FILE* outf = open_file_new_wb(target_str);
+                            if (outf == nullptr) {
+                                return std::unexpected(fenc::Error::Exists);
+                            }
+                            StdFileWriter fw{outf};
+                            auto dst = ar.read_entry_data(fw);
+                            const bool ok = std::fclose(outf) == 0;
+                            if (!dst.has_value() || !ok) {
+                                std::remove(target_str.c_str());
+                                return dst.has_value() ? std::unexpected(fenc::Error::Io) : dst;
+                            }
+                        }
                     }
-                    StdFileWriter fw{outf};
-                    auto st = ar.read_entry_data(fw);
-                    const bool ok = std::fclose(outf) == 0;
-                    if (!st.has_value() || !ok) {
-                        std::fclose(in_f);
-                        return print_err("archive data", st.has_value() ? fenc::Error::Io : st.error());
-                    }
-                }
+                },
+                &uctx);
+            if (!st.has_value()) {
+                return print_err("archive unpack", st.error());
             }
-            std::fclose(in_f);
             return 0;
         }
         print_usage(stderr);
@@ -964,20 +983,39 @@ int main(int argc, char** argv) {
         if (sub == "encode") {
             std::error_code ec;
             const auto file_sz = std::filesystem::file_size(std::filesystem::path{file_arg}, ec);
-            if (ec) {
+            if (ec || file_sz > std::numeric_limits<std::size_t>::max()) {
                 return print_err("ecc input", fenc::Error::Io);
             }
-            const std::size_t shard_sz =
-                file_sz == 0U ? 1U : static_cast<std::size_t>((file_sz + k - 1U) / k);
+            const std::uint64_t shard_sz64 = file_sz == 0U ? 1U : ((file_sz - 1U) / k) + 1U;
+            if (shard_sz64 > std::numeric_limits<std::size_t>::max() / total) {
+                return print_err("ecc size", fenc::Error::NoMem);
+            }
+            const std::size_t shard_sz = static_cast<std::size_t>(shard_sz64);
             std::vector<std::uint8_t> buf(total * shard_sz, 0U);
-            std::FILE* inf = open_file_ro(file_arg);
-            if (inf == nullptr) {
-                return print_err("ecc input", fenc::Error::Io);
-            }
-            const std::size_t got = std::fread(buf.data(), 1U, static_cast<std::size_t>(file_sz), inf);
-            std::fclose(inf);
-            if (got != static_cast<std::size_t>(file_sz)) {
-                return print_err("ecc read", fenc::Error::Io);
+            struct ReadAllCtx {
+                std::uint8_t* dst;
+                std::size_t expected;
+            } rctx{buf.data(), static_cast<std::size_t>(file_sz)};
+            auto rd_st = fenc::io::FileEngine::with_reader(
+                file_arg,
+                [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+                    auto* c = static_cast<ReadAllCtx*>(ctx);
+                    std::size_t off = 0U;
+                    while (off < c->expected) {
+                        auto got = r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
+                        if (!got.has_value()) {
+                            return std::unexpected(got.error());
+                        }
+                        if (*got == 0U || *got > c->expected - off) {
+                            return std::unexpected(fenc::Error::Io);
+                        }
+                        off += *got;
+                    }
+                    return {};
+                },
+                &rctx);
+            if (!rd_st.has_value()) {
+                return print_err("ecc read", rd_st.error());
             }
             const fenc::ecc::ReedSolomon rs{k, m, alloc};
             if (auto st = rs.encode(
@@ -1011,24 +1049,42 @@ int main(int argc, char** argv) {
                     ec.clear();
                     continue;
                 }
-                const auto sz = static_cast<std::size_t>(std::filesystem::file_size(p, ec));
-                if (ec || sz == 0U) {
+                const auto sz64 = std::filesystem::file_size(p, ec);
+                if (ec || sz64 == 0U || sz64 > std::numeric_limits<std::size_t>::max() / total) {
                     return print_err("ecc shard", fenc::Error::Io);
                 }
+                const auto sz = static_cast<std::size_t>(sz64);
                 if (shard_sz == 0U) {
                     shard_sz = sz;
                     buf.assign(total * shard_sz, 0U);
                 } else if (sz != shard_sz) {
                     return print_err("ecc shard size", fenc::Error::Format);
                 }
-                std::FILE* sf = open_file_ro(sp);
-                if (sf == nullptr || std::fread(buf.data() + i * shard_sz, 1U, shard_sz, sf) != shard_sz) {
-                    if (sf != nullptr) {
-                        std::fclose(sf);
-                    }
-                    return print_err("ecc read", fenc::Error::Io);
+                struct ShardReadCtx {
+                    std::uint8_t* dst;
+                    std::size_t expected;
+                } srctx{buf.data() + i * shard_sz, shard_sz};
+                auto rd_st = fenc::io::FileEngine::with_reader(
+                    sp,
+                    [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+                        auto* c = static_cast<ShardReadCtx*>(ctx);
+                        std::size_t off = 0U;
+                        while (off < c->expected) {
+                            auto got = r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
+                            if (!got.has_value()) {
+                                return std::unexpected(got.error());
+                            }
+                            if (*got == 0U || *got > c->expected - off) {
+                                return std::unexpected(fenc::Error::Io);
+                            }
+                            off += *got;
+                        }
+                        return {};
+                    },
+                    &srctx);
+                if (!rd_st.has_value()) {
+                    return print_err("ecc read", rd_st.error());
                 }
-                std::fclose(sf);
                 present[i] = true;
             }
             if (shard_sz == 0U) {
@@ -1107,25 +1163,21 @@ int main(int argc, char** argv) {
             const fenc::io::FileEngine files{engine};
             if (flags.compression_id == fenc::CompressionId::Zstd) {
 #if defined(FENC_CLI_HAS_COMPRESS)
-                std::FILE* in_f = open_file_ro(src_path);
-                if (in_f == nullptr) {
-                    return print_err("encrypt open", fenc::Error::Io);
-                }
-                std::FILE* out_f = open_file_new_wb(dst_path);
-                if (out_f == nullptr) {
-                    std::fclose(in_f);
-                    return print_err("encrypt output", fenc::Error::Exists);
-                }
-                StdFileReader raw_in{in_f};
-                ZstdCompressingReader z_in{raw_in};
-                StdFileWriter raw_out{out_f};
-                auto st = engine.encrypt_stream(opts, z_in, raw_out);
-                std::fclose(in_f);
-                const bool close_ok = std::fclose(out_f) == 0;
-                if (!st.has_value() || !close_ok) {
-                    std::string dp{dst_path};
-                    std::remove(dp.c_str());
-                    return print_err("encrypt", st.has_value() ? fenc::Error::Io : st.error());
+                struct ZEncCtx {
+                    const fenc::Engine* engine;
+                    const fenc::EncryptOptions* opts;
+                } zctx{&engine, &opts};
+                auto st = files.transform(
+                    src_path, dst_path,
+                    [](void* ctx, fenc::Reader& raw_in, fenc::Writer& raw_out) noexcept
+                        -> fenc::Status {
+                        auto* c = static_cast<ZEncCtx*>(ctx);
+                        ZstdCompressingReader z_in{raw_in};
+                        return c->engine->encrypt_stream(*c->opts, z_in, raw_out);
+                    },
+                    &zctx);
+                if (!st.has_value()) {
+                    return print_err("encrypt", st.error());
                 }
                 return 0;
 #else
@@ -1160,26 +1212,22 @@ int main(int argc, char** argv) {
         auto hdr = fenc::io::FileEngine::inspect(src_path);
         if (hdr.has_value() && hdr->compression_id == fenc::CompressionId::Zstd) {
 #if defined(FENC_CLI_HAS_COMPRESS)
-            std::FILE* in_f = open_file_ro(src_path);
-            if (in_f == nullptr) {
-                return print_err("decrypt open", fenc::Error::Io);
-            }
-            std::FILE* out_f = open_file_new_wb(dst_path);
-            if (out_f == nullptr) {
-                std::fclose(in_f);
-                return print_err("decrypt output", fenc::Error::Exists);
-            }
-            StdFileReader raw_in{in_f};
-            StdFileWriter raw_out{out_f};
-            ZstdDecompressingWriter z_out{raw_out};
-            auto st = engine.decrypt_stream(opts, raw_in, z_out);
-            std::fclose(in_f);
-            const auto fin_st = st.has_value() ? z_out.finish() : st;
-            const bool close_ok = std::fclose(out_f) == 0;
-            if (!fin_st.has_value() || !close_ok) {
-                std::string dp{dst_path};
-                std::remove(dp.c_str());
-                return print_err("decrypt", fin_st.has_value() ? fenc::Error::Io : fin_st.error());
+            struct ZDecCtx {
+                const fenc::Engine* engine;
+                const fenc::DecryptOptions* opts;
+            } zdctx{&engine, &opts};
+            auto st = files.transform(
+                src_path, dst_path,
+                [](void* ctx, fenc::Reader& raw_in, fenc::Writer& raw_out) noexcept
+                    -> fenc::Status {
+                    auto* c = static_cast<ZDecCtx*>(ctx);
+                    ZstdDecompressingWriter z_out{raw_out};
+                    auto dst = c->engine->decrypt_stream(*c->opts, raw_in, z_out);
+                    return dst.has_value() ? z_out.finish() : dst;
+                },
+                &zdctx);
+            if (!st.has_value()) {
+                return print_err("decrypt", st.error());
             }
             return 0;
 #else

@@ -105,6 +105,14 @@ void test_armor() {
     // Invalid label rejected
     check(!fenc::armor::armor_encoded_size("lowercase", 10U).has_value(),
           "lowercase label rejected");
+    // Missing newline before END boundary rejected
+    check(!fenc::armor::decode_armor("X", "-----BEGIN X-----\nZm9v-----END X-----\n", dec)
+               .has_value(),
+          "missing newline before END rejected");
+    // Extra non-newline chars after padded quantum rejected
+    check(!fenc::armor::decode_armor("X", "-----BEGIN X-----\nZg==\nZm9v\n-----END X-----\n", dec)
+               .has_value(),
+          "extra chars after padded quantum rejected");
 }
 
 } // namespace

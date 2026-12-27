@@ -2,10 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
 #endif
 #include <windows.h>
 
@@ -14,7 +18,8 @@ namespace fenc::io {
 namespace {
 
 [[nodiscard]] std::wstring to_wide(std::string_view utf8) noexcept {
-    if (utf8.empty()) {
+    if (utf8.empty() ||
+        utf8.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
         return {};
     }
     const int needed = MultiByteToWideChar(
@@ -55,6 +60,7 @@ public:
         }
         BY_HANDLE_FILE_INFORMATION fi{};
         if (GetFileInformationByHandle(handle_, &fi) == 0 ||
+            GetFileType(handle_) != FILE_TYPE_DISK ||
             (fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0U ||
             (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
             close();

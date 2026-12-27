@@ -81,6 +81,9 @@ Result<std::size_t> Engine::decrypt_buffer(
     SpanReader reader{cipher};
     SpanWriter writer{out_plain};
     if (auto st = decrypt_stream(opts, reader, writer); !st.has_value()) {
+        if (writer.bytes_written() > 0U) {
+            crypto_.secure_zero(out_plain.first(writer.bytes_written()));
+        }
         return std::unexpected(st.error());
     }
     return writer.bytes_written();
