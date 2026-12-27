@@ -1,4 +1,4 @@
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <array>
 #include <cstddef>

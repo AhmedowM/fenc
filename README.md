@@ -30,7 +30,7 @@ Fast, misuse-resistant, post-quantum-ready **C++23** streaming encryption librar
 - **Authenticated streaming AEAD:** `XChaCha20-Poly1305` (`secretstream`) with the full 88-byte header authenticated as AAD on every record and a 40-byte `TAG_FINAL` integrity trailer (`BLAKE2b-256 || u64 length`).
 - **Hardened password KDF:** `Argon2id` with explicit `max_mem_kib` caps enforced before allocation and zero silent parameter downgrades.
 - **Strict C++23 first-class API:** `-fno-exceptions -fno-rtti` (MSVC `/EHs-c- /GR-`), `std::expected`, `std::span`, RAII `SecretBuffer` wiping, and zero OS/IO dependencies inside `src/core/`.
-- **Secondary C11 ABI:** Thin `extern "C"` wrapper (`include/fenc/fenc.h`) for static or shared (`fenc.dll` / `libfenc.so` / `libfenc.dylib`) distribution and language bindings.
+- **Secondary C11 ABI:** Thin `extern "C"` wrapper (`include/fenc.h`) for static or shared (`fenc.dll` / `libfenc.so` / `libfenc.dylib`) distribution and language bindings.
 - **Atomic, non-overwriting file I/O:** Optional `fenc_io` adapter using sibling temp files, durable sync (`FlushFileBuffers` / `fsync` + `F_FULLFSYNC` on macOS), `O_NOFOLLOW`, and no-replace publication (`Error::Exists`).
 - **PQ-ready header:** Symmetric 256-bit primitives are quantum-resistant today; header fields reserve explicit IDs for future hybrid PQ public keys (`X-Wing`: `X25519 + ML-KEM-768`) and `ML-DSA-65` signatures.
 
@@ -134,8 +134,8 @@ For runnable end-to-end samples covering core basics, buffer & password+MFA stre
 ### C++23 API
 
 ```cpp
+#include <fenc.hpp>
 #include <fenc/backend.hpp>
-#include <fenc/fenc.hpp>
 
 #include <cstdint>
 #include <span>
@@ -166,7 +166,7 @@ int example(std::span<const std::uint8_t> key32,
 ### C11 ABI
 
 ```c
-#include <fenc/fenc.h>
+#include <fenc.h>
 
 fenc_ctx* ctx = NULL;
 if (fenc_ctx_create(NULL, &ctx) == FENC_OK) {
@@ -175,7 +175,7 @@ if (fenc_ctx_create(NULL, &ctx) == FENC_OK) {
 }
 ```
 
-See [include/fenc/fenc.hpp](include/fenc/fenc.hpp), [include/fenc/engine.hpp](include/fenc/engine.hpp), [include/fenc/backend.hpp](include/fenc/backend.hpp), and [include/fenc/fenc.h](include/fenc/fenc.h) for full Doxygen documentation.
+See [include/fenc.hpp](include/fenc.hpp), [include/fenc/engine.hpp](include/fenc/engine.hpp), [include/fenc/backend.hpp](include/fenc/backend.hpp), and [include/fenc.h](include/fenc.h) for full Doxygen documentation.
 
 ## CMake options
 
@@ -201,10 +201,10 @@ See [include/fenc/fenc.hpp](include/fenc/fenc.hpp), [include/fenc/engine.hpp](in
 ## Repository layout
 
 ```text
-include/fenc/   # Public C++23 headers (umbrella: fenc.hpp) + C11 ABI (fenc.h)
+include/        # Top-level umbrella headers (fenc.hpp, fenc.h) + modular include/fenc/*.hpp
 src/core/       # Pure C++23 engine (zero OS/IO/exceptions/RTTI)
 src/crypto_sodium/ # libsodium implementation of CryptoPort
-src/api/        # Thin extern "C" wrapper implementing include/fenc/fenc.h
+src/api/        # Thin extern "C" wrapper implementing include/fenc.h
 src/io/         # Optional atomic Win32/POSIX filesystem adapter
 src/cli/        # Optional minimal desktop CLI + no-echo password prompt
 cmake/          # Modular CMake definitions, install, and CPack packaging

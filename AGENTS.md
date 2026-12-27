@@ -1,8 +1,8 @@
 # AGENTS.md — Repository Rules for AI Agents
 
 ## 1. Architecture & Language
-- **C++23 is the first-class platform.** Installed public headers live under `include/fenc/*.hpp` with umbrella `include/fenc/fenc.hpp`.
-- **C ABI (`include/fenc/fenc.h`) is secondary** for distribution and language bindings; it is a thin `extern "C"` wrapper over the C++23 API.
+- **C++23 is the first-class platform.** Public modular headers live under `include/fenc/*.hpp` with the top-level umbrella `include/fenc.hpp`.
+- **C ABI (`include/fenc.h`) is secondary** for distribution and language bindings; it is a thin `extern "C"` wrapper over the C++23 API.
 - **Strict C++23 subset** for library code: `-fno-exceptions -fno-rtti` (MSVC `/EHs-c- /GR-`), `std::expected` for error propagation, `std::span` for views, RAII everywhere, no raw `new`/`delete`, no C-style casts, no `using namespace std;` in headers.
 - **Clean Architecture dependency rule:**
   - `src/core/` is pure C++23 with **zero OS, filesystem, console, or `stdio.h` dependencies**. Enforced by `tools/check_core.cmake` and the `core_no_io` test.
@@ -32,7 +32,7 @@
 - At major milestones (e.g., core complete), **stop and ask the user** before creating a version tag.
 
 ## 5. Mandatory Documentation Sync
-- **Public API doc comments (required):** Every public header, class, struct, enum, enumerator, constant, method, and free function under `include/fenc/` **must** carry clear Doxygen doc comments (`/** ... */`, `@file`, `@brief`, `@param`, `@return`, `@note`/`@warning` for security invariants).
+- **Public API doc comments (required):** Every public header, class, struct, enum, enumerator, constant, method, and free function under `include/` (`include/fenc.hpp`, `include/fenc.h`, and `include/fenc/*.hpp`) **must** carry clear Doxygen doc comments (`/** ... */`, `@file`, `@brief`, `@param`, `@return`, `@note`/`@warning` for security invariants).
 - **Formatting & static analysis:** Keep code formatted with `.clang-format` and clean against `.clang-tidy` (C++23 `-fno-exceptions -fno-rtti` checks).
 - Whenever a change alters public APIs, behavior, architecture, build options, versions, or deferred scope, **you MUST update all affected files in the same batch**:
   - `README.md` (overview, features, build/test commands, usage)

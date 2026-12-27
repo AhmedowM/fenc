@@ -217,37 +217,77 @@ endif()
 set(_ecc_prefix "${WORK_DIR}/shard")
 set(_ecc_out "${WORK_DIR}/ecc_rebuilt.bin")
 execute_process(
-    COMMAND "${FENC_EXE}" ecc encode 2 1 "${_plain}" "${_ecc_prefix}"
+    COMMAND "${FENC_EXE}" ecc encode 2 1 "${_plain}" "${_ecc_prefix}" --workers 2
     RESULT_VARIABLE _ec_rc
 )
 if(_ec_rc EQUAL 0)
     file(REMOVE "${_ecc_prefix}.0")
-    _run_expect_zero("ecc-reconstruct" ecc reconstruct 2 1 "${_ecc_out}" "${_ecc_prefix}")
+    _run_expect_zero("ecc-reconstruct" ecc reconstruct 2 1 "${_ecc_out}" "${_ecc_prefix}" --workers 2)
     if(NOT EXISTS "${_ecc_out}")
         message(FATAL_ERROR "test_cli_e2e [ecc-reconstruct]: missing rebuilt output")
     endif()
+endif()
+
+# --pipelined encrypt / decrypt round-trip
+set(_enc_pipe "${WORK_DIR}/input_pipe.fenc")
+set(_dec_pipe "${WORK_DIR}/output_pipe.txt")
+_run_expect_zero("encrypt-pipelined" encrypt "${_plain}" "${_enc_pipe}" --key-file "${_key}" --pipelined)
+_run_expect_zero("decrypt-pipelined" decrypt "${_enc_pipe}" "${_dec_pipe}" --key-file "${_key}" --pipelined)
+file(READ "${_dec_pipe}" _pipe_hex HEX)
+if(NOT _orig_hex STREQUAL _pipe_hex)
+    message(FATAL_ERROR "test_cli_e2e [decrypt-pipelined]: mismatch")
+endif()
+
+# armor encode / decode round-trip (always available in core)
+set(_arm_file "${WORK_DIR}/plain.asc")
+set(_arm_out "${WORK_DIR}/plain_unarmored.txt")
+_run_expect_zero("armor-encode" armor encode "FENC DATA" "${_plain}" "${_arm_file}")
+_run_expect_zero("armor-decode" armor decode "FENC DATA" "${_arm_file}" "${_arm_out}")
+_run_expect_nonzero("armor-wrong-label" armor decode "WRONG" "${_arm_file}" "${_bad_dec}")
+file(READ "${_arm_out}" _arm_hex HEX)
+if(NOT _orig_hex STREQUAL _arm_hex)
+    message(FATAL_ERROR "test_cli_e2e [armor-decode]: mismatch")
+endif()
+
+# seekable encrypt / info / decrypt (when FENC_BUILD_SEEKABLE=ON)
+set(_sk_file "${WORK_DIR}/input.fsk2")
+set(_sk_out "${WORK_DIR}/output_sk.txt")
+execute_process(
+    COMMAND "${FENC_EXE}" seekable encrypt "${_plain}" "${_sk_file}" --key-file "${_key}" --chunk-size 65536 --threads 2
+    RESULT_VARIABLE _sk_rc
+)
+if(_sk_rc EQUAL 0)
+    _run_expect_zero("seekable-info" seekable info "${_sk_file}")
+    if(NOT LAST_STDOUT MATCHES "FSK2")
+        message(FATAL_ERROR "test_cli_e2e [seekable-info]: missing FSK2 in:\n${LAST_STDOUT}")
+    endif()
+    _run_expect_zero("seekable-decrypt" seekable decrypt "${_sk_file}" "${_sk_out}" --key-file "${_key}" --threads 2)
+    file(READ "${_sk_out}" _sk_hex HEX)
+    if(NOT _orig_hex STREQUAL _sk_hex)
+        message(FATAL_ERROR "test_cli_e2e [seekable-decrypt]: mismatch")
+    endif()
+endif()
+
+# keygen mlkem768 & sign/verify-sig --embedded (when OpenSSL is enabled)
+execute_process(
+    COMMAND "${FENC_EXE}" keygen mlkem768 "${WORK_DIR}/mk.pk" "${WORK_DIR}/mk.sk"
+    RESULT_VARIABLE _mk_rc
+)
+if(_mk_rc EQUAL 0)
+    if(NOT EXISTS "${WORK_DIR}/mk.pk" OR NOT EXISTS "${WORK_DIR}/mk.sk")
+        message(FATAL_ERROR "test_cli_e2e [keygen-mlkem768]: missing key files")
+    endif()
+endif()
+if(_kg_rc EQUAL 0)
+    _run_expect_zero("sign-embedded" sign mldsa44 "${WORK_DIR}/ds.sk" "${_plain}" "${WORK_DIR}/in.fsge" --embedded)
+    _run_expect_zero("verify-embedded" verify-sig mldsa44 "${WORK_DIR}/ds.pk" "${WORK_DIR}/in.fsge" --embedded)
 endif()
 
 # Malformed file info & verify
 _run_expect_nonzero("info-garbage" info "${_garbage}")
 _run_expect_nonzero("verify-garbage" verify "${_garbage}" --key-file "${_key}")
 
-# Tampered archive (flip last hex byte)
-file(READ "${_enc}" _enc_hex HEX)
-string(LENGTH "${_enc_hex}" _hex_len)
-math(EXPR _prefix_len "${_hex_len} - 2")
-string(SUBSTRING "${_enc_hex}" 0 "${_prefix_len}" _prefix)
-string(SUBSTRING "${_enc_hex}" "${_prefix_len}" 2 _last_byte)
-if(_last_byte STREQUAL "00")
-    set(_flipped "01")
-else()
-    set(_flipped "00")
-endif()
-# Write raw binary via PowerShell/Python? Use CMake's file(WRITE) only for text,
-# so truncate 1 byte using a clean check: copy and use `info` / `verify` on truncated container.
-file(READ "${_enc}" _trunc_hex LIMIT 120 HEX)
-string(SUBSTRING "${_prefix}" 0 0 _unused)
-file(TO_NATIVE_PATH "${_tampered}" _tampered_native)
+# Trailing byte tamper check
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E copy "${_enc}" "${_tampered}"
     RESULT_VARIABLE _cp_rc

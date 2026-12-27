@@ -1,7 +1,8 @@
-#include <fenc/fenc.h>
+#include <fenc.h>
 
 #include <jni.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 JNIEXPORT jlong JNICALL
 Java_dev_fenc_Fenc_nativeCreate(JNIEnv* env, jclass clazz) {
@@ -36,22 +37,119 @@ Java_dev_fenc_Fenc_nativeVersionCommit(JNIEnv* env, jclass clazz) {
 }
 
 JNIEXPORT jlong JNICALL
-Java_dev_fenc_Fenc_nativeEncryptMaxSize(JNIEnv* env, jclass clazz, jlong plain_len, jint chunk_size) {
+Java_dev_fenc_Fenc_nativeEncryptMaxSize(
+    JNIEnv* env, jclass clazz, jlong plain_len, jint chunk_size, jint key_mode
+) {
     (void)env;
     (void)clazz;
-    if (plain_len < 0 || chunk_size < 0 || (uint64_t)plain_len > (uint64_t)SIZE_MAX) {
+    if (plain_len < 0 || chunk_size < 0 || key_mode < 0 || (uint64_t)plain_len > (uint64_t)SIZE_MAX) {
         return 0;
     }
-    return (jlong)fenc_encrypt_max_size((size_t)plain_len, (uint32_t)chunk_size);
+    return (jlong)fenc_encrypt_max_size_for_mode(
+        (size_t)plain_len, (uint32_t)chunk_size, (fenc_key_mode)key_mode);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeEncryptBuffer(
+    JNIEnv* env, jclass clazz, jlong handle, jbyteArray plain_arr, jbyteArray key_arr,
+    jint aead_id, jint chunk_size
+) {
+    (void)clazz;
+    if (handle == 0 || plain_arr == NULL || key_arr == NULL || chunk_size < 0) {
+        return NULL;
+    }
+    const jsize plain_len = (*env)->GetArrayLength(env, plain_arr);
+    const jsize key_len = (*env)->GetArrayLength(env, key_arr);
+    if (plain_len < 0 || key_len != 32) {
+        return NULL;
+    }
+    const size_t max_ct = fenc_encrypt_max_size_for_mode(
+        (size_t)plain_len, (uint32_t)chunk_size, FENC_KEY_RAW_256);
+    if (max_ct == 0U || max_ct > (size_t)INT32_MAX) {
+        return NULL;
+    }
+
+    jbyte* plain = plain_len > 0 ? (*env)->GetByteArrayElements(env, plain_arr, NULL) : NULL;
+    jbyte* key = (*env)->GetByteArrayElements(env, key_arr, NULL);
+    uint8_t* out = (uint8_t*)malloc(max_ct);
+    jbyteArray result = NULL;
+
+    if (key != NULL && out != NULL && (plain_len == 0 || plain != NULL)) {
+        fenc_encrypt_opts opts = {0};
+        opts.key_mode = FENC_KEY_RAW_256;
+        opts.aead_id = (fenc_aead_id)aead_id;
+        opts.chunk_size = (uint32_t)chunk_size;
+        opts.secret = (const uint8_t*)key;
+        opts.secret_len = (size_t)key_len;
+        size_t written = 0U;
+        if (fenc_encrypt_buffer((fenc_ctx*)(uintptr_t)handle, &opts,
+                                (const uint8_t*)plain, (size_t)plain_len,
+                                out, max_ct, &written) == FENC_OK &&
+            written <= (size_t)INT32_MAX) {
+            result = (*env)->NewByteArray(env, (jsize)written);
+            if (result != NULL && written > 0U) {
+                (*env)->SetByteArrayRegion(env, result, 0, (jsize)written, (const jbyte*)out);
+            }
+        }
+    }
+
+    if (out != NULL) {
+        fenc_memzero(out, max_ct);
+        free(out);
+    }
+    if (key != NULL) (*env)->ReleaseByteArrayElements(env, key_arr, key, JNI_ABORT);
+    if (plain != NULL) (*env)->ReleaseByteArrayElements(env, plain_arr, plain, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeDecryptBuffer(
+    JNIEnv* env, jclass clazz, jlong handle, jbyteArray cipher_arr, jbyteArray key_arr
+) {
+    (void)clazz;
+    if (handle == 0 || cipher_arr == NULL || key_arr == NULL) {
+        return NULL;
+    }
+    const jsize cipher_len = (*env)->GetArrayLength(env, cipher_arr);
+    const jsize key_len = (*env)->GetArrayLength(env, key_arr);
+    if (cipher_len <= 0 || key_len != 32) {
+        return NULL;
+    }
+
+    jbyte* cipher = (*env)->GetByteArrayElements(env, cipher_arr, NULL);
+    jbyte* key = (*env)->GetByteArrayElements(env, key_arr, NULL);
+    uint8_t* out = (uint8_t*)malloc((size_t)cipher_len);
+    jbyteArray result = NULL;
+
+    if (cipher != NULL && key != NULL && out != NULL) {
+        fenc_decrypt_opts opts = {0};
+        opts.key_mode = FENC_KEY_RAW_256;
+        opts.secret = (const uint8_t*)key;
+        opts.secret_len = (size_t)key_len;
+        size_t written = 0U;
+        if (fenc_decrypt_buffer((fenc_ctx*)(uintptr_t)handle, &opts,
+                                (const uint8_t*)cipher, (size_t)cipher_len,
+                                out, (size_t)cipher_len, &written) == FENC_OK &&
+            written <= (size_t)INT32_MAX) {
+            result = (*env)->NewByteArray(env, (jsize)written);
+            if (result != NULL && written > 0U) {
+                (*env)->SetByteArrayRegion(env, result, 0, (jsize)written, (const jbyte*)out);
+            }
+        }
+    }
+
+    if (out != NULL) {
+        fenc_memzero(out, (size_t)cipher_len);
+        free(out);
+    }
+    if (key != NULL) (*env)->ReleaseByteArrayElements(env, key_arr, key, JNI_ABORT);
+    if (cipher != NULL) (*env)->ReleaseByteArrayElements(env, cipher_arr, cipher, JNI_ABORT);
+    return result;
 }
 
 JNIEXPORT jint JNICALL
 Java_dev_fenc_Fenc_nativeXWingKeypair(
-    JNIEnv* env,
-    jclass clazz,
-    jlong handle,
-    jbyteArray out_pk,
-    jbyteArray out_sk
+    JNIEnv* env, jclass clazz, jlong handle, jbyteArray out_pk, jbyteArray out_sk
 ) {
     (void)clazz;
     if (handle == 0 || out_pk == NULL || out_sk == NULL) {
@@ -64,11 +162,250 @@ Java_dev_fenc_Fenc_nativeXWingKeypair(
 
     uint8_t pk[FENC_XWING_PUBLIC_KEY_BYTES];
     uint8_t sk[FENC_XWING_SECRET_KEY_BYTES];
-    fenc_error rc = fenc_xwing_keypair((fenc_ctx*)(uintptr_t)handle, pk, sk);
+    const fenc_error rc = fenc_xwing_keypair((fenc_ctx*)(uintptr_t)handle, pk, sk);
     if (rc == FENC_OK) {
         (*env)->SetByteArrayRegion(env, out_pk, 0, (jsize)FENC_XWING_PUBLIC_KEY_BYTES, (const jbyte*)pk);
         (*env)->SetByteArrayRegion(env, out_sk, 0, (jsize)FENC_XWING_SECRET_KEY_BYTES, (const jbyte*)sk);
     }
     fenc_memzero(sk, sizeof(sk));
     return (jint)rc;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeAeadSeal(
+    JNIEnv* env, jclass clazz, jlong handle, jint aead_id, jbyteArray key_arr,
+    jbyteArray nonce_arr, jbyteArray aad_arr, jbyteArray plain_arr
+) {
+    (void)clazz;
+    if (handle == 0 || key_arr == NULL || nonce_arr == NULL || plain_arr == NULL) {
+        return NULL;
+    }
+    const jsize key_len = (*env)->GetArrayLength(env, key_arr);
+    const jsize nonce_len = (*env)->GetArrayLength(env, nonce_arr);
+    const jsize aad_len = aad_arr != NULL ? (*env)->GetArrayLength(env, aad_arr) : 0;
+    const jsize plain_len = (*env)->GetArrayLength(env, plain_arr);
+    if (key_len != 32 || nonce_len <= 0 || plain_len < 0 ||
+        (size_t)plain_len > (size_t)INT32_MAX - FENC_PACKET_TAG_BYTES) {
+        return NULL;
+    }
+    const size_t cap = (size_t)plain_len + FENC_PACKET_TAG_BYTES;
+    jbyte* key = (*env)->GetByteArrayElements(env, key_arr, NULL);
+    jbyte* nonce = (*env)->GetByteArrayElements(env, nonce_arr, NULL);
+    jbyte* aad = (aad_arr != NULL && aad_len > 0) ? (*env)->GetByteArrayElements(env, aad_arr, NULL) : NULL;
+    jbyte* plain = plain_len > 0 ? (*env)->GetByteArrayElements(env, plain_arr, NULL) : NULL;
+    uint8_t* out = (uint8_t*)malloc(cap);
+    jbyteArray result = NULL;
+
+    if (key != NULL && nonce != NULL && out != NULL) {
+        size_t written = 0U;
+        if (fenc_aead_seal((fenc_ctx*)(uintptr_t)handle, (fenc_aead_id)aead_id,
+                           (const uint8_t*)key, (const uint8_t*)nonce, (size_t)nonce_len,
+                           (const uint8_t*)aad, (size_t)aad_len,
+                           (const uint8_t*)plain, (size_t)plain_len,
+                           out, cap, &written) == FENC_OK) {
+            result = (*env)->NewByteArray(env, (jsize)written);
+            if (result != NULL && written > 0U) {
+                (*env)->SetByteArrayRegion(env, result, 0, (jsize)written, (const jbyte*)out);
+            }
+        }
+    }
+
+    if (out != NULL) {
+        fenc_memzero(out, cap);
+        free(out);
+    }
+    if (plain != NULL) (*env)->ReleaseByteArrayElements(env, plain_arr, plain, JNI_ABORT);
+    if (aad != NULL) (*env)->ReleaseByteArrayElements(env, aad_arr, aad, JNI_ABORT);
+    if (nonce != NULL) (*env)->ReleaseByteArrayElements(env, nonce_arr, nonce, JNI_ABORT);
+    if (key != NULL) (*env)->ReleaseByteArrayElements(env, key_arr, key, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeAeadOpen(
+    JNIEnv* env, jclass clazz, jlong handle, jint aead_id, jbyteArray key_arr,
+    jbyteArray nonce_arr, jbyteArray aad_arr, jbyteArray cipher_arr
+) {
+    (void)clazz;
+    if (handle == 0 || key_arr == NULL || nonce_arr == NULL || cipher_arr == NULL) {
+        return NULL;
+    }
+    const jsize key_len = (*env)->GetArrayLength(env, key_arr);
+    const jsize nonce_len = (*env)->GetArrayLength(env, nonce_arr);
+    const jsize aad_len = aad_arr != NULL ? (*env)->GetArrayLength(env, aad_arr) : 0;
+    const jsize cipher_len = (*env)->GetArrayLength(env, cipher_arr);
+    if (key_len != 32 || nonce_len <= 0 || (size_t)cipher_len < FENC_PACKET_TAG_BYTES) {
+        return NULL;
+    }
+    const size_t cap = (size_t)cipher_len - FENC_PACKET_TAG_BYTES;
+    jbyte* key = (*env)->GetByteArrayElements(env, key_arr, NULL);
+    jbyte* nonce = (*env)->GetByteArrayElements(env, nonce_arr, NULL);
+    jbyte* aad = (aad_arr != NULL && aad_len > 0) ? (*env)->GetByteArrayElements(env, aad_arr, NULL) : NULL;
+    jbyte* cipher = (*env)->GetByteArrayElements(env, cipher_arr, NULL);
+    uint8_t* out = cap > 0U ? (uint8_t*)malloc(cap) : NULL;
+    jbyteArray result = NULL;
+
+    if (key != NULL && nonce != NULL && cipher != NULL && (cap == 0U || out != NULL)) {
+        size_t written = 0U;
+        if (fenc_aead_open((fenc_ctx*)(uintptr_t)handle, (fenc_aead_id)aead_id,
+                           (const uint8_t*)key, (const uint8_t*)nonce, (size_t)nonce_len,
+                           (const uint8_t*)aad, (size_t)aad_len,
+                           (const uint8_t*)cipher, (size_t)cipher_len,
+                           out, cap, &written) == FENC_OK) {
+            result = (*env)->NewByteArray(env, (jsize)written);
+            if (result != NULL && written > 0U) {
+                (*env)->SetByteArrayRegion(env, result, 0, (jsize)written, (const jbyte*)out);
+            }
+        }
+    }
+
+    if (out != NULL) {
+        fenc_memzero(out, cap);
+        free(out);
+    }
+    if (cipher != NULL) (*env)->ReleaseByteArrayElements(env, cipher_arr, cipher, JNI_ABORT);
+    if (aad != NULL) (*env)->ReleaseByteArrayElements(env, aad_arr, aad, JNI_ABORT);
+    if (nonce != NULL) (*env)->ReleaseByteArrayElements(env, nonce_arr, nonce, JNI_ABORT);
+    if (key != NULL) (*env)->ReleaseByteArrayElements(env, key_arr, key, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeKdfDeriveSubkey(
+    JNIEnv* env, jclass clazz, jlong handle, jbyteArray ikm_arr, jbyteArray ctx_arr, jlong id
+) {
+    (void)clazz;
+    if (handle == 0 || ikm_arr == NULL) {
+        return NULL;
+    }
+    const jsize ikm_len = (*env)->GetArrayLength(env, ikm_arr);
+    const jsize ctx_len = ctx_arr != NULL ? (*env)->GetArrayLength(env, ctx_arr) : 0;
+    if (ikm_len <= 0) {
+        return NULL;
+    }
+    jbyte* ikm = (*env)->GetByteArrayElements(env, ikm_arr, NULL);
+    jbyte* kctx = (ctx_arr != NULL && ctx_len > 0) ? (*env)->GetByteArrayElements(env, ctx_arr, NULL) : NULL;
+    uint8_t out[32];
+    jbyteArray result = NULL;
+    if (ikm != NULL &&
+        fenc_kdf_derive_subkey((fenc_ctx*)(uintptr_t)handle, (const uint8_t*)ikm, (size_t)ikm_len,
+                               (const uint8_t*)kctx, (size_t)ctx_len, (uint64_t)id, out) == FENC_OK) {
+        result = (*env)->NewByteArray(env, 32);
+        if (result != NULL) {
+            (*env)->SetByteArrayRegion(env, result, 0, 32, (const jbyte*)out);
+        }
+    }
+    fenc_memzero(out, sizeof(out));
+    if (kctx != NULL) (*env)->ReleaseByteArrayElements(env, ctx_arr, kctx, JNI_ABORT);
+    if (ikm != NULL) (*env)->ReleaseByteArrayElements(env, ikm_arr, ikm, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeBase64Encode(
+    JNIEnv* env, jclass clazz, jlong handle, jbyteArray raw_arr
+) {
+    (void)clazz;
+    if (handle == 0 || raw_arr == NULL) {
+        return NULL;
+    }
+    const jsize raw_len = (*env)->GetArrayLength(env, raw_arr);
+    if (raw_len < 0) return NULL;
+    const size_t cap = fenc_base64_encoded_size((size_t)raw_len);
+    if (raw_len > 0 && (cap == 0U || cap > (size_t)INT32_MAX)) return NULL;
+    jbyte* raw = raw_len > 0 ? (*env)->GetByteArrayElements(env, raw_arr, NULL) : NULL;
+    char* out = cap > 0U ? (char*)malloc(cap) : NULL;
+    jbyteArray result = NULL;
+    size_t written = 0U;
+    if ((raw_len == 0 || raw != NULL) && (cap == 0U || out != NULL) &&
+        fenc_base64_encode((fenc_ctx*)(uintptr_t)handle, (const uint8_t*)raw, (size_t)raw_len,
+                           out, cap, &written) == FENC_OK) {
+        result = (*env)->NewByteArray(env, (jsize)written);
+        if (result != NULL && written > 0U) {
+            (*env)->SetByteArrayRegion(env, result, 0, (jsize)written, (const jbyte*)out);
+        }
+    }
+    if (out != NULL) {
+        fenc_memzero(out, cap);
+        free(out);
+    }
+    if (raw != NULL) (*env)->ReleaseByteArrayElements(env, raw_arr, raw, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeBase64Decode(
+    JNIEnv* env, jclass clazz, jlong handle, jbyteArray b64_arr
+) {
+    (void)clazz;
+    if (handle == 0 || b64_arr == NULL) {
+        return NULL;
+    }
+    const jsize b64_len = (*env)->GetArrayLength(env, b64_arr);
+    if (b64_len < 0) return NULL;
+    const size_t cap = fenc_base64_max_decoded_size((size_t)b64_len);
+    jbyte* b64 = b64_len > 0 ? (*env)->GetByteArrayElements(env, b64_arr, NULL) : NULL;
+    uint8_t* out = cap > 0U ? (uint8_t*)malloc(cap) : NULL;
+    jbyteArray result = NULL;
+    size_t written = 0U;
+    if ((b64_len == 0 || b64 != NULL) && (cap == 0U || out != NULL) &&
+        fenc_base64_decode((fenc_ctx*)(uintptr_t)handle, (const char*)b64, (size_t)b64_len,
+                           out, cap, &written) == FENC_OK) {
+        result = (*env)->NewByteArray(env, (jsize)written);
+        if (result != NULL && written > 0U) {
+            (*env)->SetByteArrayRegion(env, result, 0, (jsize)written, (const jbyte*)out);
+        }
+    }
+    if (out != NULL) {
+        fenc_memzero(out, cap);
+        free(out);
+    }
+    if (b64 != NULL) (*env)->ReleaseByteArrayElements(env, b64_arr, b64, JNI_ABORT);
+    return result;
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_fenc_Fenc_nativeRatchetCreate(JNIEnv* env, jclass clazz, jlong handle, jbyteArray key_arr) {
+    (void)clazz;
+    if (handle == 0 || key_arr == NULL || (*env)->GetArrayLength(env, key_arr) != 32) {
+        return 0;
+    }
+    jbyte* key = (*env)->GetByteArrayElements(env, key_arr, NULL);
+    fenc_ratchet* r = NULL;
+    if (key != NULL) {
+        (void)fenc_ratchet_create((fenc_ctx*)(uintptr_t)handle, (const uint8_t*)key, &r);
+        (*env)->ReleaseByteArrayElements(env, key_arr, key, JNI_ABORT);
+    }
+    return (jlong)(uintptr_t)r;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_dev_fenc_Fenc_nativeRatchetNextKey(JNIEnv* env, jclass clazz, jlong ctx_h, jlong r_h) {
+    (void)clazz;
+    if (ctx_h == 0 || r_h == 0) return NULL;
+    uint8_t out[32];
+    jbyteArray result = NULL;
+    if (fenc_ratchet_next_message_key((fenc_ctx*)(uintptr_t)ctx_h,
+                                      (fenc_ratchet*)(uintptr_t)r_h, out) == FENC_OK) {
+        result = (*env)->NewByteArray(env, 32);
+        if (result != NULL) {
+            (*env)->SetByteArrayRegion(env, result, 0, 32, (const jbyte*)out);
+        }
+    }
+    fenc_memzero(out, sizeof(out));
+    return result;
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_fenc_Fenc_nativeRatchetStep(JNIEnv* env, jclass clazz, jlong r_h) {
+    (void)env;
+    (void)clazz;
+    return r_h == 0 ? 0 : (jlong)fenc_ratchet_step((const fenc_ratchet*)(uintptr_t)r_h);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_fenc_Fenc_nativeRatchetDestroy(JNIEnv* env, jclass clazz, jlong r_h) {
+    (void)env;
+    (void)clazz;
+    if (r_h != 0) fenc_ratchet_destroy((fenc_ratchet*)(uintptr_t)r_h);
 }

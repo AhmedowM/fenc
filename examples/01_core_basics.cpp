@@ -4,7 +4,7 @@
  *
  * Works even with a `lite` installation containing only `fenc::core`.
  */
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <array>
 #include <cstdlib>

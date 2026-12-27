@@ -217,7 +217,8 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
     std::copy(hdr.begin(), hdr.end(), out_cipher.begin());
 
     const std::uint64_t n_chunks = chunk_count(plain.size(), chunk_size);
-    const bool allow_parallel = (n_chunks >= 2U && plain.size() >= 2U * limits::MinChunkSize);
+    const bool allow_parallel =
+        (n_chunks >= 2U && plain.size() >= std::size_t{2} * limits::MinChunkSize);
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     std::atomic<int> first_err{0};
@@ -361,7 +362,8 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
     }
 
     const std::uint64_t n_chunks = chunk_count(plain_len, info->chunk_size);
-    const bool allow_parallel = (n_chunks >= 2U && plain_len >= 2U * limits::MinChunkSize);
+    const bool allow_parallel =
+        (n_chunks >= 2U && plain_len >= std::size_t{2} * limits::MinChunkSize);
     const auto hdr = std::span<const std::uint8_t, HeaderBytes>{cipher.data(), HeaderBytes};
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();

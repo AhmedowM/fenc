@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Top-level umbrella headers:** Moved `include/fenc/fenc.hpp` → `include/fenc.hpp` and `include/fenc/fenc.h` → `include/fenc.h` (`#include <fenc.hpp>` / `#include <fenc.h>`); modular subheaders remain in `include/fenc/*.hpp`. Updated `cmake/install.cmake` so `fenc.h` is installed alongside `fenc.hpp` when `FENC_BUILD_C_API=ON`.
+- **Amalgamation (`tools/amalgamate.py`):** Hoisted and deduplicated unconditional system `#include <...>` headers cleanly to the top of `fenc.hpp` and `fenc.cpp` (preserving `#if`-guarded SIMD/platform headers and `<windows.h>` in-place), grouped consecutive optional macro blocks, fixed missing `@FENC_VERSION_FULL_STRING@` substitution (with fail-fast assertion), and wired `FENC_C_API_HAS_SEEKABLE`.
+
+### Added
+- **C11 ABI parity (`include/fenc.h`, `src/api/fenc_api.cpp`):** Added `fenc_encrypt_max_size_for_mode`, `fenc_decrypt_session_header_info`, `fenc_sign_embedded_stream`, `fenc_unwrap_embedded_stream`, `fenc_compress_stream_mt`, CT SIMD Base64/ASCII armor (`fenc_base64_*`, `fenc_armor_*`), and seekable `"FSK2"` container APIs (`fenc_seekable_*` behind `FENC_C_API_HAS_SEEKABLE`).
+- **Bindings parity (`bindings/android/`, `bindings/ios/`, `bindings/wasm/`):** Brought Kotlin/JNI, SwiftPM, and WASM ESM/TS wrappers to full core C11 ABI parity (`encrypt`/`decrypt`, `aeadSeal`/`aeadOpen`, `deriveSubkey`, `base64Encode`/`base64Decode`, `Ratchet`, `commit`, updated `<fenc.h>` paths and `@fenc/wasm` package metadata).
+- **CLI parity (`src/cli/main.cpp`, `cmake/cli.cmake`):** Added `--pipelined` and `--workers <n>` to `encrypt`/`decrypt`, `mlkem512`/`mlkem768`/`mlkem1024` to `keygen`, `--embedded` to `sign`/`verify-sig`, `armor encode|decode`, `seekable encrypt|decrypt|info`, and `--workers <n>` (`ThreadPoolExecutor`) to `envelope encrypt` and `ecc`.
+
+### Fixed
+- **Dead code & static analysis cleanup:** Removed unused duplicate `struct StackWiper` in `src/compress/compress.cpp`, deleted unneeded `WorkBuffers::operator=(WorkBuffers&&)` in `src/core/stream.cpp`, fixed implicit multiplication widening in `src/seekable/seekable.cpp` and `src/cli/main.cpp`, cleaned dead variables in `tests/test_cli_e2e.cmake`, and fixed stale filename comment in `cmake/packaging.cmake`.
+
 ## [0.24.0] - 2026-12-27
 
 ### Added

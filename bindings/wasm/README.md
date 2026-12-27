@@ -1,6 +1,6 @@
 # `@fenc/wasm`
 
-Thin ESM/TypeScript wrapper over the `fenc` C11 ABI (`include/fenc/fenc.h`) compiled with Emscripten.
+Thin ESM/TypeScript wrapper over the `fenc` C11 ABI (`include/fenc.h`) compiled with Emscripten.
 
 ## Linking
 Use the release archive `fenc-<version>-wasm32.tar.gz`, which bundles:

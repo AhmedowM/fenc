@@ -42,6 +42,10 @@ if(TARGET fenc_ecc)
     target_link_libraries(fenc_c_api PRIVATE fenc::ecc)
     target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_ECC=1)
 endif()
+if(TARGET fenc_seekable)
+    target_link_libraries(fenc_c_api PRIVATE fenc::seekable)
+    target_compile_definitions(fenc_c_api PRIVATE FENC_C_API_HAS_SEEKABLE=1)
+endif()
 
 if(FENC_BUILD_SHARED_C_API)
     target_compile_definitions(fenc_c_api

@@ -1,5 +1,5 @@
 #include <fenc/backend.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <algorithm>
 #include <array>

@@ -5,7 +5,7 @@
 
 ## 1. Locked Decisions
 - **L1 — Language:** Strict C++23 subset (`-fno-exceptions -fno-rtti`, MSVC `/EHs-c- /GR-`), `std::expected`, `std::span`, concepts, RAII, no raw `new`/`delete`, no C-style casts.
-- **L2 — API Priority:** C++23 headers (`include/fenc/*.hpp`) are the first-class installed API. A thin `extern "C"` ABI (`include/fenc/fenc.h`) is secondary for bindings and distribution.
+- **L2 — API Priority:** C++23 headers (`include/fenc.hpp` + `include/fenc/*.hpp`) are the first-class installed API. A thin `extern "C"` ABI (`include/fenc.h`) is secondary for bindings and distribution.
 - **L3 — Layering:** `src/core/` is pure C++23 with zero OS/filesystem/console calls. Compression (`zstd`), directory archiving, filesystem I/O, and CLI live outside the core.
 - **L4 — Payload v1:** Raw Blob mode only (`payload_mode = 0x01`). Directory/archive framing (`0x02`) is deferred to a separate upper layer.
 - **L5 — Crypto v1:** `libsodium` behind an abstract `CryptoPort` (`XChaCha20-Poly1305` secretstream, `Argon2id`, `BLAKE2b-256`). Symmetric 256-bit primitives provide post-quantum resistance against Grover's algorithm.

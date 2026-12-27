@@ -1,4 +1,4 @@
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 #include "openssl_backend.hpp"
 
 #include <algorithm>

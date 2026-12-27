@@ -1,5 +1,5 @@
 module Cfenc [system] {
-    header "../../../../include/fenc/fenc.h"
+    header "../../../../include/fenc.h"
     link "fenc"
     export *
 }

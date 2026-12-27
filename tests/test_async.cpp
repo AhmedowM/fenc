@@ -1,6 +1,6 @@
 #include <fenc/async.hpp>
 #include <fenc/backend.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #if defined(FENC_TEST_ASYNC_HAS_SEEKABLE)
 #include <fenc/seekable.hpp>

@@ -3,7 +3,7 @@
  * @brief Streaming Argon2id password + keyfile MFA with explicit memory-cap enforcement.
  */
 #include <fenc/backend.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <iostream>
 #include <string_view>

@@ -11,7 +11,7 @@ Optional feature macros when compiling fenc.cpp / including fenc.hpp:
   FENC_BUILD_FS       - atomic Win32/POSIX FileEngine (fenc::io)
   FENC_BUILD_ARCHIVE  - Entry-Stream v1 archive layer (fenc::archive)
   FENC_BUILD_ENVELOPE - multi-recipient X-Wing envelope (fenc::envelope)
-  FENC_WITH_OPENSSL   - native OpenSSL 3.5+ Signer & ML-KEM-1024
+  FENC_WITH_OPENSSL   - native OpenSSL 3.5+ Signer, ML-KEM, AES-256-GCM & multi-lane Argon2id
   FENC_WITH_ZSTD      - streaming zstd compression (fenc::compress)
   FENC_BUILD_ECC      - pure C++23 GF(2^8) Reed-Solomon (fenc::ecc)
   FENC_BUILD_SEEKABLE - seekable / parallel chunked AEAD (fenc::seekable)
@@ -29,13 +29,19 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 INTERNAL_INCLUDE_RE = re.compile(
-    r'^\s*#\s*include\s*(?:<fenc/[^>]+>|"(?:\.\./)?[^"]+\.(?:hpp|h)")\s*$'
+    r'^\s*#\s*include\s*(?:<fenc(?:/[^>]+|\.hpp|\.h)>|"(?:\.\./)?[^"]+\.(?:hpp|h)")\s*$'
 )
 SYSTEM_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*<([^>]+)>\s*$')
 
-# Strip outer include guards (#ifndef FENC_..._HPP / #define FENC_..._HPP ... #endif)
+IF_OPEN_RE = re.compile(r'^\s*#\s*(?:if|ifdef|ifndef)\b')
+IF_CLOSE_RE = re.compile(r'^\s*#\s*endif\b')
+
 GUARD_IFNDEF_RE = re.compile(r'^\s*#\s*ifndef\s+(FENC_[A-Z0-9_]+)\s*$')
 GUARD_DEFINE_RE = re.compile(r'^\s*#\s*define\s+(FENC_[A-Z0-9_]+)\s*$')
+
+# Headers that must stay in-place because preceding #define macros control them
+# (e.g., WIN32_LEAN_AND_MEAN / NOMINMAX before <windows.h>).
+IN_PLACE_SYSTEM_HEADERS = frozenset({"windows.h"})
 
 
 def resolve_version(explicit: str | None) -> tuple[str, int, int, int, str]:
@@ -61,22 +67,28 @@ def resolve_version(explicit: str | None) -> tuple[str, int, int, int, str]:
 
 def render_version_hpp(ver: str, major: int, minor: int, patch: int, commit: str) -> str:
     tpl = (ROOT / "include/fenc/version.hpp.in").read_text(encoding="utf-8")
-    number = major * 1_000_000 + minor * 1_000 + patch
-    return (
+    rendered = (
         tpl.replace("@FENC_VERSION_MAJOR@", str(major))
         .replace("@FENC_VERSION_MINOR@", str(minor))
         .replace("@FENC_VERSION_PATCH@", str(patch))
-        .replace("@FENC_VERSION_NUMBER@", str(number))
         .replace("@FENC_VERSION_STRING@", ver)
         .replace("@FENC_VERSION_COMMIT@", commit)
+        .replace("@FENC_VERSION_FULL_STRING@", f"{ver}-{commit}")
     )
+    if "@FENC_" in rendered:
+        raise RuntimeError("Unreplaced @FENC_*@ template placeholder in version.hpp.in")
+    return rendered
 
 
-def strip_guard_and_internal_includes(text: str) -> str:
+def process_unit(text: str, hoist_system_includes: bool = True) -> tuple[set[str], str]:
+    """Strip outermost header guard, drop internal includes, and optionally hoist
+    unconditional (depth-0) system `#include <...>` directives.
+
+    Conditional `#include <...>` inside `#if`/`#ifdef`/`#ifndef` blocks (such as
+    SIMD intrinsics or platform headers) and headers in IN_PLACE_SYSTEM_HEADERS
+    are preserved verbatim at their exact location.
+    """
     lines = text.splitlines()
-    # Remove matching outermost header guard if present
-    start = 0
-    end = len(lines)
     for i, line in enumerate(lines):
         if line.strip() == "" or line.lstrip().startswith(("/*", "*", "//")):
             continue
@@ -93,48 +105,87 @@ def strip_guard_and_internal_includes(text: str) -> str:
                             break
         break
 
+    hoisted: set[str] = set()
     out: list[str] = []
-    for line in lines[start:end]:
+    if_depth = 0
+    for line in lines:
+        if IF_OPEN_RE.match(line):
+            if_depth += 1
+            out.append(line)
+            continue
+        if IF_CLOSE_RE.match(line):
+            if_depth = max(0, if_depth - 1)
+            out.append(line)
+            continue
         if INTERNAL_INCLUDE_RE.match(line):
             continue
+        if hoist_system_includes and if_depth == 0:
+            sm = SYSTEM_INCLUDE_RE.match(line)
+            if sm and sm.group(1) not in IN_PLACE_SYSTEM_HEADERS:
+                hoisted.add(sm.group(1))
+                continue
         out.append(line)
-    return "\n".join(out).strip() + "\n"
+
+    # Collapse runs of 3+ blank lines created by include removal.
+    cleaned: list[str] = []
+    blank_run = 0
+    for line in out:
+        if line.strip() == "":
+            blank_run += 1
+            if blank_run <= 1:
+                cleaned.append("")
+        else:
+            blank_run = 0
+            cleaned.append(line)
+    return hoisted, "\n".join(cleaned).strip() + "\n"
 
 
-def read_src(rel: str) -> str:
-    return strip_guard_and_internal_includes((ROOT / rel).read_text(encoding="utf-8"))
+def read_unit(rel: str, hoist_system_includes: bool = True) -> tuple[set[str], str]:
+    return process_unit((ROOT / rel).read_text(encoding="utf-8"), hoist_system_includes)
 
 
-def build_header(ver: str, major: int, minor: int, patch: int, commit: str) -> str:
-    core_headers = [
-        ("include/fenc/version.hpp (generated)", strip_guard_and_internal_includes(
-            render_version_hpp(ver, major, minor, patch, commit)
-        )),
-        ("include/fenc/limits.hpp", read_src("include/fenc/limits.hpp")),
-        ("include/fenc/error.hpp", read_src("include/fenc/error.hpp")),
-        ("include/fenc/types.hpp", read_src("include/fenc/types.hpp")),
-        ("include/fenc/ports.hpp", read_src("include/fenc/ports.hpp")),
-        ("include/fenc/secret.hpp", read_src("include/fenc/secret.hpp")),
-        ("include/fenc/buffer.hpp", read_src("include/fenc/buffer.hpp")),
-        ("include/fenc/engine.hpp", read_src("include/fenc/engine.hpp")),
-        ("include/fenc/session.hpp", read_src("include/fenc/session.hpp")),
-        ("include/fenc/kdf.hpp", read_src("include/fenc/kdf.hpp")),
-        ("include/fenc/packet.hpp", read_src("include/fenc/packet.hpp")),
-        ("include/fenc/ratchet.hpp", read_src("include/fenc/ratchet.hpp")),
-        ("include/fenc/armor.hpp", read_src("include/fenc/armor.hpp")),
-        ("include/fenc/backend.hpp", read_src("include/fenc/backend.hpp")),
+def format_includes(headers: set[str]) -> list[str]:
+    if not headers:
+        return []
+    return [f"#include <{h}>" for h in sorted(headers)] + [""]
+
+
+def build_header(ver: str, major: int, minor: int, patch: int, commit: str) -> tuple[str, set[str]]:
+    core_sources: list[tuple[str, str]] = [
+        ("include/fenc/version.hpp (generated)", render_version_hpp(ver, major, minor, patch, commit)),
+        ("include/fenc/limits.hpp", (ROOT / "include/fenc/limits.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/error.hpp", (ROOT / "include/fenc/error.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/types.hpp", (ROOT / "include/fenc/types.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/ports.hpp", (ROOT / "include/fenc/ports.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/secret.hpp", (ROOT / "include/fenc/secret.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/buffer.hpp", (ROOT / "include/fenc/buffer.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/engine.hpp", (ROOT / "include/fenc/engine.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/session.hpp", (ROOT / "include/fenc/session.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/kdf.hpp", (ROOT / "include/fenc/kdf.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/packet.hpp", (ROOT / "include/fenc/packet.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/ratchet.hpp", (ROOT / "include/fenc/ratchet.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/armor.hpp", (ROOT / "include/fenc/armor.hpp").read_text(encoding="utf-8")),
+        ("include/fenc/backend.hpp", (ROOT / "include/fenc/backend.hpp").read_text(encoding="utf-8")),
     ]
-    optional_headers = [
-        ("FENC_BUILD_FS", "include/fenc/io.hpp"),
-        ("FENC_BUILD_ARCHIVE", "include/fenc/archive.hpp"),
-        ("FENC_BUILD_ENVELOPE", "include/fenc/envelope.hpp"),
-        ("FENC_WITH_OPENSSL", "include/fenc/sign.hpp"),
-        ("FENC_WITH_OPENSSL", "include/fenc/mlkem.hpp"),
-        ("FENC_WITH_ZSTD", "include/fenc/compress.hpp"),
-        ("FENC_BUILD_ECC", "include/fenc/ecc.hpp"),
-        ("FENC_BUILD_SEEKABLE", "include/fenc/seekable.hpp"),
-        ("FENC_BUILD_ASYNC", "include/fenc/async.hpp"),
-        ("FENC_BUILD_C_API", "include/fenc/fenc.h"),
+
+    core_includes: set[str] = set()
+    core_sections: list[tuple[str, str]] = []
+    for label, raw in core_sources:
+        incs, body = process_unit(raw, hoist_system_includes=True)
+        core_includes |= incs
+        core_sections.append((label, body))
+
+    # Optional header groups (consecutive headers sharing a macro are grouped once).
+    optional_groups: list[tuple[str, list[str]]] = [
+        ("FENC_BUILD_FS", ["include/fenc/io.hpp"]),
+        ("FENC_BUILD_ARCHIVE", ["include/fenc/archive.hpp"]),
+        ("FENC_BUILD_ENVELOPE", ["include/fenc/envelope.hpp"]),
+        ("FENC_WITH_OPENSSL", ["include/fenc/sign.hpp", "include/fenc/mlkem.hpp"]),
+        ("FENC_WITH_ZSTD", ["include/fenc/compress.hpp"]),
+        ("FENC_BUILD_ECC", ["include/fenc/ecc.hpp"]),
+        ("FENC_BUILD_SEEKABLE", ["include/fenc/seekable.hpp"]),
+        ("FENC_BUILD_ASYNC", ["include/fenc/async.hpp"]),
+        ("FENC_BUILD_C_API", ["include/fenc.h"]),
     ]
 
     parts = [
@@ -143,21 +194,34 @@ def build_header(ver: str, major: int, minor: int, patch: int, commit: str) -> s
         "#ifndef FENC_AMALGAMATED_HPP",
         "#define FENC_AMALGAMATED_HPP",
         "",
+        *format_includes(core_includes),
     ]
-    for label, content in core_headers:
+    for label, content in core_sections:
         parts.append(f"// ===== {label} =====")
         parts.append(content)
-    for macro, rel in optional_headers:
+
+    for macro, rels in optional_groups:
+        grp_includes: set[str] = set()
+        grp_sections: list[tuple[str, str]] = []
+        for rel in rels:
+            incs, body = read_unit(rel, hoist_system_includes=True)
+            grp_includes |= incs
+            grp_sections.append((rel, body))
+        extra_includes = grp_includes - core_includes
         parts.append(f"#ifdef {macro}")
-        parts.append(f"// ===== {rel} =====")
-        parts.append(read_src(rel))
+        if extra_includes:
+            parts.extend(format_includes(extra_includes))
+        for rel, body in grp_sections:
+            parts.append(f"// ===== {rel} =====")
+            parts.append(body)
         parts.append(f"#endif // {macro}")
         parts.append("")
+
     parts.append("#endif // FENC_AMALGAMATED_HPP\n")
-    return "\n".join(parts)
+    return "\n".join(parts), core_includes
 
 
-def build_source(ver: str, commit: str) -> str:
+def build_source(ver: str, commit: str, header_includes: set[str]) -> str:
     core_units = [
         "src/core/codec.hpp",
         "src/core/header.hpp",
@@ -174,7 +238,51 @@ def build_source(ver: str, commit: str) -> str:
         "src/core/armor.cpp",
         "src/common/wire.hpp",
     ]
-    optional_units = [
+    core_src_includes: set[str] = set()
+    core_sections: list[tuple[str, str]] = []
+    for rel in core_units:
+        incs, body = read_unit(rel, hoist_system_includes=True)
+        core_src_includes |= incs
+        core_sections.append((rel, body))
+
+    base_includes = header_includes | core_src_includes
+    top_cpp_includes = core_src_includes - header_includes
+
+    parts = [
+        f"// fenc {ver} (commit {commit}) - amalgamated implementation source",
+        "// Generated by tools/amalgamate.py. Do not edit by hand.",
+        '#include "fenc.hpp"',
+        "",
+        *format_includes(top_cpp_includes),
+    ]
+    for rel, body in core_sections:
+        parts.append(f"// ===== {rel} =====")
+        parts.append(body)
+
+    # OpenSSL 3.5+ units share ossl_util.hpp; placed before sodium_backend.cpp so
+    # Backend::get_default() can route AeadId::Aes256Gcm and multi-lane Argon2id.
+    openssl_units = [
+        "src/sign_openssl/ossl_util.hpp",
+        "src/sign_openssl/sign_openssl.cpp",
+        "src/sign_openssl/mlkem_openssl.cpp",
+        "src/crypto_openssl/openssl_backend.hpp",
+        "src/crypto_openssl/openssl_backend.cpp",
+    ]
+    ossl_incs: set[str] = set()
+    ossl_sections: list[tuple[str, str]] = []
+    for rel in openssl_units:
+        incs, body = read_unit(rel, hoist_system_includes=True)
+        ossl_incs |= incs
+        ossl_sections.append((rel, body))
+
+    parts.append("#ifdef FENC_WITH_OPENSSL")
+    parts.extend(format_includes(ossl_incs - base_includes))
+    for rel, body in ossl_sections:
+        parts.append(f"// ===== {rel} =====")
+        parts.append(body)
+    parts.append("#endif // FENC_WITH_OPENSSL\n")
+
+    optional_units: list[tuple[str, str]] = [
         ("FENC_WITH_SODIUM", "src/crypto_sodium/sodium_backend.cpp"),
         ("FENC_BUILD_ARCHIVE", "src/archive/archive.cpp"),
         ("FENC_BUILD_ENVELOPE", "src/envelope/envelope.cpp"),
@@ -183,70 +291,53 @@ def build_source(ver: str, commit: str) -> str:
         ("FENC_BUILD_SEEKABLE", "src/seekable/seekable.cpp"),
         ("FENC_BUILD_ASYNC", "src/async/async.cpp"),
     ]
-
-    parts = [
-        f"// fenc {ver} (commit {commit}) - amalgamated implementation source",
-        "// Generated by tools/amalgamate.py. Do not edit by hand.",
-        '#include "fenc.hpp"',
-        "",
-    ]
-    for rel in core_units:
-        parts.append(f"// ===== {rel} =====")
-        parts.append(read_src(rel))
-
-    # OpenSSL 3.5+ units share ossl_util.hpp; placed before sodium_backend.cpp so
-    # Backend::get_default() can route AeadId::Aes256Gcm when both macros are enabled.
-    parts.append("#ifdef FENC_WITH_OPENSSL")
-    for rel in (
-        "src/sign_openssl/ossl_util.hpp",
-        "src/sign_openssl/sign_openssl.cpp",
-        "src/sign_openssl/mlkem_openssl.cpp",
-        "src/crypto_openssl/openssl_backend.hpp",
-        "src/crypto_openssl/openssl_backend.cpp",
-    ):
-        parts.append(f"// ===== {rel} =====")
-        parts.append(read_src(rel))
-    parts.append("#endif // FENC_WITH_OPENSSL\n")
-
     for macro, rel in optional_units:
+        incs, body = read_unit(rel, hoist_system_includes=True)
         parts.append(f"#ifdef {macro}")
+        parts.extend(format_includes(incs - base_includes))
         parts.append(f"// ===== {rel} =====")
-        parts.append(read_src(rel))
+        parts.append(body)
         parts.append(f"#endif // {macro}")
         parts.append("")
 
     # Secondary C11 ABI wrapper placed after all optional layers so feature macros are wired.
+    c_api_incs, c_api_body = read_unit("src/api/fenc_api.cpp", hoist_system_includes=True)
     parts.append("#ifdef FENC_BUILD_C_API")
-    parts.append("#if defined(FENC_WITH_OPENSSL) && !defined(FENC_C_API_HAS_SIGN)")
-    parts.append("#define FENC_C_API_HAS_SIGN 1")
-    parts.append("#endif")
-    parts.append("#if defined(FENC_WITH_OPENSSL) && !defined(FENC_C_API_HAS_MLKEM)")
-    parts.append("#define FENC_C_API_HAS_MLKEM 1")
-    parts.append("#endif")
-    parts.append("#if defined(FENC_BUILD_ENVELOPE) && !defined(FENC_C_API_HAS_ENVELOPE)")
-    parts.append("#define FENC_C_API_HAS_ENVELOPE 1")
-    parts.append("#endif")
-    parts.append("#if defined(FENC_WITH_ZSTD) && !defined(FENC_C_API_HAS_COMPRESS)")
-    parts.append("#define FENC_C_API_HAS_COMPRESS 1")
-    parts.append("#endif")
-    parts.append("#if defined(FENC_BUILD_ECC) && !defined(FENC_C_API_HAS_ECC)")
-    parts.append("#define FENC_C_API_HAS_ECC 1")
-    parts.append("#endif")
+    parts.extend(format_includes(c_api_incs - base_includes))
+    for feat_macro, c_macro in (
+        ("FENC_WITH_OPENSSL", "FENC_C_API_HAS_SIGN"),
+        ("FENC_WITH_OPENSSL", "FENC_C_API_HAS_MLKEM"),
+        ("FENC_BUILD_ENVELOPE", "FENC_C_API_HAS_ENVELOPE"),
+        ("FENC_WITH_ZSTD", "FENC_C_API_HAS_COMPRESS"),
+        ("FENC_BUILD_ECC", "FENC_C_API_HAS_ECC"),
+        ("FENC_BUILD_SEEKABLE", "FENC_C_API_HAS_SEEKABLE"),
+    ):
+        parts.append(f"#if defined({feat_macro}) && !defined({c_macro})")
+        parts.append(f"#define {c_macro} 1")
+        parts.append("#endif")
     parts.append("// ===== src/api/fenc_api.cpp =====")
-    parts.append(read_src("src/api/fenc_api.cpp"))
+    parts.append(c_api_body)
     parts.append("#endif // FENC_BUILD_C_API\n")
 
-    # Filesystem adapter selects Win32 or POSIX implementation + pipelined double-buffered I/O
+    # Filesystem adapter selects Win32 or POSIX implementation + pipelined double-buffered I/O.
+    # Win32 keeps WIN32_LEAN_AND_MEAN/NOMINMAX + <windows.h> in-place.
+    win_incs, win_body = read_unit("src/io/platform_win32.cpp", hoist_system_includes=True)
+    posix_incs, posix_body = read_unit("src/io/platform_posix.cpp", hoist_system_includes=True)
+    pipe_incs, pipe_body = read_unit("src/io/pipeline.cpp", hoist_system_includes=True)
+
     parts.append("#ifdef FENC_BUILD_FS")
+    parts.extend(format_includes(pipe_incs - base_includes))
     parts.append("#ifdef _WIN32")
+    parts.extend(format_includes(win_incs - base_includes - pipe_incs))
     parts.append("// ===== src/io/platform_win32.cpp =====")
-    parts.append(read_src("src/io/platform_win32.cpp"))
+    parts.append(win_body)
     parts.append("#else")
+    parts.extend(format_includes(posix_incs - base_includes - pipe_incs))
     parts.append("// ===== src/io/platform_posix.cpp =====")
-    parts.append(read_src("src/io/platform_posix.cpp"))
+    parts.append(posix_body)
     parts.append("#endif // _WIN32")
     parts.append("// ===== src/io/pipeline.cpp =====")
-    parts.append(read_src("src/io/pipeline.cpp"))
+    parts.append(pipe_body)
     parts.append("#endif // FENC_BUILD_FS\n")
 
     return "\n".join(parts)
@@ -264,12 +355,11 @@ def main() -> int:
         out_dir = ROOT / out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    (out_dir / "fenc.hpp").write_text(
-        build_header(ver, major, minor, patch, commit), encoding="utf-8", newline="\n"
-    )
-    (out_dir / "fenc.cpp").write_text(
-        build_source(ver, commit), encoding="utf-8", newline="\n"
-    )
+    hdr_txt, hdr_incs = build_header(ver, major, minor, patch, commit)
+    src_txt = build_source(ver, commit, hdr_incs)
+
+    (out_dir / "fenc.hpp").write_text(hdr_txt, encoding="utf-8", newline="\n")
+    (out_dir / "fenc.cpp").write_text(src_txt, encoding="utf-8", newline="\n")
     print(f"Generated {out_dir / 'fenc.hpp'} and {out_dir / 'fenc.cpp'} (fenc {ver}, {commit})")
     return 0
 

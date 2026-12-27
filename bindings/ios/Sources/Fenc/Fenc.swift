@@ -60,6 +60,11 @@ public final class FencContext {
         String(cString: fenc_version_string())
     }
 
+    /// Short Git commit hash string of the linked `fenc` library.
+    public static var versionCommit: String {
+        String(cString: fenc_version_commit())
+    }
+
     public init() throws {
         var ctx: OpaquePointer?
         let rc = fenc_ctx_create(nil, &ctx)
@@ -181,5 +186,228 @@ public final class FencContext {
             throw FencError(rc)
         }
         return (pk, sk)
+    }
+
+    /// One-shot packet AEAD seal (16-byte tag overhead).
+    public func aeadSeal(
+        aead: FencAead,
+        key: Data,
+        nonce: Data,
+        aad: Data = Data(),
+        plaintext: Data
+    ) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        guard key.count == 32 else { throw FencError.usage }
+        let cap = plaintext.count + Int(FENC_PACKET_TAG_BYTES)
+        var out = Data(count: cap)
+        var written = 0
+        let rc = key.withUnsafeBytes { kBuf in
+            nonce.withUnsafeBytes { nBuf in
+                aad.withUnsafeBytes { aBuf in
+                    plaintext.withUnsafeBytes { pBuf in
+                        out.withUnsafeMutableBytes { oBuf in
+                            fenc_aead_seal(
+                                raw,
+                                fenc_aead_id(rawValue: aead.rawValue),
+                                kBuf.bindMemory(to: UInt8.self).baseAddress,
+                                nBuf.bindMemory(to: UInt8.self).baseAddress,
+                                nonce.count,
+                                aBuf.bindMemory(to: UInt8.self).baseAddress,
+                                aad.count,
+                                pBuf.bindMemory(to: UInt8.self).baseAddress,
+                                plaintext.count,
+                                oBuf.bindMemory(to: UInt8.self).baseAddress,
+                                cap,
+                                &written
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// One-shot packet AEAD open.
+    public func aeadOpen(
+        aead: FencAead,
+        key: Data,
+        nonce: Data,
+        aad: Data = Data(),
+        ciphertext: Data
+    ) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        guard key.count == 32, ciphertext.count >= Int(FENC_PACKET_TAG_BYTES) else {
+            throw FencError.auth
+        }
+        let cap = ciphertext.count - Int(FENC_PACKET_TAG_BYTES)
+        var out = Data(count: cap)
+        var written = 0
+        let rc = key.withUnsafeBytes { kBuf in
+            nonce.withUnsafeBytes { nBuf in
+                aad.withUnsafeBytes { aBuf in
+                    ciphertext.withUnsafeBytes { cBuf in
+                        out.withUnsafeMutableBytes { oBuf in
+                            fenc_aead_open(
+                                raw,
+                                fenc_aead_id(rawValue: aead.rawValue),
+                                kBuf.bindMemory(to: UInt8.self).baseAddress,
+                                nBuf.bindMemory(to: UInt8.self).baseAddress,
+                                nonce.count,
+                                aBuf.bindMemory(to: UInt8.self).baseAddress,
+                                aad.count,
+                                cBuf.bindMemory(to: UInt8.self).baseAddress,
+                                ciphertext.count,
+                                oBuf.bindMemory(to: UInt8.self).baseAddress,
+                                cap,
+                                &written
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// Domain-separated 32-byte subkey derivation (HMAC-BLAKE2b-256).
+    public func deriveSubkey(ikm: Data, context: Data = Data(), id: UInt64) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        var out = Data(count: 32)
+        let rc = ikm.withUnsafeBytes { iBuf in
+            context.withUnsafeBytes { cBuf in
+                out.withUnsafeMutableBytes { oBuf in
+                    fenc_kdf_derive_subkey(
+                        raw,
+                        iBuf.bindMemory(to: UInt8.self).baseAddress,
+                        ikm.count,
+                        cBuf.bindMemory(to: UInt8.self).baseAddress,
+                        context.count,
+                        id,
+                        oBuf.bindMemory(to: UInt8.self).baseAddress
+                    )
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        return out
+    }
+
+    /// Constant-time SIMD RFC 4648 Base64 encode.
+    public func base64Encode(_ data: Data) throws -> String {
+        guard let raw else { throw FencError.usage }
+        let cap = fenc_base64_encoded_size(data.count)
+        if data.isEmpty { return "" }
+        guard cap > 0 else { throw FencError.format }
+        var out = Data(count: cap)
+        var written = 0
+        let rc = data.withUnsafeBytes { inBuf in
+            out.withUnsafeMutableBytes { outBuf in
+                fenc_base64_encode(
+                    raw,
+                    inBuf.bindMemory(to: UInt8.self).baseAddress,
+                    data.count,
+                    outBuf.bindMemory(to: CChar.self).baseAddress,
+                    cap,
+                    &written
+                )
+            }
+        }
+        guard rc == FENC_OK else { throw FencError(rc) }
+        out.count = written
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    /// Constant-time SIMD RFC 4648 Base64 decode.
+    public func base64Decode(_ text: String) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        let utf8 = Data(text.utf8)
+        let cap = fenc_base64_max_decoded_size(utf8.count)
+        var out = Data(count: cap)
+        var written = 0
+        let rc = utf8.withUnsafeBytes { inBuf in
+            out.withUnsafeMutableBytes { outBuf in
+                fenc_base64_decode(
+                    raw,
+                    inBuf.bindMemory(to: CChar.self).baseAddress,
+                    utf8.count,
+                    outBuf.bindMemory(to: UInt8.self).baseAddress,
+                    cap,
+                    &written
+                )
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// Creates a forward-secret symmetric hash ratchet bound to this context.
+    public func createRatchet(initialChainKey: Data) throws -> FencRatchet {
+        guard let raw else { throw FencError.usage }
+        guard initialChainKey.count == 32 else { throw FencError.usage }
+        var r: OpaquePointer?
+        let rc = initialChainKey.withUnsafeBytes { kBuf in
+            fenc_ratchet_create(raw, kBuf.bindMemory(to: UInt8.self).baseAddress, &r)
+        }
+        guard rc == FENC_OK, let created = r else { throw FencError(rc) }
+        return FencRatchet(ctx: self, raw: created)
+    }
+
+    fileprivate func unsafeRawContext() throws -> OpaquePointer {
+        guard let raw else { throw FencError.usage }
+        return raw
+    }
+}
+
+/// Forward-secret symmetric hash ratchet bound to a `FencContext`.
+public final class FencRatchet {
+    private let ctx: FencContext
+    private var raw: OpaquePointer?
+
+    fileprivate init(ctx: FencContext, raw: OpaquePointer) {
+        self.ctx = ctx
+        self.raw = raw
+    }
+
+    deinit {
+        if let raw {
+            fenc_ratchet_destroy(raw)
+        }
+    }
+
+    public var step: UInt64 {
+        guard let raw else { return 0 }
+        return fenc_ratchet_step(raw)
+    }
+
+    public func nextMessageKey() throws -> Data {
+        guard let raw else { throw FencError.usage }
+        let ctxRaw = try ctx.unsafeRawContext()
+        var out = Data(count: 32)
+        let rc = out.withUnsafeMutableBytes { oBuf in
+            fenc_ratchet_next_message_key(ctxRaw, raw, oBuf.bindMemory(to: UInt8.self).baseAddress)
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        return out
     }
 }

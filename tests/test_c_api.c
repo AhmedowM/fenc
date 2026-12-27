@@ -1,4 +1,4 @@
-#include <fenc/fenc.h>
+#include <fenc.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -948,9 +948,141 @@ static void test_sans_io_sessions_c_api(fenc_ctx* ctx) {
         }
     }
     CHECK(fenc_decrypt_session_finish(ctx, ds) == FENC_OK);
+    fenc_header_info sinfo;
+    memset(&sinfo, 0, sizeof(sinfo));
+    CHECK(fenc_decrypt_session_header_info(ctx, ds, &sinfo) == FENC_OK);
+    CHECK(sinfo.key_mode == FENC_KEY_RAW_256 && sinfo.chunk_size == 65536U);
     CHECK(pt_len == sizeof(plain) && memcmp(out, plain, sizeof(plain)) == 0);
     fenc_decrypt_session_destroy(ds);
     fenc_decrypt_session_destroy(NULL);
+}
+
+static void test_v025_c_api_parity(fenc_ctx* ctx) {
+    /* 1. X-Wing max encrypted size helper */
+    const size_t base_max = fenc_encrypt_max_size(128U, 65536U);
+    const size_t xw_max = fenc_encrypt_max_size_for_mode(128U, 65536U, FENC_KEY_HYBRID_XWING);
+    CHECK(xw_max == base_max + FENC_XWING_CIPHERTEXT_BYTES);
+
+    /* 2. Base64 & PEM-style ASCII armor (always available in fenc_core) */
+    {
+        const uint8_t raw[] = "fenc-c11-ct-simd-base64-armor-parity!";
+        const size_t b64_sz = fenc_base64_encoded_size(sizeof(raw));
+        char b64[128];
+        uint8_t dec[64];
+        size_t w1 = 0U, w2 = 0U;
+        CHECK(b64_sz > 0U && b64_sz < sizeof(b64));
+        CHECK(fenc_base64_encode(ctx, raw, sizeof(raw), b64, sizeof(b64), &w1) == FENC_OK);
+        CHECK(w1 == b64_sz);
+        CHECK(fenc_base64_max_decoded_size(w1) >= sizeof(raw));
+        CHECK(fenc_base64_decode(ctx, b64, w1, dec, sizeof(dec), &w2) == FENC_OK);
+        CHECK(w2 == sizeof(raw) && memcmp(dec, raw, sizeof(raw)) == 0);
+
+        const size_t arm_sz = fenc_armor_encoded_size("FENC TEST", sizeof(raw));
+        char arm[256];
+        size_t aw1 = 0U, aw2 = 0U;
+        CHECK(arm_sz > 0U && arm_sz < sizeof(arm));
+        CHECK(fenc_armor_encode(ctx, "FENC TEST", raw, sizeof(raw), arm, sizeof(arm), &aw1) ==
+              FENC_OK);
+        CHECK(aw1 == arm_sz);
+        CHECK(fenc_armor_decode(ctx, "FENC TEST", arm, aw1, dec, sizeof(dec), &aw2) == FENC_OK);
+        CHECK(aw2 == sizeof(raw) && memcmp(dec, raw, sizeof(raw)) == 0);
+        CHECK(fenc_armor_decode(ctx, "WRONG LABEL", arm, aw1, dec, sizeof(dec), &aw2) ==
+              FENC_E_FORMAT);
+    }
+
+    /* 3. Embedded sign + verify + unwrap stream (when OpenSSL is enabled) */
+#if defined(FENC_TEST_EXPECT_SIGN)
+    {
+        const uint8_t msg[] = "embedded-c11";
+        const size_t pk_len = fenc_sig_public_key_bytes(FENC_SIG_ML_DSA_44);
+        const size_t sk_len = fenc_sig_secret_key_bytes(FENC_SIG_ML_DSA_44);
+        uint8_t* pk = (uint8_t*)malloc(pk_len);
+        uint8_t* sk = (uint8_t*)malloc(sk_len);
+        uint8_t wrapped[4096];
+        uint8_t unwrapped[64];
+        CHECK(pk != NULL && sk != NULL);
+        if (pk != NULL && sk != NULL) {
+            CHECK(fenc_sig_keypair(ctx, FENC_SIG_ML_DSA_44, pk, pk_len, sk, sk_len) == FENC_OK);
+            mem_reader_state r_in = {msg, sizeof(msg), 0U, 0U, FENC_OK};
+            mem_writer_state w_emb = {wrapped, sizeof(wrapped), 0U, FENC_OK};
+            fenc_reader in_r = {mem_read, &r_in};
+            fenc_writer emb_w = {mem_write, &w_emb};
+            CHECK(fenc_sign_embedded_stream(ctx, FENC_SIG_ML_DSA_44, sk, sk_len, sizeof(msg),
+                                            in_r, emb_w) == FENC_OK);
+            mem_reader_state r_ver = {wrapped, w_emb.len, 0U, 0U, FENC_OK};
+            fenc_reader ver_r = {mem_read, &r_ver};
+            CHECK(fenc_verify_embedded_stream(ctx, FENC_SIG_ML_DSA_44, pk, pk_len, ver_r) ==
+                  FENC_OK);
+            mem_reader_state r_unw = {wrapped, w_emb.len, 0U, 0U, FENC_OK};
+            mem_writer_state w_out = {unwrapped, sizeof(unwrapped), 0U, FENC_OK};
+            fenc_reader unw_r = {mem_read, &r_unw};
+            fenc_writer out_w = {mem_write, &w_out};
+            CHECK(fenc_unwrap_embedded_stream(ctx, FENC_SIG_ML_DSA_44, pk, pk_len, unw_r, out_w) ==
+                  FENC_OK);
+            CHECK(w_out.len == sizeof(msg) && memcmp(unwrapped, msg, sizeof(msg)) == 0);
+            free(pk);
+            free(sk);
+        }
+    }
+#endif
+
+    /* 4. Multi-worker compression */
+#if defined(FENC_TEST_EXPECT_COMPRESS)
+    {
+        uint8_t src[512];
+        uint8_t cmp[1024];
+        uint8_t out[512];
+        memset(src, 'Z', sizeof(src));
+        mem_reader_state rs = {src, sizeof(src), 0U, 0U, FENC_OK};
+        mem_writer_state wc = {cmp, sizeof(cmp), 0U, FENC_OK};
+        fenc_reader r1 = {mem_read, &rs};
+        fenc_writer w1 = {mem_write, &wc};
+        CHECK(fenc_compress_stream_mt(ctx, r1, w1, 3, 2) == FENC_OK);
+        mem_reader_state rc = {cmp, wc.len, 0U, 0U, FENC_OK};
+        mem_writer_state wo = {out, sizeof(out), 0U, FENC_OK};
+        fenc_reader r2 = {mem_read, &rc};
+        fenc_writer w2 = {mem_write, &wo};
+        CHECK(fenc_decompress_stream(ctx, r2, w2, sizeof(out)) == FENC_OK);
+        CHECK(wo.len == sizeof(src) && memcmp(out, src, sizeof(src)) == 0);
+    }
+#endif
+
+    /* 5. Seekable FSK2 container */
+    {
+        const uint8_t key[32] = {9};
+        const size_t plain_len = 131072U + 17U;
+        const size_t ct_cap = fenc_seekable_encrypted_size(plain_len, 65536U);
+#if defined(FENC_TEST_EXPECT_SEEKABLE)
+        CHECK(ct_cap > plain_len);
+        uint8_t* plain = (uint8_t*)malloc(plain_len);
+        uint8_t* ct = (uint8_t*)malloc(ct_cap);
+        uint8_t* dec = (uint8_t*)malloc(plain_len);
+        uint8_t* chunk1 = (uint8_t*)malloc(65536U);
+        CHECK(plain != NULL && ct != NULL && dec != NULL && chunk1 != NULL);
+        if (plain != NULL && ct != NULL && dec != NULL && chunk1 != NULL) {
+            for (size_t i = 0U; i < plain_len; ++i) {
+                plain[i] = (uint8_t)((i * 31U + 7U) & 0xFFU);
+            }
+            size_t ct_len = 0U, dec_len = 0U, c1_len = 0U;
+            CHECK(fenc_seekable_encrypt_buffer(ctx, key, FENC_AEAD_XCHACHA20_POLY1305, 65536U,
+                                               plain, plain_len, ct, ct_cap, 2U, &ct_len) ==
+                  FENC_OK);
+            CHECK(ct_len == ct_cap);
+            CHECK(fenc_seekable_decrypt_buffer(ctx, key, ct, ct_len, dec, plain_len, 2U,
+                                               &dec_len) == FENC_OK);
+            CHECK(dec_len == plain_len && memcmp(dec, plain, plain_len) == 0);
+            CHECK(fenc_seekable_decrypt_chunk(ctx, key, ct, ct_len, 1U, chunk1, 65536U,
+                                              &c1_len) == FENC_OK);
+            CHECK(c1_len == 65536U && memcmp(chunk1, plain + 65536U, 65536U) == 0);
+        }
+        free(plain);
+        free(ct);
+        free(dec);
+        free(chunk1);
+#else
+        CHECK(ct_cap == 0U);
+#endif
+    }
 }
 
 int main(void) {
@@ -968,6 +1100,7 @@ int main(void) {
         test_c_api_parity(ctx);
         test_messaging_c_api(ctx);
         test_sans_io_sessions_c_api(ctx);
+        test_v025_c_api_parity(ctx);
 #if defined(_WIN32) || !defined(__EMSCRIPTEN__)
         test_concurrent_shared_ctx(ctx);
 #endif

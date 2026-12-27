@@ -166,13 +166,4 @@ Status decompress_stream(
     }
 }
 
-struct StackWiper {
-    std::span<std::uint8_t> a;
-    std::span<std::uint8_t> b;
-    ~StackWiper() noexcept {
-        detail::fallback_secure_zero(a);
-        detail::fallback_secure_zero(b);
-    }
-};
-
 } // namespace fenc::compress

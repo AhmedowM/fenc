@@ -121,17 +121,7 @@ struct WorkBuffers {
           scratch_to_wipe(std::exchange(other.scratch_to_wipe, std::span<std::uint8_t>{})),
           plain(std::exchange(other.plain, std::span<std::uint8_t>{})),
           cipher(std::exchange(other.cipher, std::span<std::uint8_t>{})) {}
-    WorkBuffers& operator=(WorkBuffers&& other) noexcept {
-        if (this != &other) {
-            wipe_scratch();
-            owned = std::move(other.owned);
-            crypto = std::exchange(other.crypto, nullptr);
-            scratch_to_wipe = std::exchange(other.scratch_to_wipe, std::span<std::uint8_t>{});
-            plain = std::exchange(other.plain, std::span<std::uint8_t>{});
-            cipher = std::exchange(other.cipher, std::span<std::uint8_t>{});
-        }
-        return *this;
-    }
+    WorkBuffers& operator=(WorkBuffers&&) = delete;
     ~WorkBuffers() noexcept { wipe_scratch(); }
 
     void wipe_scratch() noexcept {

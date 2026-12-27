@@ -3,9 +3,25 @@ export const FENC_KEY_PASSWORD = 1;
 export const FENC_KEY_RAW_256 = 2;
 export const FENC_KEY_HYBRID_XWING = 3;
 
+export const FENC_AEAD_XCHACHA20_POLY1305 = 1;
+export const FENC_AEAD_AES256_GCM = 2;
+
 export const FENC_XWING_PUBLIC_KEY_BYTES = 1216;
 export const FENC_XWING_SECRET_KEY_BYTES = 32;
 export const FENC_XWING_CIPHERTEXT_BYTES = 1120;
+export const FENC_PACKET_TAG_BYTES = 16;
+
+// 32-bit wasm32 struct layouts matching include/fenc.h:
+// fenc_encrypt_opts: 14 x 4-byte fields = 56 bytes
+//   0: key_mode, 4: aead_id, 8: compression_id, 12: chunk_size,
+//   16: kdf.mem_kib, 20: kdf.iterations, 24: kdf.parallelism,
+//   28: max_mem_kib, 32: secret, 36: secret_len,
+//   40: keyfile, 44: keyfile_len, 48: scratch, 52: scratch_len
+// fenc_decrypt_opts: 8 x 4-byte fields = 32 bytes
+//   0: key_mode, 4: max_mem_kib, 8: secret, 12: secret_len,
+//   16: keyfile, 20: keyfile_len, 24: scratch, 28: scratch_len
+const ENCRYPT_OPTS_BYTES = 56;
+const DECRYPT_OPTS_BYTES = 32;
 
 export class FencContext {
   #mod;
@@ -28,6 +44,14 @@ export class FencContext {
     }
   }
 
+  #assertOpen() {
+    if (!this.#ctx) throw new Error("FencContext has been disposed");
+  }
+
+  #err(name, rc) {
+    return new Error(`${name} failed: ${this.#mod.UTF8ToString(this.#mod._fenc_strerror(rc))}`);
+  }
+
   get version() {
     return this.#mod.UTF8ToString(this.#mod._fenc_version_string());
   }
@@ -36,12 +60,104 @@ export class FencContext {
     return this.#mod.UTF8ToString(this.#mod._fenc_version_commit());
   }
 
-  maxEncryptedSize(plainLen, chunkSize = 0) {
+  maxEncryptedSize(plainLen, chunkSize = 0, keyMode = FENC_KEY_RAW_256) {
+    if (typeof this.#mod._fenc_encrypt_max_size_for_mode === "function") {
+      return this.#mod._fenc_encrypt_max_size_for_mode(plainLen, chunkSize, keyMode);
+    }
     return this.#mod._fenc_encrypt_max_size(plainLen, chunkSize);
   }
 
+  encrypt(plaintext, key32, aeadId = FENC_AEAD_XCHACHA20_POLY1305, chunkSize = 0) {
+    this.#assertOpen();
+    if (!(key32 instanceof Uint8Array) || key32.length !== 32) {
+      throw new Error("encrypt: key32 must be a 32-byte Uint8Array");
+    }
+    const maxCap = this.maxEncryptedSize(plaintext.length, chunkSize, FENC_KEY_RAW_256);
+    if (!maxCap) throw new Error("encrypt: invalid chunkSize or size overflow");
+
+    const optsPtr = this.#mod._malloc(ENCRYPT_OPTS_BYTES);
+    const keyPtr = this.#mod._malloc(32);
+    const inPtr = plaintext.length > 0 ? this.#mod._malloc(plaintext.length) : 0;
+    const outPtr = this.#mod._malloc(maxCap);
+    const writtenPtr = this.#mod._malloc(4);
+    if (!optsPtr || !keyPtr || (plaintext.length > 0 && !inPtr) || !outPtr || !writtenPtr) {
+      for (const p of [optsPtr, keyPtr, inPtr, outPtr, writtenPtr]) if (p) this.#mod._free(p);
+      throw new Error("encrypt: out of memory");
+    }
+    try {
+      this.#mod.HEAPU8.fill(0, optsPtr, optsPtr + ENCRYPT_OPTS_BYTES);
+      this.#mod.HEAPU8.set(key32, keyPtr);
+      if (plaintext.length > 0) this.#mod.HEAPU8.set(plaintext, inPtr);
+      const u32 = this.#mod.HEAPU32;
+      const base = optsPtr >> 2;
+      u32[base + 0] = FENC_KEY_RAW_256;
+      u32[base + 1] = aeadId;
+      u32[base + 3] = chunkSize;
+      u32[base + 8] = keyPtr;
+      u32[base + 9] = 32;
+      u32[writtenPtr >> 2] = 0;
+
+      const rc = this.#mod._fenc_encrypt_buffer(
+        this.#ctx, optsPtr, inPtr, plaintext.length, outPtr, maxCap, writtenPtr
+      );
+      if (rc !== FENC_OK) throw this.#err("fenc_encrypt_buffer", rc);
+      const written = u32[writtenPtr >> 2];
+      return this.#mod.HEAPU8.slice(outPtr, outPtr + written);
+    } finally {
+      this.#mod._fenc_memzero(keyPtr, 32);
+      if (inPtr) this.#mod._fenc_memzero(inPtr, plaintext.length);
+      this.#mod._free(optsPtr);
+      this.#mod._free(keyPtr);
+      if (inPtr) this.#mod._free(inPtr);
+      this.#mod._free(outPtr);
+      this.#mod._free(writtenPtr);
+    }
+  }
+
+  decrypt(ciphertext, key32) {
+    this.#assertOpen();
+    if (!(key32 instanceof Uint8Array) || key32.length !== 32) {
+      throw new Error("decrypt: key32 must be a 32-byte Uint8Array");
+    }
+    const optsPtr = this.#mod._malloc(DECRYPT_OPTS_BYTES);
+    const keyPtr = this.#mod._malloc(32);
+    const inPtr = ciphertext.length > 0 ? this.#mod._malloc(ciphertext.length) : 0;
+    const outPtr = ciphertext.length > 0 ? this.#mod._malloc(ciphertext.length) : 0;
+    const writtenPtr = this.#mod._malloc(4);
+    if (!optsPtr || !keyPtr || (ciphertext.length > 0 && (!inPtr || !outPtr)) || !writtenPtr) {
+      for (const p of [optsPtr, keyPtr, inPtr, outPtr, writtenPtr]) if (p) this.#mod._free(p);
+      throw new Error("decrypt: out of memory");
+    }
+    try {
+      this.#mod.HEAPU8.fill(0, optsPtr, optsPtr + DECRYPT_OPTS_BYTES);
+      this.#mod.HEAPU8.set(key32, keyPtr);
+      if (ciphertext.length > 0) this.#mod.HEAPU8.set(ciphertext, inPtr);
+      const u32 = this.#mod.HEAPU32;
+      const base = optsPtr >> 2;
+      u32[base + 0] = FENC_KEY_RAW_256;
+      u32[base + 2] = keyPtr;
+      u32[base + 3] = 32;
+      u32[writtenPtr >> 2] = 0;
+
+      const rc = this.#mod._fenc_decrypt_buffer(
+        this.#ctx, optsPtr, inPtr, ciphertext.length, outPtr, ciphertext.length, writtenPtr
+      );
+      if (rc !== FENC_OK) throw this.#err("fenc_decrypt_buffer", rc);
+      const written = u32[writtenPtr >> 2];
+      return this.#mod.HEAPU8.slice(outPtr, outPtr + written);
+    } finally {
+      this.#mod._fenc_memzero(keyPtr, 32);
+      if (outPtr) this.#mod._fenc_memzero(outPtr, ciphertext.length);
+      this.#mod._free(optsPtr);
+      this.#mod._free(keyPtr);
+      if (inPtr) this.#mod._free(inPtr);
+      if (outPtr) this.#mod._free(outPtr);
+      this.#mod._free(writtenPtr);
+    }
+  }
+
   generateXWingKeypair() {
-    if (!this.#ctx) throw new Error("FencContext has been disposed");
+    this.#assertOpen();
     const pkPtr = this.#mod._malloc(FENC_XWING_PUBLIC_KEY_BYTES);
     const skPtr = this.#mod._malloc(FENC_XWING_SECRET_KEY_BYTES);
     if (!pkPtr || !skPtr) {
@@ -51,9 +167,7 @@ export class FencContext {
     }
     try {
       const rc = this.#mod._fenc_xwing_keypair(this.#ctx, pkPtr, skPtr);
-      if (rc !== FENC_OK) {
-        throw new Error(`fenc_xwing_keypair failed: ${this.#mod.UTF8ToString(this.#mod._fenc_strerror(rc))}`);
-      }
+      if (rc !== FENC_OK) throw this.#err("fenc_xwing_keypair", rc);
       const publicKey = this.#mod.HEAPU8.slice(pkPtr, pkPtr + FENC_XWING_PUBLIC_KEY_BYTES);
       const secretKey = this.#mod.HEAPU8.slice(skPtr, skPtr + FENC_XWING_SECRET_KEY_BYTES);
       return { publicKey, secretKey };
@@ -61,6 +175,113 @@ export class FencContext {
       this.#mod._fenc_memzero(skPtr, FENC_XWING_SECRET_KEY_BYTES);
       this.#mod._free(pkPtr);
       this.#mod._free(skPtr);
+    }
+  }
+
+  aeadSeal(aeadId, key32, nonce, aad, plaintext) {
+    this.#assertOpen();
+    const cap = plaintext.length + FENC_PACKET_TAG_BYTES;
+    const keyPtr = this.#mod._malloc(32);
+    const noncePtr = this.#mod._malloc(nonce.length);
+    const aadPtr = aad && aad.length > 0 ? this.#mod._malloc(aad.length) : 0;
+    const plainPtr = plaintext.length > 0 ? this.#mod._malloc(plaintext.length) : 0;
+    const outPtr = this.#mod._malloc(cap);
+    const writtenPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.set(key32, keyPtr);
+      this.#mod.HEAPU8.set(nonce, noncePtr);
+      if (aadPtr) this.#mod.HEAPU8.set(aad, aadPtr);
+      if (plainPtr) this.#mod.HEAPU8.set(plaintext, plainPtr);
+      const rc = this.#mod._fenc_aead_seal(
+        this.#ctx, aeadId, keyPtr, noncePtr, nonce.length,
+        aadPtr, aad ? aad.length : 0, plainPtr, plaintext.length,
+        outPtr, cap, writtenPtr
+      );
+      if (rc !== FENC_OK) throw this.#err("fenc_aead_seal", rc);
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
+      return this.#mod.HEAPU8.slice(outPtr, outPtr + written);
+    } finally {
+      this.#mod._fenc_memzero(keyPtr, 32);
+      if (plainPtr) this.#mod._fenc_memzero(plainPtr, plaintext.length);
+      for (const p of [keyPtr, noncePtr, aadPtr, plainPtr, outPtr, writtenPtr]) {
+        if (p) this.#mod._free(p);
+      }
+    }
+  }
+
+  aeadOpen(aeadId, key32, nonce, aad, ciphertext) {
+    this.#assertOpen();
+    if (ciphertext.length < FENC_PACKET_TAG_BYTES) throw new Error("fenc_aead_open: short ciphertext");
+    const cap = ciphertext.length - FENC_PACKET_TAG_BYTES;
+    const keyPtr = this.#mod._malloc(32);
+    const noncePtr = this.#mod._malloc(nonce.length);
+    const aadPtr = aad && aad.length > 0 ? this.#mod._malloc(aad.length) : 0;
+    const ctPtr = this.#mod._malloc(ciphertext.length);
+    const outPtr = cap > 0 ? this.#mod._malloc(cap) : 0;
+    const writtenPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.set(key32, keyPtr);
+      this.#mod.HEAPU8.set(nonce, noncePtr);
+      if (aadPtr) this.#mod.HEAPU8.set(aad, aadPtr);
+      this.#mod.HEAPU8.set(ciphertext, ctPtr);
+      const rc = this.#mod._fenc_aead_open(
+        this.#ctx, aeadId, keyPtr, noncePtr, nonce.length,
+        aadPtr, aad ? aad.length : 0, ctPtr, ciphertext.length,
+        outPtr, cap, writtenPtr
+      );
+      if (rc !== FENC_OK) throw this.#err("fenc_aead_open", rc);
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
+      return cap > 0 ? this.#mod.HEAPU8.slice(outPtr, outPtr + written) : new Uint8Array(0);
+    } finally {
+      this.#mod._fenc_memzero(keyPtr, 32);
+      if (outPtr) this.#mod._fenc_memzero(outPtr, cap);
+      for (const p of [keyPtr, noncePtr, aadPtr, ctPtr, outPtr, writtenPtr]) {
+        if (p) this.#mod._free(p);
+      }
+    }
+  }
+
+  base64Encode(raw) {
+    this.#assertOpen();
+    if (raw.length === 0) return "";
+    const cap = this.#mod._fenc_base64_encoded_size(raw.length);
+    const inPtr = this.#mod._malloc(raw.length);
+    const outPtr = this.#mod._malloc(cap + 1);
+    const writtenPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.set(raw, inPtr);
+      const rc = this.#mod._fenc_base64_encode(this.#ctx, inPtr, raw.length, outPtr, cap, writtenPtr);
+      if (rc !== FENC_OK) throw this.#err("fenc_base64_encode", rc);
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
+      this.#mod.HEAPU8[outPtr + written] = 0;
+      return this.#mod.UTF8ToString(outPtr);
+    } finally {
+      this.#mod._fenc_memzero(inPtr, raw.length);
+      this.#mod._free(inPtr);
+      this.#mod._free(outPtr);
+      this.#mod._free(writtenPtr);
+    }
+  }
+
+  base64Decode(b64) {
+    this.#assertOpen();
+    if (b64.length === 0) return new Uint8Array(0);
+    const utf8 = new TextEncoder().encode(b64);
+    const cap = this.#mod._fenc_base64_max_decoded_size(utf8.length);
+    const inPtr = this.#mod._malloc(utf8.length);
+    const outPtr = cap > 0 ? this.#mod._malloc(cap) : 0;
+    const writtenPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.set(utf8, inPtr);
+      const rc = this.#mod._fenc_base64_decode(this.#ctx, inPtr, utf8.length, outPtr, cap, writtenPtr);
+      if (rc !== FENC_OK) throw this.#err("fenc_base64_decode", rc);
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
+      return outPtr ? this.#mod.HEAPU8.slice(outPtr, outPtr + written) : new Uint8Array(0);
+    } finally {
+      if (outPtr) this.#mod._fenc_memzero(outPtr, cap);
+      this.#mod._free(inPtr);
+      if (outPtr) this.#mod._free(outPtr);
+      this.#mod._free(writtenPtr);
     }
   }
 

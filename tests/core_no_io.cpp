@@ -1,4 +1,4 @@
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 int main() {
     const auto msg = fenc::error_message(fenc::Error::Ok);

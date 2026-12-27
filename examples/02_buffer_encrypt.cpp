@@ -3,7 +3,7 @@
  * @brief In-memory AEAD encryption, header inspection, and tamper detection.
  */
 #include <fenc/backend.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <iostream>
 #include <string_view>

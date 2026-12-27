@@ -1,4 +1,4 @@
-# cmake/cpack.cmake
+# cmake/packaging.cmake
 # Cross-platform archive packaging via CPack (ZIP on Windows, TGZ elsewhere).
 
 set(CPACK_PACKAGE_NAME "fenc")

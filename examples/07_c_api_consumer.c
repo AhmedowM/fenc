@@ -2,7 +2,7 @@
  * @file 07_c_api_consumer.c
  * @brief Minimal C11 consumer demonstrating the secondary fenc C ABI (fenc.h).
  */
-#include <fenc/fenc.h>
+#include <fenc.h>
 
 #include <stdio.h>
 #include <stdlib.h>

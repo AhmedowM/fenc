@@ -1,6 +1,6 @@
 # iOS / Swift Bindings (`bindings/ios/`)
 
-Thin SwiftPM wrapper over the pure C11 ABI (`include/fenc/fenc.h`).
+Thin SwiftPM wrapper over the pure C11 ABI (`include/fenc.h`).
 
 ## Building `fenc.xcframework` on macOS
 ```bash

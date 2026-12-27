@@ -3,7 +3,7 @@
  * @brief Pure C++23 GF(2^8) Cauchy Reed-Solomon erasure coding example (fenc::ecc).
  */
 #include <fenc/ecc.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <algorithm>
 #include <array>

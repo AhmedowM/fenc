@@ -13,7 +13,7 @@ Thank you for contributing to `fenc`!
 
 ## Architecture Rules
 - `src/core/` must remain free of OS, filesystem, console, and `stdio.h` headers. Run CTest to verify the `check_core_boundary` and `core_no_io` gates pass.
-- C++23 headers (`include/fenc/*.hpp`) are the primary public API. The C ABI (`include/fenc/fenc.h`) is a thin secondary wrapper over the C++23 API.
+- C++23 headers (`include/fenc.hpp` + `include/fenc/*.hpp`) are the primary public API. The C ABI (`include/fenc.h`) is a thin secondary wrapper over the C++23 API.
 - Build logic belongs in modular `cmake/*.cmake` files rather than crowding the top-level `CMakeLists.txt`.
 
 ## Workflow
@@ -23,7 +23,7 @@ Thank you for contributing to `fenc`!
 4. **Release tags:** Whenever creating a Git release tag `vX.Y.Z`, update `PROJECT_VERSION` in `CMakeLists.txt` to match `X.Y.Z`.
 
 ## Code Style & Documentation
-- **Public API doc comments (required):** Every public header, class, struct, enum, enumerator, constant, method, and free function under `include/fenc/` **must** have Doxygen doc comments (`/** ... */` with `@file`, `@brief`, `@param`, `@return`, and `@note`/`@warning` for security invariants).
+- **Public API doc comments (required):** Every public header, class, struct, enum, enumerator, constant, method, and free function under `include/` (`include/fenc.hpp`, `include/fenc.h`, and `include/fenc/*.hpp`) **must** have Doxygen doc comments (`/** ... */` with `@file`, `@brief`, `@param`, `@return`, and `@note`/`@warning` for security invariants).
 - **Formatting:** Format C/C++ changes with `clang-format` using the repository [`.clang-format`](.clang-format).
 - **Static analysis:** Run `clang-tidy` against your changes using [`.clang-tidy`](.clang-tidy) (tuned for our `-fno-exceptions -fno-rtti` C++23 subset).
 

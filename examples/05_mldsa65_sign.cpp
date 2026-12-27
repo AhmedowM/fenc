@@ -3,7 +3,7 @@
  * @brief Post-quantum FIPS 204 ML-DSA-65 detached and embedded ("FSGE") signatures.
  */
 #include <fenc/backend.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 #include <fenc/sign.hpp>
 
 #include <array>

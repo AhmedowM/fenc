@@ -5,7 +5,7 @@
 #include <fenc/archive.hpp>
 #include <fenc/backend.hpp>
 #include <fenc/compress.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <array>
 #include <iostream>

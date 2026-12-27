@@ -1,11 +1,14 @@
 #include "prompt.hpp"
 
+#include <fenc.hpp>
 #include <fenc/backend.hpp>
-#include <fenc/fenc.hpp>
 #include <fenc/io.hpp>
 
 #if defined(FENC_CLI_HAS_SIGN)
 #include <fenc/sign.hpp>
+#endif
+#if defined(FENC_CLI_HAS_MLKEM)
+#include <fenc/mlkem.hpp>
 #endif
 #if defined(FENC_CLI_HAS_COMPRESS)
 #include <fenc/compress.hpp>
@@ -19,6 +22,12 @@
 #endif
 #if defined(FENC_CLI_HAS_ECC)
 #include <fenc/ecc.hpp>
+#endif
+#if defined(FENC_CLI_HAS_SEEKABLE)
+#include <fenc/seekable.hpp>
+#endif
+#if defined(FENC_CLI_HAS_ASYNC)
+#include <fenc/async.hpp>
 #endif
 
 #include <array>
@@ -64,18 +73,24 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc verify <archive> [--key-file <path>] [--mfa] [--max-mem-kib <n>]\n"
         "  fenc encrypt <input> <output> [--key-file <path>] [--mfa] [--chunk-size <bytes>]\n"
         "                                [--aead xchacha20|aes256gcm] [--compress none|zstd]\n"
+        "                                [--workers <n>] [--pipelined]\n"
         "                                [--kdf-mem-kib <n>] [--kdf-iterations <n>]\n"
         "                                [--kdf-parallelism <n>]\n"
-        "  fenc decrypt <input> <output> [--key-file <path>] [--mfa] [--max-mem-kib <n>]\n"
-        "  fenc keygen <xwing|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <sec>\n"
-        "  fenc sign <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <sec> <input> <sig>\n"
-        "  fenc verify-sig <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <input> <sig>\n"
-        "  fenc envelope encrypt <input> <output> --recipient <pub>... [--aead xchacha20|aes256gcm]\n"
+        "  fenc decrypt <input> <output> [--key-file <path>] [--mfa] [--max-mem-kib <n>] [--pipelined]\n"
+        "  fenc keygen <xwing|mlkem512|mlkem768|mlkem1024|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <sec>\n"
+        "  fenc sign <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <sec> <input> <out> [--embedded]\n"
+        "  fenc verify-sig <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <input> [<sig>] [--embedded]\n"
+        "  fenc envelope encrypt <input> <output> --recipient <pub>... [--aead xchacha20|aes256gcm] [--workers <n>]\n"
         "  fenc envelope decrypt <input> <output> --key-file <sec>\n"
         "  fenc archive pack <dir> <output.farc>\n"
         "  fenc archive unpack <input.farc> <dir>\n"
-        "  fenc ecc encode <data-shards> <parity-shards> <input> <out-prefix>\n"
-        "  fenc ecc reconstruct <data-shards> <parity-shards> <output> <shard-prefix>\n"
+        "  fenc armor encode <label> <input> <output>\n"
+        "  fenc armor decode <label> <input> <output>\n"
+        "  fenc ecc encode <data-shards> <parity-shards> <input> <out-prefix> [--workers <n>]\n"
+        "  fenc ecc reconstruct <data-shards> <parity-shards> <output> <shard-prefix> [--workers <n>]\n"
+        "  fenc seekable encrypt <input> <output> --key-file <k> [--aead xchacha20|aes256gcm] [--chunk-size <n>] [--threads <n>]\n"
+        "  fenc seekable decrypt <input> <output> --key-file <k> [--threads <n>]\n"
+        "  fenc seekable info <input>\n"
         "\n"
         "Passwords are never accepted on argv or via environment variables.\n",
         out
@@ -99,9 +114,9 @@ bool parse_u32(std::string_view s, std::uint32_t& out) noexcept {
 }
 
 struct LoadedSecret {
-    fenc::SecretBuffer buf{};
+    fenc::SecretBuffer buf;
     std::size_t len = 0;
-    fenc::SecretBuffer keyfile_buf{};
+    fenc::SecretBuffer keyfile_buf;
     std::size_t keyfile_len = 0;
     fenc::KeyMode key_mode = fenc::KeyMode::Password;
 };
@@ -133,7 +148,7 @@ fenc::Result<LoadedSecret> load_secret(
     }
 
     if (mfa) {
-        constexpr std::size_t MaxMfaKeyfileBytes = 64U * 1024U * 1024U;
+        constexpr std::size_t MaxMfaKeyfileBytes = std::size_t{64} * 1024U * 1024U;
         auto kf = fenc::cli::read_key_file(
             key_file, MaxMfaKeyfileBytes, crypto, alloc, out.keyfile_len
         );
@@ -169,8 +184,10 @@ fenc::Result<LoadedSecret> load_secret(
 }
 
 struct ParsedFlags {
-    std::string_view key_file{};
+    std::string_view key_file;
     bool mfa = false;
+    bool pipelined = false;
+    std::uint32_t workers = 0U;
     std::uint32_t max_mem_kib = 0U;
     std::uint32_t chunk_size = fenc::limits::DefaultChunkSize;
     fenc::AeadId aead_id = fenc::AeadId::XChaCha20Poly1305;
@@ -228,6 +245,24 @@ bool parse_sig_alg(std::string_view s, fenc::SignatureId& out) noexcept {
 }
 #endif
 
+#if defined(FENC_CLI_HAS_MLKEM)
+bool parse_kem_alg(std::string_view s, fenc::mlkem::KemId& out) noexcept {
+    if (s == "mlkem512") {
+        out = fenc::mlkem::KemId::MlKem512;
+        return true;
+    }
+    if (s == "mlkem768") {
+        out = fenc::mlkem::KemId::MlKem768;
+        return true;
+    }
+    if (s == "mlkem1024") {
+        out = fenc::mlkem::KemId::MlKem1024;
+        return true;
+    }
+    return false;
+}
+#endif
+
 class StdFileWriter final : public fenc::Writer {
   public:
     explicit StdFileWriter(std::FILE* f) noexcept : file_(f) {}
@@ -272,12 +307,18 @@ std::FILE* open_file_new_wb(std::string_view path) noexcept {
 // Single-pass in-process zstd compressing Reader (zero unencrypted temp files on disk).
 class ZstdCompressingReader final : public fenc::Reader {
   public:
-    explicit ZstdCompressingReader(fenc::Reader& src, int level = fenc::compress::DefaultLevel) noexcept
+    explicit ZstdCompressingReader(fenc::Reader& src, int level = fenc::compress::DefaultLevel,
+                                   int workers = 0) noexcept
         : src_(src), ctx_(ZSTD_createCCtx()) {
         if (ctx_ != nullptr &&
             ZSTD_isError(ZSTD_CCtx_setParameter(ctx_, ZSTD_c_compressionLevel, level)) != 0U) {
             ZSTD_freeCCtx(ctx_);
             ctx_ = nullptr;
+        }
+        if (ctx_ != nullptr && workers > 0) {
+            const int clamped =
+                workers > fenc::compress::MaxWorkers ? fenc::compress::MaxWorkers : workers;
+            (void)ZSTD_CCtx_setParameter(ctx_, ZSTD_c_nbWorkers, clamped);
         }
     }
     ~ZstdCompressingReader() noexcept override {
@@ -427,6 +468,13 @@ bool parse_flags(
             out.key_file = argv[++i];
         } else if (flag == "--mfa") {
             out.mfa = true;
+        } else if (flag == "--pipelined") {
+            out.pipelined = true;
+        } else if (allow_encrypt_flags && flag == "--workers" && i + 1 < argc) {
+            if (!parse_u32(argv[++i], out.workers)) {
+                err_label = "invalid --workers";
+                return false;
+            }
         } else if (allow_decrypt_flags && flag == "--max-mem-kib" && i + 1 < argc) {
             if (!parse_u32(argv[++i], out.max_mem_kib)) {
                 err_label = "invalid --max-mem-kib";
@@ -598,6 +646,29 @@ int main(int argc, char** argv) {
             }
             return 0;
         }
+#if defined(FENC_CLI_HAS_MLKEM)
+        fenc::mlkem::KemId kem_alg{};
+        if (parse_kem_alg(alg_str, kem_alg)) {
+            std::vector<std::uint8_t> pk(fenc::mlkem::public_key_bytes(kem_alg));
+            auto sk_buf = fenc::SecretBuffer::create(fenc::mlkem::secret_key_bytes(kem_alg), alloc);
+            if (!sk_buf.has_value()) {
+                return print_err("keygen alloc", sk_buf.error());
+            }
+            if (auto st = fenc::mlkem::generate_keypair(kem_alg, pk, sk_buf->span());
+                !st.has_value()) {
+                return print_err("keygen", st.error());
+            }
+            if (auto st = write_bytes_new(pk_path, pk); !st.has_value()) {
+                return print_err("keygen pub", st.error());
+            }
+            if (auto st = write_bytes_new(sk_path, sk_buf->span()); !st.has_value()) {
+                std::string pkp{pk_path};
+                std::remove(pkp.c_str());
+                return print_err("keygen sec", st.error());
+            }
+            return 0;
+        }
+#endif
 #if defined(FENC_CLI_HAS_SIGN)
         fenc::SignatureId alg{};
         if (!parse_sig_alg(alg_str, alg)) {
@@ -627,16 +698,28 @@ int main(int argc, char** argv) {
     }
 
     if (cmd == "sign" || cmd == "verify-sig") {
-        if (argc != 6) {
-            print_usage(stderr);
-            return 2;
+        const bool is_sign = (cmd == "sign");
+        bool embedded = false;
+        if (is_sign) {
+            if (argc == 7 && std::string_view{argv[6]} == "--embedded") {
+                embedded = true;
+            } else if (argc != 6) {
+                print_usage(stderr);
+                return 2;
+            }
+        } else {
+            if (argc == 6 && std::string_view{argv[5]} == "--embedded") {
+                embedded = true;
+            } else if (argc != 6) {
+                print_usage(stderr);
+                return 2;
+            }
         }
 #if defined(FENC_CLI_HAS_SIGN)
         fenc::SignatureId alg{};
         if (!parse_sig_alg(argv[2], alg)) {
             return print_err("sign alg", fenc::Error::Usage);
         }
-        const bool is_sign = (cmd == "sign");
         const std::size_t expected_key =
             is_sign ? fenc::sign::secret_key_bytes(alg) : fenc::sign::public_key_bytes(alg);
         std::size_t key_len = 0U;
@@ -649,6 +732,29 @@ int main(int argc, char** argv) {
         const fenc::sign::Signer signer{alg, engine};
         const auto key_span = key_buf->span().first(key_len);
         if (is_sign) {
+            if (embedded) {
+                std::error_code ec;
+                const auto fsz = std::filesystem::file_size(std::filesystem::path{argv[4]}, ec);
+                if (ec) {
+                    return print_err("sign input", fenc::Error::Io);
+                }
+                struct WrapCtx {
+                    const fenc::sign::Signer* signer;
+                    std::span<const std::uint8_t> sk;
+                    std::uint64_t len;
+                } wctx{&signer, key_span, fsz};
+                auto st = files.transform(
+                    argv[4], argv[5],
+                    [](void* ctx, fenc::Reader& r, fenc::Writer& w) noexcept -> fenc::Status {
+                        auto* c = static_cast<WrapCtx*>(ctx);
+                        return c->signer->wrap(c->sk, c->len, r, w);
+                    },
+                    &wctx);
+                if (!st.has_value()) {
+                    return print_err("sign", st.error());
+                }
+                return 0;
+            }
             struct SignCtx {
                 const fenc::sign::Signer* signer;
                 std::span<const std::uint8_t> sk;
@@ -663,6 +769,24 @@ int main(int argc, char** argv) {
             if (!st.has_value()) {
                 return print_err("sign", st.error());
             }
+            return 0;
+        }
+        if (embedded) {
+            struct EmbVerifyCtx {
+                const fenc::sign::Signer* signer;
+                std::span<const std::uint8_t> pk;
+            } evctx{&signer, key_span};
+            auto st = fenc::io::FileEngine::with_reader(
+                argv[4],
+                [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+                    auto* c = static_cast<EmbVerifyCtx*>(ctx);
+                    return c->signer->verify_embedded(c->pk, r);
+                },
+                &evctx);
+            if (!st.has_value()) {
+                return print_err("verify-sig", st.error());
+            }
+            std::puts("verify-sig: ok");
             return 0;
         }
         struct VerifyCtx {
@@ -711,6 +835,7 @@ int main(int argc, char** argv) {
         if (sub == "encrypt") {
             std::vector<fenc::envelope::PublicKey> pks;
             fenc::AeadId aead = fenc::AeadId::XChaCha20Poly1305;
+            std::uint32_t env_workers = 0U;
             for (int i = 5; i < argc; ++i) {
                 const std::string_view fl{argv[i]};
                 if (fl == "--recipient" && i + 1 < argc) {
@@ -728,6 +853,10 @@ int main(int argc, char** argv) {
                     if (!parse_aead(argv[++i], aead)) {
                         return print_err("envelope --aead", fenc::Error::Usage);
                     }
+                } else if (fl == "--workers" && i + 1 < argc) {
+                    if (!parse_u32(argv[++i], env_workers)) {
+                        return print_err("envelope --workers", fenc::Error::Usage);
+                    }
                 } else {
                     print_usage(stderr);
                     return 2;
@@ -739,6 +868,17 @@ int main(int argc, char** argv) {
             const fenc::io::FileEngine files{engine};
             fenc::envelope::EncryptOptions eopts{};
             eopts.aead_id = aead;
+#if defined(FENC_CLI_HAS_ASYNC)
+            fenc::async::ThreadPoolExecutor pool{};
+            if (env_workers > 1U) {
+                if (auto pst = pool.start(env_workers); !pst.has_value()) {
+                    return print_err("envelope pool", pst.error());
+                }
+                eopts.executor = pool.port();
+            }
+#else
+            (void)env_workers;
+#endif
             struct EnvEncCtx {
                 const fenc::envelope::Envelope* env;
                 const fenc::envelope::EncryptOptions* opts;
@@ -964,10 +1104,269 @@ int main(int argc, char** argv) {
 #endif
     }
 
-    if (cmd == "ecc") {
-        if (argc != 7) {
+    if (cmd == "armor") {
+        if (argc != 6) {
             print_usage(stderr);
             return 2;
+        }
+        const std::string_view sub{argv[2]};
+        const std::string_view label{argv[3]};
+        const std::string_view in_path{argv[4]};
+        const std::string_view out_path{argv[5]};
+        std::error_code ec;
+        const auto in_sz64 = std::filesystem::file_size(std::filesystem::path{in_path}, ec);
+        if (ec || in_sz64 > std::size_t{64} * 1024U * 1024U) {
+            return print_err("armor input", ec ? fenc::Error::Io : fenc::Error::NoMem);
+        }
+        const auto in_sz = static_cast<std::size_t>(in_sz64);
+        std::vector<std::uint8_t> in_bytes(in_sz);
+        if (in_sz > 0U) {
+            struct ArmorReadCtx {
+                std::uint8_t* dst;
+                std::size_t expected;
+            } rctx{in_bytes.data(), in_sz};
+            auto rd = fenc::io::FileEngine::with_reader(
+                in_path,
+                [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+                    auto* c = static_cast<ArmorReadCtx*>(ctx);
+                    std::size_t off = 0U;
+                    while (off < c->expected) {
+                        auto got = r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
+                        if (!got.has_value()) return std::unexpected(got.error());
+                        if (*got == 0U || *got > c->expected - off)
+                            return std::unexpected(fenc::Error::Io);
+                        off += *got;
+                    }
+                    return {};
+                },
+                &rctx);
+            if (!rd.has_value()) {
+                return print_err("armor read", rd.error());
+            }
+        }
+        if (sub == "encode") {
+            auto cap = fenc::armor::armor_encoded_size(label, in_bytes.size());
+            if (!cap.has_value()) {
+                return print_err("armor encode", cap.error());
+            }
+            std::vector<char> out_txt(*cap);
+            auto written = fenc::armor::encode_armor(label, in_bytes, out_txt);
+            if (!written.has_value()) {
+                return print_err("armor encode", written.error());
+            }
+            if (auto st = write_bytes_new(
+                    out_path,
+                    std::span<const std::uint8_t>{
+                        reinterpret_cast<const std::uint8_t*>(out_txt.data()), *written});
+                !st.has_value()) {
+                return print_err("armor write", st.error());
+            }
+            return 0;
+        }
+        if (sub == "decode") {
+            const std::string_view sv{reinterpret_cast<const char*>(in_bytes.data()),
+                                      in_bytes.size()};
+            std::vector<std::uint8_t> out_raw(in_bytes.size());
+            auto written = fenc::armor::decode_armor(label, sv, out_raw);
+            if (!written.has_value()) {
+                return print_err("armor decode", written.error());
+            }
+            if (auto st = write_bytes_new(out_path,
+                                          std::span<const std::uint8_t>{out_raw.data(), *written});
+                !st.has_value()) {
+                return print_err("armor write", st.error());
+            }
+            return 0;
+        }
+        print_usage(stderr);
+        return 2;
+    }
+
+    if (cmd == "seekable") {
+        if (argc < 4) {
+            print_usage(stderr);
+            return 2;
+        }
+        const std::string_view sub{argv[2]};
+#if defined(FENC_CLI_HAS_SEEKABLE)
+        if (sub == "info") {
+            if (argc != 4) {
+                print_usage(stderr);
+                return 2;
+            }
+            std::array<std::uint8_t, fenc::seekable::HeaderBytes> hdr{};
+            struct HdrReadCtx {
+                std::uint8_t* dst;
+                std::size_t expected;
+            } hctx{hdr.data(), hdr.size()};
+            auto rd = fenc::io::FileEngine::with_reader(
+                argv[3],
+                [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+                    auto* c = static_cast<HdrReadCtx*>(ctx);
+                    std::size_t off = 0U;
+                    while (off < c->expected) {
+                        auto got = r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
+                        if (!got.has_value()) return std::unexpected(got.error());
+                        if (*got == 0U || *got > c->expected - off)
+                            return std::unexpected(fenc::Error::Format);
+                        off += *got;
+                    }
+                    return {};
+                },
+                &hctx);
+            if (!rd.has_value()) {
+                return print_err("seekable info", rd.error());
+            }
+            auto info = fenc::seekable::SeekableContainer::inspect_header(hdr);
+            if (!info.has_value()) {
+                return print_err("seekable info", info.error());
+            }
+            const char* aead_name =
+                info->aead_id == fenc::AeadId::Aes256Gcm ? "aes256gcm" : "xchacha20";
+            std::printf("format:         FSK2\n");
+            std::printf("version:        %u\n", static_cast<unsigned>(info->version));
+            std::printf("aead_id:        %u (%s)\n", static_cast<unsigned>(info->aead_id), aead_name);
+            std::printf("chunk_size:     %u\n", static_cast<unsigned>(info->chunk_size));
+            std::printf("plaintext_size: %llu\n",
+                        static_cast<unsigned long long>(info->total_plaintext_bytes));
+            return 0;
+        }
+        if ((sub == "encrypt" || sub == "decrypt") && argc >= 7) {
+            const std::string_view src_path{argv[3]};
+            const std::string_view dst_path{argv[4]};
+            std::string_view key_file;
+            fenc::AeadId aead = fenc::AeadId::XChaCha20Poly1305;
+            std::uint32_t chunk_size = fenc::limits::DefaultChunkSize;
+            std::uint32_t threads = 1U;
+            for (int i = 5; i < argc; ++i) {
+                const std::string_view fl{argv[i]};
+                if (fl == "--key-file" && i + 1 < argc) {
+                    key_file = argv[++i];
+                } else if (sub == "encrypt" && fl == "--aead" && i + 1 < argc) {
+                    if (!parse_aead(argv[++i], aead)) {
+                        return print_err("seekable --aead", fenc::Error::Usage);
+                    }
+                } else if (sub == "encrypt" && fl == "--chunk-size" && i + 1 < argc) {
+                    if (!parse_u32(argv[++i], chunk_size)) {
+                        return print_err("seekable --chunk-size", fenc::Error::Usage);
+                    }
+                } else if (fl == "--threads" && i + 1 < argc) {
+                    if (!parse_u32(argv[++i], threads) || threads == 0U) {
+                        return print_err("seekable --threads", fenc::Error::Usage);
+                    }
+                } else {
+                    print_usage(stderr);
+                    return 2;
+                }
+            }
+            if (key_file.empty()) {
+                return print_err("seekable --key-file", fenc::Error::Usage);
+            }
+            std::size_t key_len = 0U;
+            auto key_buf = fenc::cli::read_key_file(
+                key_file, fenc::limits::KeyBytes, **crypto, alloc, key_len);
+            if (!key_buf.has_value() || key_len != fenc::limits::KeyBytes) {
+                return print_err("seekable key",
+                                 key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
+            }
+            std::error_code ec;
+            const auto sz64 = std::filesystem::file_size(std::filesystem::path{src_path}, ec);
+            if (ec || sz64 > std::numeric_limits<std::size_t>::max()) {
+                return print_err("seekable input", fenc::Error::Io);
+            }
+            const auto sz = static_cast<std::size_t>(sz64);
+            std::vector<std::uint8_t> in_buf(sz);
+            if (sz > 0U) {
+                struct SkReadCtx {
+                    std::uint8_t* dst;
+                    std::size_t expected;
+                } sctx{in_buf.data(), sz};
+                auto rd = fenc::io::FileEngine::with_reader(
+                    src_path,
+                    [](void* ctx, fenc::Reader& r) noexcept -> fenc::Status {
+                        auto* c = static_cast<SkReadCtx*>(ctx);
+                        std::size_t off = 0U;
+                        while (off < c->expected) {
+                            auto got =
+                                r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
+                            if (!got.has_value()) return std::unexpected(got.error());
+                            if (*got == 0U || *got > c->expected - off)
+                                return std::unexpected(fenc::Error::Io);
+                            off += *got;
+                        }
+                        return {};
+                    },
+                    &sctx);
+                if (!rd.has_value()) {
+                    return print_err("seekable read", rd.error());
+                }
+            }
+            const fenc::Engine engine{**crypto, alloc};
+            fenc::ExecutorPort exec{};
+#if defined(FENC_CLI_HAS_ASYNC)
+            fenc::async::ThreadPoolExecutor pool{};
+            if (threads > 1U) {
+                if (auto pst = pool.start(threads); !pst.has_value()) {
+                    return print_err("seekable pool", pst.error());
+                }
+                exec = pool.port();
+            }
+#endif
+            const fenc::seekable::SeekableContainer sc{engine, exec};
+            const auto key_span = std::span<const std::uint8_t, fenc::limits::KeyBytes>{
+                key_buf->data(), fenc::limits::KeyBytes};
+            if (sub == "encrypt") {
+                auto ct_sz = fenc::seekable::SeekableContainer::encrypted_size(sz, chunk_size);
+                if (!ct_sz.has_value()) {
+                    return print_err("seekable size", ct_sz.error());
+                }
+                std::vector<std::uint8_t> ct(*ct_sz);
+                auto written = sc.encrypt_buffer(key_span, aead, chunk_size, in_buf, ct, threads);
+                if (!written.has_value()) {
+                    return print_err("seekable encrypt", written.error());
+                }
+                if (auto st = write_bytes_new(
+                        dst_path, std::span<const std::uint8_t>{ct.data(), *written});
+                    !st.has_value()) {
+                    return print_err("seekable write", st.error());
+                }
+                return 0;
+            }
+            auto info = fenc::seekable::SeekableContainer::inspect_header(in_buf);
+            if (!info.has_value()) {
+                return print_err("seekable decrypt", info.error());
+            }
+            if (info->total_plaintext_bytes > std::numeric_limits<std::size_t>::max()) {
+                return print_err("seekable decrypt", fenc::Error::NoMem);
+            }
+            std::vector<std::uint8_t> pt(static_cast<std::size_t>(info->total_plaintext_bytes));
+            auto written = sc.decrypt_buffer(key_span, in_buf, pt, threads);
+            if (!written.has_value()) {
+                return print_err("seekable decrypt", written.error());
+            }
+            if (auto st = write_bytes_new(
+                    dst_path, std::span<const std::uint8_t>{pt.data(), *written});
+                !st.has_value()) {
+                return print_err("seekable write", st.error());
+            }
+            return 0;
+        }
+        print_usage(stderr);
+        return 2;
+#else
+        (void)sub;
+        return print_err("seekable", fenc::Error::Unsupported);
+#endif
+    }
+
+    if (cmd == "ecc") {
+        if (argc != 7 && !(argc == 9 && std::string_view{argv[7]} == "--workers")) {
+            print_usage(stderr);
+            return 2;
+        }
+        std::uint32_t ecc_workers = 0U;
+        if (argc == 9 && !parse_u32(argv[8], ecc_workers)) {
+            return print_err("ecc --workers", fenc::Error::Usage);
         }
         const std::string_view sub{argv[2]};
         std::uint32_t k = 0U;
@@ -1017,7 +1416,19 @@ int main(int argc, char** argv) {
             if (!rd_st.has_value()) {
                 return print_err("ecc read", rd_st.error());
             }
-            const fenc::ecc::ReedSolomon rs{k, m, alloc};
+            fenc::ExecutorPort ecc_exec{};
+#if defined(FENC_CLI_HAS_ASYNC)
+            fenc::async::ThreadPoolExecutor ecc_pool{};
+            if (ecc_workers > 1U) {
+                if (auto pst = ecc_pool.start(ecc_workers); !pst.has_value()) {
+                    return print_err("ecc pool", pst.error());
+                }
+                ecc_exec = ecc_pool.port();
+            }
+#else
+            (void)ecc_workers;
+#endif
+            const fenc::ecc::ReedSolomon rs{k, m, alloc, ecc_exec};
             if (auto st = rs.encode(
                     shard_sz,
                     std::span<const std::uint8_t>{buf.data(), k * shard_sz},
@@ -1094,7 +1505,19 @@ int main(int argc, char** argv) {
             for (std::size_t i = 0U; i < total; ++i) {
                 flags[i] = present[i];
             }
-            const fenc::ecc::ReedSolomon rs{k, m, alloc};
+            fenc::ExecutorPort ecc_exec{};
+#if defined(FENC_CLI_HAS_ASYNC)
+            fenc::async::ThreadPoolExecutor ecc_pool{};
+            if (ecc_workers > 1U) {
+                if (auto pst = ecc_pool.start(ecc_workers); !pst.has_value()) {
+                    return print_err("ecc pool", pst.error());
+                }
+                ecc_exec = ecc_pool.port();
+            }
+#else
+            (void)ecc_workers;
+#endif
+            const fenc::ecc::ReedSolomon rs{k, m, alloc, ecc_exec};
             if (auto st = rs.reconstruct(shard_sz, buf, std::span<const bool>{flags, total});
                 !st.has_value()) {
                 return print_err("ecc reconstruct", st.error());
@@ -1166,13 +1589,15 @@ int main(int argc, char** argv) {
                 struct ZEncCtx {
                     const fenc::Engine* engine;
                     const fenc::EncryptOptions* opts;
-                } zctx{&engine, &opts};
+                    int workers;
+                } zctx{&engine, &opts, static_cast<int>(flags.workers)};
                 auto st = files.transform(
                     src_path, dst_path,
                     [](void* ctx, fenc::Reader& raw_in, fenc::Writer& raw_out) noexcept
                         -> fenc::Status {
                         auto* c = static_cast<ZEncCtx*>(ctx);
-                        ZstdCompressingReader z_in{raw_in};
+                        ZstdCompressingReader z_in{raw_in, fenc::compress::DefaultLevel,
+                                                   c->workers};
                         return c->engine->encrypt_stream(*c->opts, z_in, raw_out);
                     },
                     &zctx);
@@ -1184,7 +1609,8 @@ int main(int argc, char** argv) {
                 return print_err("compress", fenc::Error::Unsupported);
 #endif
             }
-            auto st = files.encrypt(opts, src_path, dst_path);
+            auto st = flags.pipelined ? files.encrypt_pipelined(opts, src_path, dst_path)
+                                      : files.encrypt(opts, src_path, dst_path);
             if (!st.has_value()) {
                 return print_err("encrypt", st.error());
             }
@@ -1235,7 +1661,8 @@ int main(int argc, char** argv) {
 #endif
         }
 
-        auto st = files.decrypt(opts, src_path, dst_path);
+        auto st = flags.pipelined ? files.decrypt_pipelined(opts, src_path, dst_path)
+                                  : files.decrypt(opts, src_path, dst_path);
         if (!st.has_value()) {
             return print_err("decrypt", st.error());
         }

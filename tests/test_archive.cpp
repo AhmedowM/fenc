@@ -1,7 +1,7 @@
 #include <fenc/archive.hpp>
 #include <fenc/backend.hpp>
 #include <fenc/buffer.hpp>
-#include <fenc/fenc.hpp>
+#include <fenc.hpp>
 
 #include <array>
 #include <cstddef>

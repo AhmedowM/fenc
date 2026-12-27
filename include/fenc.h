@@ -200,10 +200,20 @@ FENC_API fenc_error fenc_verify_stream(fenc_ctx* ctx, const fenc_decrypt_opts* o
                                        fenc_reader reader);
 
 /**
- * @brief Returns the exact upper-bound ciphertext size for @p plain_len bytes.
+ * @brief Returns the exact upper-bound ciphertext size for @p plain_len bytes (Password / RawKey256).
  * @return Upper-bound byte count, or `0` on invalid @p chunk_size or overflow.
  */
 FENC_API size_t fenc_encrypt_max_size(size_t plain_len, uint32_t chunk_size);
+
+/**
+ * @brief Returns the exact upper-bound ciphertext size for @p plain_len bytes and @p key_mode.
+ *
+ * Unlike @ref fenc_encrypt_max_size, accounts for the `1120`-byte X-Wing KEM ciphertext
+ * prefix when @p key_mode is `FENC_KEY_HYBRID_XWING`.
+ * @return Upper-bound byte count, or `0` on invalid @p chunk_size or overflow.
+ */
+FENC_API size_t fenc_encrypt_max_size_for_mode(size_t plain_len, uint32_t chunk_size,
+                                               fenc_key_mode key_mode);
 
 /** @brief Encrypts an in-memory buffer into @p out_buf; stores bytes written in `*out_written`. */
 FENC_API fenc_error fenc_encrypt_buffer(fenc_ctx* ctx, const fenc_encrypt_opts* opts,
@@ -257,6 +267,21 @@ FENC_API fenc_error fenc_sign_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8
 FENC_API fenc_error fenc_verify_sig_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
                                            size_t pk_len, fenc_reader data, fenc_reader sig);
 
+/** @brief Wraps @p payload_len bytes in an embedded signed container (`"FSGE"` v1). */
+FENC_API fenc_error fenc_sign_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* sk,
+                                              size_t sk_len, uint64_t payload_len,
+                                              fenc_reader data, fenc_writer signed_out);
+
+/**
+ * @brief Verifies an embedded signed container (`"FSGE"` v1) and streams payload bytes to
+ *        @p payload_out.
+ * @warning Payload bytes are streamed before the trailing signature is verified; callers MUST
+ *          discard emitted bytes if this function returns an error.
+ */
+FENC_API fenc_error fenc_unwrap_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
+                                                size_t pk_len, fenc_reader signed_stream,
+                                                fenc_writer payload_out);
+
 /** @brief Verifies an embedded signed container (`"FSGE"` v1) without emitting payload bytes. */
 FENC_API fenc_error fenc_verify_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
                                                 size_t pk_len, fenc_reader signed_stream);
@@ -309,6 +334,14 @@ FENC_API fenc_error fenc_envelope_decrypt(fenc_ctx* ctx, const uint8_t* recipien
 /** @brief Compresses @p reader into @p writer in a single pass (`level <= 0` uses default). */
 FENC_API fenc_error fenc_compress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
                                          int level);
+
+/**
+ * @brief Compresses @p reader into @p writer with optional libzstd worker threads.
+ * @param level Compression level (`<= 0` uses default level 3).
+ * @param workers Background worker threads (`0` = single-threaded, clamped to `[0 .. 64]`).
+ */
+FENC_API fenc_error fenc_compress_stream_mt(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
+                                            int level, int workers);
 
 /** @brief Decompresses @p reader into @p writer enforcing @p max_decompressed_bytes (`0` => default). */
 FENC_API fenc_error fenc_decompress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
@@ -420,8 +453,65 @@ FENC_API fenc_error fenc_decrypt_session_update(fenc_ctx* ctx, fenc_decrypt_sess
 /** @brief Asserts that `TAG_FINAL` and the BLAKE2b-256 trailer were verified. */
 FENC_API fenc_error fenc_decrypt_session_finish(fenc_ctx* ctx, fenc_decrypt_session* session);
 
+/** @brief Retrieves the parsed 64-byte header metadata once the first 88 bytes are consumed. */
+FENC_API fenc_error fenc_decrypt_session_header_info(fenc_ctx* ctx,
+                                                     const fenc_decrypt_session* session,
+                                                     fenc_header_info* out_info);
+
 /** @brief Wipes and frees a decryption session. Safe to call with NULL. */
 FENC_API void fenc_decrypt_session_destroy(fenc_decrypt_session* session);
+
+/** @brief Returns the exact RFC 4648 Base64 encoded length for @p raw_len bytes (`0` on overflow). */
+FENC_API size_t fenc_base64_encoded_size(size_t raw_len);
+
+/** @brief Returns the upper-bound decoded byte length for a @p b64_len-char Base64 string. */
+FENC_API size_t fenc_base64_max_decoded_size(size_t b64_len);
+
+/** @brief Encodes @p raw as canonical RFC 4648 Base64 (constant-time SIMD accelerated). */
+FENC_API fenc_error fenc_base64_encode(fenc_ctx* ctx, const uint8_t* raw, size_t raw_len,
+                                       char* out_b64, size_t out_cap, size_t* out_written);
+
+/** @brief Strictly decodes canonical RFC 4648 Base64 (wipes @p out_raw on error). */
+FENC_API fenc_error fenc_base64_decode(fenc_ctx* ctx, const char* b64, size_t b64_len,
+                                       uint8_t* out_raw, size_t out_cap, size_t* out_written);
+
+/** @brief Computes exact byte length for @ref fenc_armor_encode (`0` on invalid label/overflow). */
+FENC_API size_t fenc_armor_encoded_size(const char* label, size_t raw_len);
+
+/** @brief Wraps @p raw in PEM-style 64-column ASCII armor with @p label. */
+FENC_API fenc_error fenc_armor_encode(fenc_ctx* ctx, const char* label, const uint8_t* raw,
+                                      size_t raw_len, char* out_armor, size_t out_cap,
+                                      size_t* out_written);
+
+/** @brief Strictly parses and decodes a PEM-style ASCII armor block with expected @p label. */
+FENC_API fenc_error fenc_armor_decode(fenc_ctx* ctx, const char* expected_label,
+                                      const char* armor, size_t armor_len, uint8_t* out_raw,
+                                      size_t out_cap, size_t* out_written);
+
+/**
+ * @brief Returns exact ciphertext size for a seekable `"FSK2"` v1 container, or `0` on error.
+ * @note Returns `0` if seekable support (`FENC_BUILD_SEEKABLE`) was not compiled in.
+ */
+FENC_API size_t fenc_seekable_encrypted_size(size_t plain_len, uint32_t chunk_size);
+
+/** @brief Encrypts @p plain into a seekable `"FSK2"` v1 container using @p threads workers. */
+FENC_API fenc_error fenc_seekable_encrypt_buffer(fenc_ctx* ctx, const uint8_t* key32,
+                                                 fenc_aead_id aead_id, uint32_t chunk_size,
+                                                 const uint8_t* plain, size_t plain_len,
+                                                 uint8_t* out_cipher, size_t out_cap,
+                                                 size_t threads, size_t* out_written);
+
+/** @brief Decrypts a full `"FSK2"` v1 container into @p out_plain using @p threads workers. */
+FENC_API fenc_error fenc_seekable_decrypt_buffer(fenc_ctx* ctx, const uint8_t* key32,
+                                                 const uint8_t* cipher, size_t cipher_len,
+                                                 uint8_t* out_plain, size_t out_cap,
+                                                 size_t threads, size_t* out_written);
+
+/** @brief Decrypts a single chunk @p chunk_index of an `"FSK2"` v1 container in O(1). */
+FENC_API fenc_error fenc_seekable_decrypt_chunk(fenc_ctx* ctx, const uint8_t* key32,
+                                                const uint8_t* cipher, size_t cipher_len,
+                                                uint64_t chunk_index, uint8_t* out_plain,
+                                                size_t out_cap, size_t* out_written);
 
 #ifdef __cplusplus
 }

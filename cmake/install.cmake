@@ -132,11 +132,20 @@ if(TARGET fenc_seekable OR TARGET fenc_io OR TARGET fenc_async)
     set(FENC_EXPORT_BUILD_SEEKABLE ON)
 endif()
 
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc.hpp"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+)
+
+if(TARGET fenc_c_api)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    )
+endif()
+
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/fenc"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
     FILES_MATCHING
     PATTERN "*.hpp"
-    PATTERN "*.h"
     PATTERN "io.hpp" EXCLUDE
     PATTERN "archive.hpp" EXCLUDE
     PATTERN "envelope.hpp" EXCLUDE
