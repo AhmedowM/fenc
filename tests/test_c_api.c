@@ -867,6 +867,92 @@ static void test_concurrent_shared_ctx(fenc_ctx* ctx) {
 }
 #endif
 
+static void test_sans_io_sessions_c_api(fenc_ctx* ctx) {
+    const uint8_t key[32] = {11, 22, 33, 44, 55, 66, 77, 88};
+    uint8_t plain[4096];
+    for (size_t i = 0; i < sizeof(plain); ++i) {
+        plain[i] = (uint8_t)((i * 29U + 3U) & 0xFFU);
+    }
+
+    fenc_encrypt_opts eopts;
+    memset(&eopts, 0, sizeof(eopts));
+    eopts.key_mode = FENC_KEY_RAW_256;
+    eopts.chunk_size = 65536U;
+    eopts.secret = key;
+    eopts.secret_len = sizeof(key);
+
+    fenc_encrypt_session* es = NULL;
+    CHECK(fenc_encrypt_session_create(NULL, &eopts, &es) == FENC_E_USAGE);
+    CHECK(fenc_encrypt_session_create(ctx, &eopts, &es) == FENC_OK && es != NULL);
+
+    uint8_t cipher[8192];
+    size_t ct_len = 0U;
+    size_t in_off = 0U;
+    while (in_off < sizeof(plain)) {
+        const size_t step = (sizeof(plain) - in_off) < 37U ? (sizeof(plain) - in_off) : 37U;
+        uint8_t chunk[29];
+        fenc_session_progress prog;
+        memset(&prog, 0, sizeof(prog));
+        CHECK(fenc_encrypt_session_update(ctx, es, plain + in_off, step, chunk, sizeof(chunk),
+                                          &prog) == FENC_OK);
+        in_off += prog.consumed;
+        memcpy(cipher + ct_len, chunk, prog.produced);
+        ct_len += prog.produced;
+        while (prog.needs_more_output) {
+            CHECK(fenc_encrypt_session_update(ctx, es, NULL, 0U, chunk, sizeof(chunk), &prog) ==
+                  FENC_OK);
+            memcpy(cipher + ct_len, chunk, prog.produced);
+            ct_len += prog.produced;
+        }
+    }
+    for (;;) {
+        uint8_t chunk[29];
+        fenc_session_progress prog;
+        memset(&prog, 0, sizeof(prog));
+        CHECK(fenc_encrypt_session_finish(ctx, es, chunk, sizeof(chunk), &prog) == FENC_OK);
+        memcpy(cipher + ct_len, chunk, prog.produced);
+        ct_len += prog.produced;
+        if (prog.done) {
+            break;
+        }
+    }
+    fenc_encrypt_session_destroy(es);
+    fenc_encrypt_session_destroy(NULL);
+
+    fenc_decrypt_opts dopts;
+    memset(&dopts, 0, sizeof(dopts));
+    dopts.key_mode = FENC_KEY_RAW_256;
+    dopts.secret = key;
+    dopts.secret_len = sizeof(key);
+
+    fenc_decrypt_session* ds = NULL;
+    CHECK(fenc_decrypt_session_create(ctx, &dopts, &ds) == FENC_OK && ds != NULL);
+    uint8_t out[4096];
+    size_t pt_len = 0U;
+    size_t ct_off = 0U;
+    while (ct_off < ct_len) {
+        const size_t step = (ct_len - ct_off) < 41U ? (ct_len - ct_off) : 41U;
+        uint8_t chunk[23];
+        fenc_session_progress prog;
+        memset(&prog, 0, sizeof(prog));
+        CHECK(fenc_decrypt_session_update(ctx, ds, cipher + ct_off, step, chunk, sizeof(chunk),
+                                          &prog) == FENC_OK);
+        ct_off += prog.consumed;
+        memcpy(out + pt_len, chunk, prog.produced);
+        pt_len += prog.produced;
+        while (prog.needs_more_output) {
+            CHECK(fenc_decrypt_session_update(ctx, ds, NULL, 0U, chunk, sizeof(chunk), &prog) ==
+                  FENC_OK);
+            memcpy(out + pt_len, chunk, prog.produced);
+            pt_len += prog.produced;
+        }
+    }
+    CHECK(fenc_decrypt_session_finish(ctx, ds) == FENC_OK);
+    CHECK(pt_len == sizeof(plain) && memcmp(out, plain, sizeof(plain)) == 0);
+    fenc_decrypt_session_destroy(ds);
+    fenc_decrypt_session_destroy(NULL);
+}
+
 int main(void) {
     test_metadata_and_null_guards();
 
@@ -881,6 +967,7 @@ int main(void) {
         test_xwing_hybrid_pq(ctx);
         test_c_api_parity(ctx);
         test_messaging_c_api(ctx);
+        test_sans_io_sessions_c_api(ctx);
 #if defined(_WIN32) || !defined(__EMSCRIPTEN__)
         test_concurrent_shared_ctx(ctx);
 #endif

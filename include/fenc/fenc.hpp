@@ -19,6 +19,7 @@
 #include <fenc/ports.hpp>
 #include <fenc/ratchet.hpp>
 #include <fenc/secret.hpp>
+#include <fenc/session.hpp>
 #include <fenc/types.hpp>
 #include <fenc/version.hpp>
 

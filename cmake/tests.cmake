@@ -67,6 +67,13 @@ if(FENC_WITH_SODIUM)
     target_link_libraries(test_messaging PRIVATE fenc::crypto_sodium)
     fenc_apply_cxx_flags(test_messaging)
     add_test(NAME test_messaging COMMAND test_messaging)
+
+    add_executable(test_session
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_session.cpp"
+    )
+    target_link_libraries(test_session PRIVATE fenc::crypto_sodium)
+    fenc_apply_cxx_flags(test_session)
+    add_test(NAME test_session COMMAND test_session)
 endif()
 
 # 7. Secondary C ABI smoke test (compiled as strict pure C11)

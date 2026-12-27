@@ -375,6 +375,54 @@ FENC_API uint64_t fenc_ratchet_step(const fenc_ratchet* ratchet);
 /** @brief Wipes and frees a ratchet created by @ref fenc_ratchet_create. Safe with NULL. */
 FENC_API void fenc_ratchet_destroy(fenc_ratchet* ratchet);
 
+/** @brief Progress counts and state flags returned by sans-I/O streaming sessions. */
+typedef struct fenc_session_progress {
+    size_t consumed;       /**< Input bytes consumed from caller's buffer. */
+    size_t produced;       /**< Output bytes written into caller's buffer. */
+    int needs_more_output; /**< Non-zero if internal output bytes still need to be drained. */
+    int done;              /**< Non-zero once `TAG_FINAL` has been emitted or verified. */
+} fenc_session_progress;
+
+/** @brief Opaque sans-I/O incremental encryption session handle. */
+typedef struct fenc_encrypt_session fenc_encrypt_session;
+
+/** @brief Opaque sans-I/O incremental decryption session handle. */
+typedef struct fenc_decrypt_session fenc_decrypt_session;
+
+/** @brief Allocates and initializes a sans-I/O incremental encryption session. */
+FENC_API fenc_error fenc_encrypt_session_create(fenc_ctx* ctx, const fenc_encrypt_opts* opts,
+                                                fenc_encrypt_session** out_session);
+
+/** @brief Feeds plaintext bytes and drains ciphertext into @p out_cipher. */
+FENC_API fenc_error fenc_encrypt_session_update(fenc_ctx* ctx, fenc_encrypt_session* session,
+                                                const uint8_t* in_plain, size_t in_len,
+                                                uint8_t* out_cipher, size_t out_cap,
+                                                fenc_session_progress* out_progress);
+
+/** @brief Flushes buffered plaintext and emits `TAG_FINAL` into @p out_cipher. */
+FENC_API fenc_error fenc_encrypt_session_finish(fenc_ctx* ctx, fenc_encrypt_session* session,
+                                                uint8_t* out_cipher, size_t out_cap,
+                                                fenc_session_progress* out_progress);
+
+/** @brief Wipes and frees an encryption session. Safe to call with NULL. */
+FENC_API void fenc_encrypt_session_destroy(fenc_encrypt_session* session);
+
+/** @brief Allocates and initializes a sans-I/O incremental decryption session. */
+FENC_API fenc_error fenc_decrypt_session_create(fenc_ctx* ctx, const fenc_decrypt_opts* opts,
+                                                fenc_decrypt_session** out_session);
+
+/** @brief Feeds ciphertext bytes and drains verified per-record plaintext into @p out_plain. */
+FENC_API fenc_error fenc_decrypt_session_update(fenc_ctx* ctx, fenc_decrypt_session* session,
+                                                const uint8_t* in_cipher, size_t in_len,
+                                                uint8_t* out_plain, size_t out_cap,
+                                                fenc_session_progress* out_progress);
+
+/** @brief Asserts that `TAG_FINAL` and the BLAKE2b-256 trailer were verified. */
+FENC_API fenc_error fenc_decrypt_session_finish(fenc_ctx* ctx, fenc_decrypt_session* session);
+
+/** @brief Wipes and frees a decryption session. Safe to call with NULL. */
+FENC_API void fenc_decrypt_session_destroy(fenc_decrypt_session* session);
+
 #ifdef __cplusplus
 }
 #endif

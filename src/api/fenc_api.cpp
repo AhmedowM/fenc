@@ -174,6 +174,16 @@ struct fenc_ctx {
     std::atomic<fenc::Error> last_error{fenc::Error::Ok};
 };
 
+struct fenc_encrypt_session {
+    fenc::AllocatorPort alloc{};
+    fenc::EncryptSession impl{};
+};
+
+struct fenc_decrypt_session {
+    fenc::AllocatorPort alloc{};
+    fenc::DecryptSession impl{};
+};
+
 namespace {
 
 void* c_alloc_trampoline(void* ctx, std::size_t size) noexcept {
@@ -936,6 +946,151 @@ void fenc_ratchet_destroy(fenc_ratchet* ratchet) {
     ratchet->~fenc_ratchet();
     if (alloc.free != nullptr) {
         alloc.free(alloc.ctx, ratchet, sizeof(fenc_ratchet));
+    }
+}
+
+fenc_error fenc_encrypt_session_create(fenc_ctx* ctx, const fenc_encrypt_opts* opts,
+                                       fenc_encrypt_session** out_session) {
+    if (ctx == nullptr || opts == nullptr || out_session == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    *out_session = nullptr;
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto sess = fenc::EncryptSession::create(engine, to_cpp_encrypt_opts(*opts));
+    if (!sess.has_value()) {
+        return record_error(ctx, sess.error());
+    }
+    void* mem = ctx->alloc.alloc(ctx->alloc.ctx, sizeof(fenc_encrypt_session));
+    if (mem == nullptr) {
+        return record_error(ctx, fenc::Error::NoMem);
+    }
+    auto* wrap = new (mem) fenc_encrypt_session{};
+    wrap->alloc = ctx->alloc;
+    wrap->impl = std::move(*sess);
+    *out_session = wrap;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+fenc_error fenc_encrypt_session_update(fenc_ctx* ctx, fenc_encrypt_session* session,
+                                       const uint8_t* in_plain, size_t in_len,
+                                       uint8_t* out_cipher, size_t out_cap,
+                                       fenc_session_progress* out_progress) {
+    if (ctx == nullptr || session == nullptr || out_progress == nullptr ||
+        (in_plain == nullptr && in_len > 0U) || (out_cipher == nullptr && out_cap > 0U)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    const std::span<const std::uint8_t> in_sp =
+        in_len == 0U ? std::span<const std::uint8_t>{}
+                     : std::span<const std::uint8_t>{in_plain, in_len};
+    const std::span<std::uint8_t> out_sp =
+        out_cap == 0U ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_cipher, out_cap};
+    auto prog = session->impl.update(in_sp, out_sp);
+    if (!prog.has_value()) {
+        return record_error(ctx, prog.error());
+    }
+    out_progress->consumed = prog->consumed;
+    out_progress->produced = prog->produced;
+    out_progress->needs_more_output = prog->needs_more_output ? 1 : 0;
+    out_progress->done = prog->done ? 1 : 0;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+fenc_error fenc_encrypt_session_finish(fenc_ctx* ctx, fenc_encrypt_session* session,
+                                       uint8_t* out_cipher, size_t out_cap,
+                                       fenc_session_progress* out_progress) {
+    if (ctx == nullptr || session == nullptr || out_progress == nullptr ||
+        (out_cipher == nullptr && out_cap > 0U)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    const std::span<std::uint8_t> out_sp =
+        out_cap == 0U ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_cipher, out_cap};
+    auto prog = session->impl.finish(out_sp);
+    if (!prog.has_value()) {
+        return record_error(ctx, prog.error());
+    }
+    out_progress->consumed = prog->consumed;
+    out_progress->produced = prog->produced;
+    out_progress->needs_more_output = prog->needs_more_output ? 1 : 0;
+    out_progress->done = prog->done ? 1 : 0;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+void fenc_encrypt_session_destroy(fenc_encrypt_session* session) {
+    if (session == nullptr) {
+        return;
+    }
+    const fenc::AllocatorPort alloc = session->alloc;
+    session->~fenc_encrypt_session();
+    if (alloc.free != nullptr) {
+        alloc.free(alloc.ctx, session, sizeof(fenc_encrypt_session));
+    }
+}
+
+fenc_error fenc_decrypt_session_create(fenc_ctx* ctx, const fenc_decrypt_opts* opts,
+                                       fenc_decrypt_session** out_session) {
+    if (ctx == nullptr || opts == nullptr || out_session == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    *out_session = nullptr;
+    const fenc::Engine engine{*ctx->crypto, ctx->alloc};
+    auto sess = fenc::DecryptSession::create(engine, to_cpp_decrypt_opts(*opts));
+    if (!sess.has_value()) {
+        return record_error(ctx, sess.error());
+    }
+    void* mem = ctx->alloc.alloc(ctx->alloc.ctx, sizeof(fenc_decrypt_session));
+    if (mem == nullptr) {
+        return record_error(ctx, fenc::Error::NoMem);
+    }
+    auto* wrap = new (mem) fenc_decrypt_session{};
+    wrap->alloc = ctx->alloc;
+    wrap->impl = std::move(*sess);
+    *out_session = wrap;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+fenc_error fenc_decrypt_session_update(fenc_ctx* ctx, fenc_decrypt_session* session,
+                                       const uint8_t* in_cipher, size_t in_len,
+                                       uint8_t* out_plain, size_t out_cap,
+                                       fenc_session_progress* out_progress) {
+    if (ctx == nullptr || session == nullptr || out_progress == nullptr ||
+        (in_cipher == nullptr && in_len > 0U) || (out_plain == nullptr && out_cap > 0U)) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    const std::span<const std::uint8_t> in_sp =
+        in_len == 0U ? std::span<const std::uint8_t>{}
+                     : std::span<const std::uint8_t>{in_cipher, in_len};
+    const std::span<std::uint8_t> out_sp =
+        out_cap == 0U ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_plain, out_cap};
+    auto prog = session->impl.update(in_sp, out_sp);
+    if (!prog.has_value()) {
+        return record_error(ctx, prog.error());
+    }
+    out_progress->consumed = prog->consumed;
+    out_progress->produced = prog->produced;
+    out_progress->needs_more_output = prog->needs_more_output ? 1 : 0;
+    out_progress->done = prog->done ? 1 : 0;
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+fenc_error fenc_decrypt_session_finish(fenc_ctx* ctx, fenc_decrypt_session* session) {
+    if (ctx == nullptr || session == nullptr) {
+        return record_error(ctx, fenc::Error::Usage);
+    }
+    auto st = session->impl.finish();
+    if (!st.has_value()) {
+        return record_error(ctx, st.error());
+    }
+    return record_error(ctx, fenc::Error::Ok);
+}
+
+void fenc_decrypt_session_destroy(fenc_decrypt_session* session) {
+    if (session == nullptr) {
+        return;
+    }
+    const fenc::AllocatorPort alloc = session->alloc;
+    session->~fenc_decrypt_session();
+    if (alloc.free != nullptr) {
+        alloc.free(alloc.ctx, session, sizeof(fenc_decrypt_session));
     }
 }
 

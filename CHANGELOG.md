@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-27
+
+### Added
+- **Sans-I/O incremental streaming sessions (`include/fenc/session.hpp`, `src/core/session.cpp`):** Added pure `fenc_core` push/pull state machines `EncryptSession` and `DecryptSession` (`update` / `finish` / `header_info`) with zero OS/I/O/thread dependencies for non-blocking integration with C++23 coroutines, Boost.Asio, libuv, Tokio/Rust FFI, WebAssembly `TransformStream`, and Swift `async/await`. Produces and consumes the exact `"FENC"` v1 wire format as `Engine::encrypt_stream` / `decrypt_stream`, with RAII `SecretBuffer` wiping on drop or failure.
+- **C11 ABI sans-I/O session handles (`include/fenc/fenc.h`, `src/api/fenc_api.cpp`):** Added `fenc_encrypt_session_*` and `fenc_decrypt_session_*` (`create` / `update` / `finish` / `destroy`) backed by `ctx->alloc`, plus `tools/amalgamate.py` inclusion.
+
 ## [0.22.0] - 2026-12-27
 
 ### Added
