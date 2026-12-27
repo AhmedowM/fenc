@@ -515,9 +515,9 @@ Result<std::size_t> decode_base64(std::string_view in,
     std::size_t oi = 0U;
     std::size_t i = 0U;
     const std::size_t n = in.size();
-    const std::size_t simd_limit = (pad > 0U) ? (n - 4U) : n;
 
 #if defined(FENC_ARMOR_X86)
+    const std::size_t simd_limit = (pad > 0U) ? (n - 4U) : n;
     const armor_detail::ArmorX86Caps& caps = armor_detail::armor_x86_caps();
     if (caps.avx2 && simd_limit >= 32U && out.size() >= 28U) {
         if (!armor_detail::decode_b64_avx2(in.data(), simd_limit, out.data(), out.size(), i, oi)) {
@@ -532,6 +532,7 @@ Result<std::size_t> decode_base64(std::string_view in,
         }
     }
 #elif defined(FENC_ARMOR_ARM64_NEON)
+    const std::size_t simd_limit = (pad > 0U) ? (n - 4U) : n;
     if (simd_limit >= 64U && out.size() >= 48U) {
         if (!armor_detail::decode_b64_neon(in.data(), simd_limit, out.data(), out.size(), i, oi)) {
             detail::fallback_secure_zero(out.first(oi));
