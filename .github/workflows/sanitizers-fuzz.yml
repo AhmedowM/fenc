@@ -88,10 +88,15 @@ jobs:
           PKG_CONFIG_PATH: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib/pkgconfig
           LD_LIBRARY_PATH: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib
         run: |
-          cmake --preset fuzz -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF
+          cmake --preset fuzz -DFENC_WITH_OPENSSL=OFF -DFENC_WITH_ZSTD=OFF -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_SEEKABLE=ON -DFENC_BUILD_ENVELOPE=ON
           cmake --build --preset fuzz
       - name: Run libFuzzer targets
         run: |
-          ./build/fuzz/fuzz_header  -runs=50000 -max_len=128
-          ./build/fuzz/fuzz_framing -runs=50000 -max_len=4096
-          ./build/fuzz/fuzz_stream  -runs=50000 -max_len=4096
+          ./build/fuzz/fuzz_header   -runs=50000 -max_len=128
+          ./build/fuzz/fuzz_framing  -runs=50000 -max_len=4096
+          ./build/fuzz/fuzz_stream   -runs=50000 -max_len=4096
+          ./build/fuzz/fuzz_session  -runs=50000 -max_len=4096
+          ./build/fuzz/fuzz_armor    -runs=50000 -max_len=1024
+          ./build/fuzz/fuzz_archive  -runs=50000 -max_len=4096
+          ./build/fuzz/fuzz_seekable -runs=50000 -max_len=4096
+          ./build/fuzz/fuzz_envelope -runs=50000 -max_len=4096
