@@ -586,7 +586,7 @@ int main(int argc, char** argv) {
 
     if (cmd == "sign" || cmd == "verify-sig") {
         const bool is_sign = (cmd == "sign");
-        bool embedded = false;
+        [[maybe_unused]] bool embedded = false;
         if (is_sign) {
             if (argc == 7 && std::string_view{argv[6]} == "--embedded") {
                 embedded = true;
