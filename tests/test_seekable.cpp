@@ -1,4 +1,5 @@
 #include <fenc/backend.hpp>
+#include <fenc/buffer.hpp>
 #include <fenc/seekable.hpp>
 
 #include <array>
@@ -140,6 +141,43 @@ void test_aead(const fenc::Engine& engine, fenc::AeadId aead) noexcept {
         std::vector<std::uint8_t> ext_pt(sz);
         auto ext_st = sc.decrypt_buffer(key, ext, ext_pt, 1U);
         check(!ext_st.has_value() && ext_st.error() == fenc::Error::Format);
+
+        // Streaming encrypt_stream / decrypt_stream + O(1) decrypt_chunk_at interop
+        struct VecWriter final : fenc::Writer {
+            std::vector<std::uint8_t> buf;
+            fenc::Status write(std::span<const std::uint8_t> s) noexcept override {
+                buf.insert(buf.end(), s.begin(), s.end());
+                return {};
+            }
+        };
+        fenc::SpanReader sr_in{plain};
+        VecWriter vw_ct{};
+        check(sc.encrypt_stream(key, aead, Chunk, sz, sr_in, vw_ct).has_value());
+        check(vw_ct.buf.size() == *ct_sz);
+
+        fenc::SpanReader sr_ct{vw_ct.buf};
+        VecWriter vw_pt{};
+        check(sc.decrypt_stream(key, sr_ct, vw_pt).has_value());
+        check(vw_pt.buf == plain);
+
+        auto read_at_fn = [](void* raw, std::uint64_t offset,
+                             std::span<std::uint8_t> dst) noexcept -> fenc::Status {
+            const auto* v = static_cast<const std::vector<std::uint8_t>*>(raw);
+            if (offset > v->size() || dst.size() > v->size() - static_cast<std::size_t>(offset)) {
+                return std::unexpected(fenc::Error::Format);
+            }
+            std::copy_n(v->begin() + static_cast<std::ptrdiff_t>(offset), dst.size(), dst.begin());
+            return {};
+        };
+        const std::uint64_t last_idx = n - 1U;
+        const std::size_t last_len = sz == 0U ? 0U : (sz - static_cast<std::size_t>(last_idx) * Chunk);
+        std::vector<std::uint8_t> last_out(last_len);
+        auto cat = sc.decrypt_chunk_at(key, read_at_fn, &vw_ct.buf, last_idx, last_out);
+        check(cat.has_value() && *cat == last_len);
+        if (last_len > 0U) {
+            check(std::equal(last_out.begin(), last_out.end(),
+                             plain.begin() + static_cast<std::ptrdiff_t>(last_idx * Chunk)));
+        }
     }
 }
 

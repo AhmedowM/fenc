@@ -201,8 +201,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Cache arm-none-eabi apt packages
+        uses: actions/cache@v6
+        with:
+          path: /var/cache/apt/archives
+          key: apt-arm-none-eabi-${{ runner.os }}
       - name: Install arm-none-eabi toolchain
-        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi libstdc++-arm-none-eabi-newlib
+        run: sudo apt-get update && sudo apt-get install -y --option=Dir::Cache::archives=/var/cache/apt/archives ninja-build gcc-arm-none-eabi libstdc++-arm-none-eabi-newlib
       - name: Cross-compile fenc_core (lite)
         run: |
           cmake --preset lite \

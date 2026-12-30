@@ -1,3 +1,4 @@
+#include <fenc/secret.hpp>
 #include <fenc/seekable.hpp>
 
 #include "../common/wire.hpp"
@@ -442,6 +443,171 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
         return std::unexpected(static_cast<Error>(err_code));
     }
     return plain_len;
+}
+
+Result<std::size_t> SeekableContainer::decrypt_chunk_at(
+    std::span<const std::uint8_t, limits::KeyBytes> key,
+    Status (*read_at)(void* ctx, std::uint64_t offset, std::span<std::uint8_t> dst) noexcept,
+    void* ctx, std::uint64_t chunk_index, std::span<std::uint8_t> out_plain
+) const noexcept {
+    if (read_at == nullptr) {
+        return std::unexpected(Error::Usage);
+    }
+    std::array<std::uint8_t, HeaderBytes> hdr{};
+    if (auto st = read_at(ctx, 0U, hdr); !st.has_value()) {
+        return std::unexpected(st.error());
+    }
+    auto info = inspect_header(hdr);
+    if (!info.has_value()) {
+        return std::unexpected(info.error());
+    }
+    const std::uint64_t n_chunks = chunk_count(info->total_plaintext_bytes, info->chunk_size);
+    if (chunk_index >= n_chunks) {
+        return std::unexpected(Error::Usage);
+    }
+    const std::uint64_t p_off = chunk_index * static_cast<std::uint64_t>(info->chunk_size);
+    const std::size_t p_len = static_cast<std::size_t>(
+        std::min<std::uint64_t>(info->chunk_size, info->total_plaintext_bytes - p_off));
+    if (out_plain.size() < p_len) {
+        return std::unexpected(Error::NoMem);
+    }
+    const std::uint64_t stride =
+        static_cast<std::uint64_t>(info->chunk_size) + ChunkOverheadBytes;
+    const std::uint64_t c_off = HeaderBytes + chunk_index * stride;
+    const std::size_t slot_len = p_len + ChunkOverheadBytes;
+
+    const auto alloc = engine_.allocator();
+    auto slot_buf = SecretBuffer::create(slot_len, alloc);
+    if (!slot_buf.has_value()) {
+        return std::unexpected(slot_buf.error());
+    }
+    if (auto st = read_at(ctx, c_off, slot_buf->span()); !st.has_value()) {
+        return std::unexpected(st.error());
+    }
+    return decrypt_one_chunk(engine_.crypto(), alloc, info->aead_id, key, hdr, chunk_index,
+                             slot_buf->span(), out_plain.first(p_len));
+}
+
+Status SeekableContainer::encrypt_stream(
+    std::span<const std::uint8_t, limits::KeyBytes> key,
+    AeadId aead,
+    std::uint32_t chunk_size,
+    std::uint64_t total_plaintext_bytes,
+    Reader& reader,
+    Writer& writer
+) const noexcept {
+    if (chunk_size < limits::MinChunkSize || chunk_size > limits::MaxChunkSize) {
+        return std::unexpected(Error::Usage);
+    }
+    if (aead != AeadId::XChaCha20Poly1305 && aead != AeadId::Aes256Gcm) {
+        return std::unexpected(Error::Unsupported);
+    }
+    std::array<std::uint8_t, HeaderBytes> hdr{};
+    std::copy(Magic.begin(), Magic.end(), hdr.begin() + OffMagic);
+    hdr[OffVersion] = FormatVersion;
+    hdr[OffAeadId] = static_cast<std::uint8_t>(aead);
+    put_u32_le(std::span<std::uint8_t, 4>{hdr.data() + OffChunkSize, 4U}, chunk_size);
+    put_u64_le(std::span<std::uint8_t, 8>{hdr.data() + OffTotalLen, 8U}, total_plaintext_bytes);
+    if (auto st = writer.write(hdr); !st.has_value()) {
+        return st;
+    }
+
+    const auto alloc = engine_.allocator();
+    auto plain_buf = SecretBuffer::create(chunk_size, alloc);
+    auto slot_buf = SecretBuffer::create(static_cast<std::size_t>(chunk_size) + ChunkOverheadBytes,
+                                         alloc);
+    if (!plain_buf.has_value() || !slot_buf.has_value()) {
+        return std::unexpected(Error::NoMem);
+    }
+
+    const std::uint64_t n_chunks = chunk_count(total_plaintext_bytes, chunk_size);
+    std::uint64_t remaining = total_plaintext_bytes;
+    for (std::uint64_t idx = 0U; idx < n_chunks; ++idx) {
+        const std::size_t expect = static_cast<std::size_t>(
+            std::min<std::uint64_t>(chunk_size, remaining));
+        if (expect > 0U) {
+            if (auto st = wire::read_exact(reader, plain_buf->span().first(expect));
+                !st.has_value()) {
+                return st;
+            }
+        }
+        const std::size_t slot_len = expect + ChunkOverheadBytes;
+        if (auto st = encrypt_one_chunk(engine_.crypto(), alloc, aead, key, hdr, idx,
+                                        plain_buf->span().first(expect),
+                                        slot_buf->span().first(slot_len));
+            !st.has_value()) {
+            return st;
+        }
+        if (auto st = writer.write(slot_buf->span().first(slot_len)); !st.has_value()) {
+            return st;
+        }
+        remaining -= expect;
+    }
+    std::uint8_t extra = 0U;
+    auto tail = reader.read(std::span<std::uint8_t>{&extra, 1U});
+    if (!tail.has_value()) {
+        return std::unexpected(tail.error());
+    }
+    if (*tail != 0U) {
+        return std::unexpected(Error::Format);
+    }
+    return {};
+}
+
+Status SeekableContainer::decrypt_stream(
+    std::span<const std::uint8_t, limits::KeyBytes> key,
+    Reader& reader,
+    Writer& writer
+) const noexcept {
+    std::array<std::uint8_t, HeaderBytes> hdr{};
+    if (auto st = wire::read_exact(reader, hdr); !st.has_value()) {
+        return st;
+    }
+    auto info = inspect_header(hdr);
+    if (!info.has_value()) {
+        return std::unexpected(info.error());
+    }
+
+    const auto alloc = engine_.allocator();
+    auto plain_buf = SecretBuffer::create(info->chunk_size, alloc);
+    auto slot_buf = SecretBuffer::create(
+        static_cast<std::size_t>(info->chunk_size) + ChunkOverheadBytes, alloc);
+    if (!plain_buf.has_value() || !slot_buf.has_value()) {
+        return std::unexpected(Error::NoMem);
+    }
+
+    const std::uint64_t n_chunks = chunk_count(info->total_plaintext_bytes, info->chunk_size);
+    std::uint64_t remaining = info->total_plaintext_bytes;
+    for (std::uint64_t idx = 0U; idx < n_chunks; ++idx) {
+        const std::size_t p_len = static_cast<std::size_t>(
+            std::min<std::uint64_t>(info->chunk_size, remaining));
+        const std::size_t slot_len = p_len + ChunkOverheadBytes;
+        if (auto st = wire::read_exact(reader, slot_buf->span().first(slot_len));
+            !st.has_value()) {
+            return st;
+        }
+        auto got = decrypt_one_chunk(engine_.crypto(), alloc, info->aead_id, key, hdr, idx,
+                                     slot_buf->span().first(slot_len),
+                                     plain_buf->span().first(p_len));
+        if (!got.has_value()) {
+            return std::unexpected(got.error());
+        }
+        if (*got > 0U) {
+            if (auto st = writer.write(plain_buf->span().first(*got)); !st.has_value()) {
+                return st;
+            }
+        }
+        remaining -= p_len;
+    }
+    std::uint8_t extra = 0U;
+    auto tail = reader.read(std::span<std::uint8_t>{&extra, 1U});
+    if (!tail.has_value()) {
+        return std::unexpected(tail.error());
+    }
+    if (*tail != 0U) {
+        return std::unexpected(Error::Format);
+    }
+    return {};
 }
 
 } // namespace fenc::seekable

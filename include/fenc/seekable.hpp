@@ -130,6 +130,35 @@ class SeekableContainer {
                   std::span<const std::uint8_t> container, std::uint64_t chunk_index,
                   std::span<std::uint8_t> out_plain) const noexcept;
 
+    /**
+     * @brief Decrypts a single chunk @p chunk_index in O(1) using a caller-supplied random-access
+     *        callback (e.g. `pread`/`SetFilePointerEx` or HTTP range requests), avoiding loading
+     *        multi-GB `"FSK2"` containers into memory.
+     * @param read_at Callback reading @p dst.size() bytes starting at byte offset @p offset.
+     * @param ctx Opaque caller context forwarded to @p read_at.
+     * @return Exact plaintext bytes written for @p chunk_index, or @ref Error::Auth on tamper.
+     */
+    [[nodiscard]] Result<std::size_t> decrypt_chunk_at(
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        Status (*read_at)(void* ctx, std::uint64_t offset, std::span<std::uint8_t> dst) noexcept,
+        void* ctx, std::uint64_t chunk_index, std::span<std::uint8_t> out_plain) const noexcept;
+
+    /**
+     * @brief Streams @p total_plaintext_bytes from @p reader into @p writer in `"FSK2"` v1 format
+     *        using constant `O(chunk_size)` memory (zero buffering of whole files).
+     */
+    [[nodiscard]] Status encrypt_stream(std::span<const std::uint8_t, limits::KeyBytes> key,
+                                        AeadId aead, std::uint32_t chunk_size,
+                                        std::uint64_t total_plaintext_bytes, Reader& reader,
+                                        Writer& writer) const noexcept;
+
+    /**
+     * @brief Streams an entire `"FSK2"` v1 container from @p reader into @p writer using constant
+     *        `O(chunk_size)` memory, rejecting truncation and trailing bytes.
+     */
+    [[nodiscard]] Status decrypt_stream(std::span<const std::uint8_t, limits::KeyBytes> key,
+                                        Reader& reader, Writer& writer) const noexcept;
+
   private:
     const Engine& engine_;
     ExecutorPort executor_{};
