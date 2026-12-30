@@ -320,8 +320,10 @@ jobs:
         run: |
           cmake --preset wasm
           cmake --build --preset wasm
-      - name: Syntax-check WASM ESM wrapper
-        run: node --check bindings/wasm/index.mjs
+      - name: Syntax-check & runtime-test WASM ESM wrapper
+        run: |
+          node --check bindings/wasm/index.mjs
+          node bindings/wasm/test.mjs
 
   amalgamation:
     name: Amalgamation (lite + full syntax check)

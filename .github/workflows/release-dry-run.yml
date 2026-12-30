@@ -325,11 +325,27 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Generate SHA256SUMS.txt
+      - name: Generate SHA256SUMS.txt & SBOM.spdx.json
         run: |
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          VER="dryrun-${GITHUB_SHA::8}"
+          cat > SBOM.spdx.json <<EOF
+          {
+            "spdxVersion": "SPDX-2.3",
+            "dataLicense": "CC0-1.0",
+            "SPDXID": "SPDXRef-DOCUMENT",
+            "name": "fenc-${VER}",
+            "documentNamespace": "https://github.com/AhmedowM/fenc/actions/runs/${GITHUB_RUN_ID}",
+            "packages": [
+              { "name": "fenc", "SPDXID": "SPDXRef-fenc", "versionInfo": "${VER}", "licenseConcluded": "MIT" },
+              { "name": "libsodium", "SPDXID": "SPDXRef-libsodium", "versionInfo": "${LIBSODIUM_VERSION}", "licenseConcluded": "ISC" },
+              { "name": "openssl", "SPDXID": "SPDXRef-openssl", "versionInfo": "${OPENSSL_VERSION}", "licenseConcluded": "Apache-2.0" },
+              { "name": "zstd", "SPDXID": "SPDXRef-zstd", "versionInfo": "1.6.0", "licenseConcluded": "BSD-3-Clause" }
+            ]
+          }
+          EOF
       - uses: actions/upload-artifact@v7
         with:
           name: release-dry-run-bundle

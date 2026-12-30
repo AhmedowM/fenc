@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-30
+
+### Added
+- **Extended fuzzing & cross-API interop (`fuzz/`, `tests/test_interop.cpp`, `.github/workflows/sanitizers-fuzz.yml`):** Added 5 new fuzz targets (`fuzz_session`, `fuzz_armor`, `fuzz_archive`, `fuzz_seekable`, `fuzz_envelope`) sharing `fuzz/fuzz_crypto.hpp`, plus `test_interop` verifying byte-identical round-trips across `Engine`, `EncryptSession`/`DecryptSession`, `FileEngine` sync/pipelined, and the C11 ABI.
+- **Streaming & O(1) random-access `"FSK2"` (`include/fenc/seekable.hpp`, `src/seekable/seekable.cpp`):** Added `SeekableContainer::encrypt_stream()`, `decrypt_stream()` (`O(chunk_size)` memory), and `decrypt_chunk_at()` (callback-driven O(1) chunk decryption for multi-GB files).
+- **CLI parity (`src/cli/main.cpp`, `tests/test_cli_e2e.cmake`):** Added `--json` output on `info`, `verify`, and `seekable info`, plus `fenc seekable decrypt-chunk <input> <output> --key-file <k> --chunk <index>`.
+- **WASM runtime test (`bindings/wasm/test.mjs`, `.github/workflows/ci.yml`):** Added a Node.js runtime harness verifying `index.mjs` struct offsets, malloc/free balance, and round-trip APIs on every CI run.
+- **Supply-chain hardening (`.github/workflows/release.yml`, `release-dry-run.yml`, `ci.yml`):** Added `SBOM.spdx.json` generation, `actions/attest-build-provenance@v2`, and `apt` archive caching for the Embedded ARM Cortex-M4 CI job.
+
 ## [0.25.0] - 2026-12-27
 
 ### Changed

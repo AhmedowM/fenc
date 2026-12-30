@@ -68,8 +68,8 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc --version | -V\n"
         "  fenc --help | -h\n"
         "  fenc selftest\n"
-        "  fenc info <archive>\n"
-        "  fenc verify <archive> [--key-file <path>] [--mfa] [--max-mem-kib <n>]\n"
+        "  fenc info <archive> [--json]\n"
+        "  fenc verify <archive> [--key-file <path>] [--mfa] [--max-mem-kib <n>] [--json]\n"
         "  fenc encrypt <input> <output> [--key-file <path>] [--mfa] [--chunk-size <bytes>]\n"
         "                                [--aead xchacha20|aes256gcm] [--compress none|zstd]\n"
         "                                [--workers <n>] [--pipelined]\n"
@@ -89,7 +89,8 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc ecc reconstruct <data-shards> <parity-shards> <output> <shard-prefix> [--workers <n>]\n"
         "  fenc seekable encrypt <input> <output> --key-file <k> [--aead xchacha20|aes256gcm] [--chunk-size <n>] [--threads <n>]\n"
         "  fenc seekable decrypt <input> <output> --key-file <k> [--threads <n>]\n"
-        "  fenc seekable info <input>\n"
+        "  fenc seekable decrypt-chunk <input> <output> --key-file <k> --chunk <index>\n"
+        "  fenc seekable info <input> [--json]\n"
         "\n"
         "Passwords are never accepted on argv or via environment variables.\n",
         out
@@ -186,6 +187,7 @@ struct ParsedFlags {
     std::string_view key_file;
     bool mfa = false;
     bool pipelined = false;
+    bool json = false;
     std::uint32_t workers = 0U;
     std::uint32_t max_mem_kib = 0U;
     std::uint32_t chunk_size = fenc::limits::DefaultChunkSize;
@@ -333,6 +335,8 @@ bool parse_flags(
             out.mfa = true;
         } else if (flag == "--pipelined") {
             out.pipelined = true;
+        } else if (flag == "--json") {
+            out.json = true;
         } else if (allow_encrypt_flags && flag == "--workers" && i + 1 < argc) {
             if (!parse_u32(argv[++i], out.workers)) {
                 err_label = "invalid --workers";
@@ -421,13 +425,30 @@ int cmd_selftest(fenc::CryptoPort& crypto, fenc::AllocatorPort alloc) noexcept {
     return 0;
 }
 
-int cmd_info(std::string_view path) noexcept {
+int cmd_info(std::string_view path, bool json) noexcept {
     auto info = fenc::io::FileEngine::inspect(path);
     if (!info.has_value()) {
         return print_err("info", info.error());
     }
     const char* aead_name = info->aead_id == fenc::AeadId::Aes256Gcm ? "aes256gcm" : "xchacha20";
     const char* comp_name = info->compression_id == fenc::CompressionId::Zstd ? "zstd" : "none";
+    if (json) {
+        std::printf("{\"format\":\"FENC\",\"version\":%u,\"payload_mode\":%u,\"key_mode\":%u,"
+                    "\"aead_id\":%u,\"aead\":\"%s\",\"compression_id\":%u,\"compression\":\"%s\","
+                    "\"signature_id\":%u,\"chunk_size\":%u,\"kdf_mem_kib\":%u,"
+                    "\"kdf_iterations\":%u,\"kdf_parallel\":%u}\n",
+                    static_cast<unsigned>(info->version),
+                    static_cast<unsigned>(info->payload_mode),
+                    static_cast<unsigned>(info->key_mode),
+                    static_cast<unsigned>(info->aead_id), aead_name,
+                    static_cast<unsigned>(info->compression_id), comp_name,
+                    static_cast<unsigned>(info->signature_id),
+                    static_cast<unsigned>(info->chunk_size),
+                    static_cast<unsigned>(info->kdf.mem_kib),
+                    static_cast<unsigned>(info->kdf.iterations),
+                    static_cast<unsigned>(info->kdf.parallelism));
+        return 0;
+    }
     std::printf("version:        %u\n", static_cast<unsigned>(info->version));
     std::printf("payload_mode:   %u\n", static_cast<unsigned>(info->payload_mode));
     std::printf("key_mode:       %u\n", static_cast<unsigned>(info->key_mode));
@@ -463,11 +484,14 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (cmd == "info") {
+        if (argc == 4 && std::string_view{argv[3]} == "--json") {
+            return cmd_info(argv[2], true);
+        }
         if (argc != 3) {
             print_usage(stderr);
             return 2;
         }
-        return cmd_info(argv[2]);
+        return cmd_info(argv[2], false);
     }
 
     auto crypto = fenc::Backend::get_default();
@@ -1053,7 +1077,8 @@ int main(int argc, char** argv) {
         const std::string_view sub{argv[2]};
 #if defined(FENC_CLI_HAS_SEEKABLE)
         if (sub == "info") {
-            if (argc != 4) {
+            const bool want_json = (argc == 5 && std::string_view{argv[4]} == "--json");
+            if (argc != 4 && !want_json) {
                 print_usage(stderr);
                 return 2;
             }
@@ -1086,12 +1111,107 @@ int main(int argc, char** argv) {
             }
             const char* aead_name =
                 info->aead_id == fenc::AeadId::Aes256Gcm ? "aes256gcm" : "xchacha20";
+            if (want_json) {
+                std::printf("{\"format\":\"FSK2\",\"version\":%u,\"aead_id\":%u,\"aead\":\"%s\","
+                            "\"chunk_size\":%u,\"plaintext_size\":%llu}\n",
+                            static_cast<unsigned>(info->version),
+                            static_cast<unsigned>(info->aead_id), aead_name,
+                            static_cast<unsigned>(info->chunk_size),
+                            static_cast<unsigned long long>(info->total_plaintext_bytes));
+                return 0;
+            }
             std::printf("format:         FSK2\n");
             std::printf("version:        %u\n", static_cast<unsigned>(info->version));
             std::printf("aead_id:        %u (%s)\n", static_cast<unsigned>(info->aead_id), aead_name);
             std::printf("chunk_size:     %u\n", static_cast<unsigned>(info->chunk_size));
             std::printf("plaintext_size: %llu\n",
                         static_cast<unsigned long long>(info->total_plaintext_bytes));
+            return 0;
+        }
+        if (sub == "decrypt-chunk" && argc >= 7) {
+            const std::string_view src_path{argv[3]};
+            const std::string_view dst_path{argv[4]};
+            std::string_view key_file;
+            std::uint32_t chunk_idx = 0U;
+            bool has_chunk = false;
+            for (int i = 5; i < argc; ++i) {
+                const std::string_view fl{argv[i]};
+                if (fl == "--key-file" && i + 1 < argc) {
+                    key_file = argv[++i];
+                } else if (fl == "--chunk" && i + 1 < argc) {
+                    if (!parse_u32(argv[++i], chunk_idx)) {
+                        return print_err("seekable --chunk", fenc::Error::Usage);
+                    }
+                    has_chunk = true;
+                } else {
+                    print_usage(stderr);
+                    return 2;
+                }
+            }
+            if (key_file.empty() || !has_chunk) {
+                return print_err("seekable decrypt-chunk", fenc::Error::Usage);
+            }
+            std::size_t key_len = 0U;
+            auto key_buf = fenc::cli::read_key_file(
+                key_file, fenc::limits::KeyBytes, **crypto, alloc, key_len);
+            if (!key_buf.has_value() || key_len != fenc::limits::KeyBytes) {
+                return print_err("seekable key",
+                                 key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
+            }
+            std::string sp{src_path};
+            std::FILE* f = nullptr;
+#ifdef _MSC_VER
+            if (fopen_s(&f, sp.c_str(), "rb") != 0 || f == nullptr) {
+                return print_err("seekable open", fenc::Error::Io);
+            }
+#else
+            f = std::fopen(sp.c_str(), "rb");
+            if (f == nullptr) {
+                return print_err("seekable open", fenc::Error::Io);
+            }
+#endif
+            auto read_at = [](void* raw, std::uint64_t offset,
+                              std::span<std::uint8_t> dst) noexcept -> fenc::Status {
+                auto* fp = static_cast<std::FILE*>(raw);
+#ifdef _MSC_VER
+                if (_fseeki64(fp, static_cast<__int64>(offset), SEEK_SET) != 0) {
+                    return std::unexpected(fenc::Error::Io);
+                }
+#else
+                if (fseeko(fp, static_cast<off_t>(offset), SEEK_SET) != 0) {
+                    return std::unexpected(fenc::Error::Io);
+                }
+#endif
+                if (!dst.empty() && std::fread(dst.data(), 1U, dst.size(), fp) != dst.size()) {
+                    return std::unexpected(fenc::Error::Format);
+                }
+                return {};
+            };
+            std::array<std::uint8_t, fenc::seekable::HeaderBytes> hdr{};
+            if (auto st = read_at(f, 0U, hdr); !st.has_value()) {
+                std::fclose(f);
+                return print_err("seekable header", st.error());
+            }
+            auto info = fenc::seekable::SeekableContainer::inspect_header(hdr);
+            if (!info.has_value()) {
+                std::fclose(f);
+                return print_err("seekable header", info.error());
+            }
+            std::vector<std::uint8_t> chunk_pt(info->chunk_size);
+            const fenc::Engine engine{**crypto, alloc};
+            const fenc::seekable::SeekableContainer sc{engine};
+            const auto key_span = std::span<const std::uint8_t, fenc::limits::KeyBytes>{
+                key_buf->data(), fenc::limits::KeyBytes};
+            auto got = sc.decrypt_chunk_at(key_span, read_at, f, chunk_idx, chunk_pt);
+            std::fclose(f);
+            if (!got.has_value()) {
+                return print_err("seekable decrypt-chunk", got.error());
+            }
+            if (auto st = write_bytes_new(dst_path,
+                                          std::span<const std::uint8_t>{chunk_pt.data(), *got});
+                !st.has_value()) {
+                return print_err("seekable write", st.error());
+            }
             return 0;
         }
         if ((sub == "encrypt" || sub == "decrypt") && argc >= 7) {
@@ -1503,7 +1623,11 @@ int main(int argc, char** argv) {
             if (!st.has_value()) {
                 return print_err("verify", st.error());
             }
-            std::puts("verify: ok");
+            if (flags.json) {
+                std::puts("{\"ok\":true,\"verified\":true}");
+            } else {
+                std::puts("verify: ok");
+            }
             return 0;
         }
 
