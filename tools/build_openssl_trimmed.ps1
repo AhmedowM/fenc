@@ -74,4 +74,7 @@ try {
 }
 
 Write-Host "Installed trimmed OpenSSL $Version ($Arch) to: $Prefix"
+Get-ChildItem -Path "$Prefix\bin\libcrypto-*.dll" -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-Host ("  {0}: {1:N0} bytes ({2:N2} MiB)" -f $_.Name, $_.Length, ($_.Length / 1MB))
+}
 Write-Host "Configure fenc with: -DOPENSSL_ROOT_DIR=`"$Prefix`""

@@ -71,7 +71,14 @@ if(WIN32 AND DEFINED _VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
         )
     endif()
     if(FENC_WITH_OPENSSL)
-        file(GLOB _fenc_openssl_dlls "${_fenc_vcpkg_bin}/libcrypto-*.dll")
+        set(_fenc_openssl_dlls "")
+        if(DEFINED OPENSSL_ROOT_DIR AND NOT OPENSSL_ROOT_DIR STREQUAL ""
+           AND EXISTS "${OPENSSL_ROOT_DIR}/bin")
+            file(GLOB _fenc_openssl_dlls "${OPENSSL_ROOT_DIR}/bin/libcrypto-*.dll")
+        endif()
+        if(NOT _fenc_openssl_dlls)
+            file(GLOB _fenc_openssl_dlls "${_fenc_vcpkg_bin}/libcrypto-*.dll")
+        endif()
         if(_fenc_openssl_dlls)
             install(FILES ${_fenc_openssl_dlls}
                 DESTINATION "${CMAKE_INSTALL_BINDIR}"

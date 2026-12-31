@@ -173,15 +173,44 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C $root checkout --force $baseline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Cache trimmed OpenSSL ${{ env.OPENSSL_VERSION }}
+        id: cache-openssl-win
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-3.5-trimmed
+          key: openssl-${{ env.OPENSSL_VERSION }}-minimal-windows-${{ matrix.arch }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: steps.cache-openssl-win.outputs.cache-hit != 'true'
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build trimmed OpenSSL ${{ env.OPENSSL_VERSION }} (no-ssl/no-tls/no-deprecated/no-legacy)
+        if: steps.cache-openssl-win.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command perl -ErrorAction SilentlyContinue)) {
+            choco install strawberryperl -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:Path = "C:\Strawberry\perl\bin;$env:Path"
+          }
+          if ("${{ matrix.arch }}" -eq "x64" -and -not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:Path = "C:\Program Files\NASM;$env:Path"
+          }
+          .\tools\build_openssl_trimmed.ps1 -Version $env:OPENSSL_VERSION -Arch "${{ matrix.arch }}" `
+            -Prefix "${{ runner.temp }}/openssl-3.5-trimmed" -Sha256 $env:OPENSSL_SHA256
       - name: Configure, build, test & install
         shell: pwsh
         env:
           VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/vcpkg-archives,readwrite
         run: |
+          $ossl = "${{ runner.temp }}/openssl-3.5-trimmed"
+          $env:Path = "$ossl\bin;$env:Path"
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           $prefix = "${{ runner.temp }}/fenc-install"
           cmake -B build -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$vcpkg" `
-            -DVCPKG_MANIFEST_FEATURES="openssl;zstd" `
+            -DVCPKG_MANIFEST_FEATURES="zstd" `
+            -DOPENSSL_ROOT_DIR="$ossl" `
             -DFENC_WITH_SODIUM=ON -DFENC_BUILD_C_API=ON -DFENC_BUILD_SHARED_C_API=ON `
             -DFENC_BUILD_FS=ON -DFENC_BUILD_ARCHIVE=ON -DFENC_BUILD_ENVELOPE=ON `
             -DFENC_WITH_OPENSSL=ON -DFENC_WITH_ZSTD=ON `
@@ -194,19 +223,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --install build --config Release --prefix "$prefix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem "$prefix\bin\*.dll" | Select-Object Name,Length
       - name: Build & run downstream examples
         shell: pwsh
         run: |
+          $ossl = "${{ runner.temp }}/openssl-3.5-trimmed"
           $vcpkg = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           $prefix = "${{ runner.temp }}/fenc-install"
           $vcpkgInstalled = "$PWD/build/vcpkg_installed"
           cmake -S examples -B "${{ runner.temp }}/fenc-examples" -A ${{ matrix.cmake_arch }} `
             -DCMAKE_TOOLCHAIN_FILE="$vcpkg" -DVCPKG_INSTALLED_DIR="$vcpkgInstalled" `
-            -DVCPKG_MANIFEST_MODE=OFF -DCMAKE_PREFIX_PATH="$prefix"
+            -DVCPKG_MANIFEST_MODE=OFF -DOPENSSL_ROOT_DIR="$ossl" -DCMAKE_PREFIX_PATH="$prefix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build "${{ runner.temp }}/fenc-examples" --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:PATH = "$prefix/bin;$vcpkgInstalled/${{ matrix.triplet }}/bin;$env:PATH"
+          $env:PATH = "$prefix/bin;$ossl/bin;$vcpkgInstalled/${{ matrix.triplet }}/bin;$env:PATH"
           ctest --test-dir "${{ runner.temp }}/fenc-examples" -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
