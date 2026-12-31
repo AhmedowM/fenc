@@ -137,8 +137,11 @@ void test_aead(const fenc::Engine& engine, fenc::AeadId aead) noexcept {
             check(dec_ex.has_value() && *dec_ex == sz && pt_exec == plain);
             check(dispatched == 2U * static_cast<std::size_t>(n));
         }
-        auto ext = ct;
-        ext.push_back(0x00U);
+        std::vector<std::uint8_t> ext(ct.size() + 1U);
+        if (!ct.empty()) {
+            std::memcpy(ext.data(), ct.data(), ct.size());
+        }
+        ext.back() = 0x00U;
         std::vector<std::uint8_t> ext_pt(sz);
         auto ext_st = sc.decrypt_buffer(key, ext, ext_pt, 1U);
         check(!ext_st.has_value() && ext_st.error() == fenc::Error::Format);
