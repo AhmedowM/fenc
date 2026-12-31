@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <span>
 #include <vector>
@@ -40,7 +41,12 @@ int main() {
             data[i] = static_cast<std::uint8_t>(i * 7U + 3U);
         }
         std::array<std::uint8_t, 2 * 64> parity{};
-        fenc::ecc::ReedSolomon rs(4U, 2U, fenc::default_allocator());
+        fenc::AllocatorPort alloc{
+            [](void*, std::size_t n) noexcept -> void* { return std::malloc(n); },
+            [](void*, void* p, std::size_t) noexcept { std::free(p); },
+            nullptr,
+        };
+        fenc::ecc::ReedSolomon rs(4U, 2U, alloc);
         auto st = rs.encode(64U, data, parity);
         if (!st)
             return fail("ReedSolomon::encode");
