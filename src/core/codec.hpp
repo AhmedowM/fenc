@@ -14,8 +14,7 @@ namespace fenc::codec {
 [[nodiscard]] constexpr std::uint16_t read_u16_le(std::span<const std::uint8_t, 2> src) noexcept {
     return static_cast<std::uint16_t>(
         static_cast<std::uint16_t>(src[0]) |
-        static_cast<std::uint16_t>(static_cast<std::uint16_t>(src[1]) << 8U)
-    );
+        static_cast<std::uint16_t>(static_cast<std::uint16_t>(src[1]) << 8U));
 }
 
 constexpr void write_u16_le(std::span<std::uint8_t, 2> dst, std::uint16_t value) noexcept {
@@ -24,8 +23,7 @@ constexpr void write_u16_le(std::span<std::uint8_t, 2> dst, std::uint16_t value)
 }
 
 [[nodiscard]] constexpr std::uint32_t read_u32_le(std::span<const std::uint8_t, 4> src) noexcept {
-    return static_cast<std::uint32_t>(src[0]) |
-           (static_cast<std::uint32_t>(src[1]) << 8U) |
+    return static_cast<std::uint32_t>(src[0]) | (static_cast<std::uint32_t>(src[1]) << 8U) |
            (static_cast<std::uint32_t>(src[2]) << 16U) |
            (static_cast<std::uint32_t>(src[3]) << 24U);
 }
@@ -38,8 +36,7 @@ constexpr void write_u32_le(std::span<std::uint8_t, 4> dst, std::uint32_t value)
 }
 
 [[nodiscard]] constexpr std::uint64_t read_u64_le(std::span<const std::uint8_t, 8> src) noexcept {
-    return static_cast<std::uint64_t>(src[0]) |
-           (static_cast<std::uint64_t>(src[1]) << 8U) |
+    return static_cast<std::uint64_t>(src[0]) | (static_cast<std::uint64_t>(src[1]) << 8U) |
            (static_cast<std::uint64_t>(src[2]) << 16U) |
            (static_cast<std::uint64_t>(src[3]) << 24U) |
            (static_cast<std::uint64_t>(src[4]) << 32U) |
@@ -59,11 +56,7 @@ constexpr void write_u64_le(std::span<std::uint8_t, 8> dst, std::uint64_t value)
     dst[7] = static_cast<std::uint8_t>((value >> 56U) & 0xFFU);
 }
 
-[[nodiscard]] constexpr bool checked_add(
-    std::size_t a,
-    std::size_t b,
-    std::size_t& out
-) noexcept {
+[[nodiscard]] constexpr bool checked_add(std::size_t a, std::size_t b, std::size_t& out) noexcept {
     if (b > std::numeric_limits<std::size_t>::max() - a) {
         return false;
     }
@@ -73,10 +66,8 @@ constexpr void write_u64_le(std::span<std::uint8_t, 8> dst, std::uint64_t value)
 
 // Reads exactly dst.size() bytes unless EOF is hit.
 // Returns total bytes read; if < dst.size(), EOF occurred before filling dst.
-[[nodiscard]] inline Result<std::size_t> read_up_to(
-    Reader& reader,
-    std::span<std::uint8_t> dst
-) noexcept {
+[[nodiscard]] inline Result<std::size_t> read_up_to(Reader& reader,
+                                                    std::span<std::uint8_t> dst) noexcept {
     std::size_t total = 0;
     while (total < dst.size()) {
         auto got = reader.read(dst.subspan(total));

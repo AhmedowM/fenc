@@ -62,7 +62,8 @@ class EncryptSession {
                                                        const EncryptOptions& opts) noexcept;
 
     /**
-     * @brief Feeds up to `in_plain.size()` plaintext bytes and drains ciphertext into @p out_cipher.
+     * @brief Feeds up to `in_plain.size()` plaintext bytes and drains ciphertext into @p
+     * out_cipher.
      * @param in_plain Input plaintext slice (may be empty to drain buffered ciphertext).
      * @param out_cipher Destination ciphertext slice (may be arbitrarily small).
      * @return Progress counters and status flags, or an error if the session is finalized/failed.
@@ -181,9 +182,9 @@ class DecryptSession {
 
     void fail_and_wipe() noexcept;
     void wipe_credentials() noexcept;
-    [[nodiscard]] Status init_crypto_from_key(std::span<const std::uint8_t, limits::KeyBytes> key,
-                                              std::span<const std::uint8_t, limits::StreamHeaderBytes>
-                                                  stream_hdr) noexcept;
+    [[nodiscard]] Status init_crypto_from_key(
+        std::span<const std::uint8_t, limits::KeyBytes> key,
+        std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_hdr) noexcept;
     [[nodiscard]] Status process_header() noexcept;
     [[nodiscard]] Status process_kem_ct() noexcept;
     [[nodiscard]] Status process_record_body() noexcept;

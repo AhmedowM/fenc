@@ -138,8 +138,7 @@ struct HandleDeleterCtx {
     std::size_t alloc_size = 0U;
 };
 
-template <typename Impl, typename Base>
-void destroy_handle(void* raw_ctx, Base* obj) noexcept {
+template <typename Impl, typename Base> void destroy_handle(void* raw_ctx, Base* obj) noexcept {
     auto* del_ctx = static_cast<HandleDeleterCtx*>(raw_ctx);
     const AllocatorPort alloc = del_ctx->alloc;
     void* base_ptr = del_ctx->base_ptr;
@@ -269,8 +268,7 @@ class OpenSslGcmEncryptor final : public StreamEncryptor {
             return std::unexpected(Error::NoMem);
         }
         const EVP_CIPHER* cipher = cached_aes256_gcm();
-        if (cipher == nullptr ||
-            EVP_EncryptInit_ex(ctx_, cipher, nullptr, nullptr, nullptr) <= 0 ||
+        if (cipher == nullptr || EVP_EncryptInit_ex(ctx_, cipher, nullptr, nullptr, nullptr) <= 0 ||
             EVP_CIPHER_CTX_ctrl(ctx_, EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(GcmNonceBytes),
                                 nullptr) <= 0 ||
             EVP_EncryptInit_ex(ctx_, nullptr, nullptr, key_.data(), nullptr) <= 0) {
@@ -280,8 +278,7 @@ class OpenSslGcmEncryptor final : public StreamEncryptor {
     }
 
     Result<std::size_t> push(std::span<const std::uint8_t> plaintext,
-                             std::span<const std::uint8_t> aad,
-                             bool is_final,
+                             std::span<const std::uint8_t> aad, bool is_final,
                              std::span<std::uint8_t> out_ciphertext) noexcept override {
         if (finalized_ || counter_ == std::numeric_limits<std::uint64_t>::max()) {
             return std::unexpected(Error::Internal);
@@ -304,9 +301,8 @@ class OpenSslGcmEncryptor final : public StreamEncryptor {
         }
 
         int out_len = 0;
-        if (!aad.empty() &&
-            EVP_EncryptUpdate(ctx_, nullptr, &out_len, aad.data(), static_cast<int>(aad.size())) <=
-                0) {
+        if (!aad.empty() && EVP_EncryptUpdate(ctx_, nullptr, &out_len, aad.data(),
+                                              static_cast<int>(aad.size())) <= 0) {
             return std::unexpected(Error::Internal);
         }
         const std::uint8_t flag = is_final ? 0x01U : 0x00U;
@@ -372,8 +368,7 @@ class OpenSslGcmDecryptor final : public StreamDecryptor {
             return std::unexpected(Error::NoMem);
         }
         const EVP_CIPHER* cipher = cached_aes256_gcm();
-        if (cipher == nullptr ||
-            EVP_DecryptInit_ex(ctx_, cipher, nullptr, nullptr, nullptr) <= 0 ||
+        if (cipher == nullptr || EVP_DecryptInit_ex(ctx_, cipher, nullptr, nullptr, nullptr) <= 0 ||
             EVP_CIPHER_CTX_ctrl(ctx_, EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(GcmNonceBytes),
                                 nullptr) <= 0 ||
             EVP_DecryptInit_ex(ctx_, nullptr, nullptr, key_.data(), nullptr) <= 0) {
@@ -418,9 +413,8 @@ class OpenSslGcmDecryptor final : public StreamDecryptor {
         }
 
         int out_len = 0;
-        if (!aad.empty() &&
-            EVP_DecryptUpdate(ctx_, nullptr, &out_len, aad.data(), static_cast<int>(aad.size())) <=
-                0) {
+        if (!aad.empty() && EVP_DecryptUpdate(ctx_, nullptr, &out_len, aad.data(),
+                                              static_cast<int>(aad.size())) <= 0) {
             return std::unexpected(Error::Internal);
         }
         if (EVP_DecryptUpdate(ctx_, nullptr, &out_len, &flag, 1) <= 0) {
@@ -485,8 +479,7 @@ class OpenSslCryptoPort final : public CryptoPort {
     }
 
     Status derive_key_argon2id(std::span<const std::uint8_t> password,
-                               std::span<const std::uint8_t> salt,
-                               const KdfParams& params,
+                               std::span<const std::uint8_t> salt, const KdfParams& params,
                                std::uint32_t max_mem_kib,
                                std::span<std::uint8_t> out_key) noexcept override {
         if (salt.size() != limits::SaltBytes || out_key.size() != limits::KeyBytes) {
@@ -520,13 +513,12 @@ class OpenSslCryptoPort final : public CryptoPort {
                 threads = static_cast<std::uint32_t>(std::min<std::uint64_t>(lanes, avail));
             }
         }
-        const char* pw_ptr =
-            password.empty() ? "" : reinterpret_cast<const char*>(password.data());
+        const char* pw_ptr = password.empty() ? "" : reinterpret_cast<const char*>(password.data());
         OSSL_PARAM ossl_params[] = {
-            OSSL_PARAM_construct_octet_string(
-                OSSL_KDF_PARAM_PASSWORD, const_cast<char*>(pw_ptr), password.size()),
-            OSSL_PARAM_construct_octet_string(
-                OSSL_KDF_PARAM_SALT, const_cast<std::uint8_t*>(salt.data()), salt.size()),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PASSWORD, const_cast<char*>(pw_ptr),
+                                              password.size()),
+            OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT,
+                                              const_cast<std::uint8_t*>(salt.data()), salt.size()),
             OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER, &iter),
             OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_MEMCOST, &memcost),
             OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_LANES, &lanes),
@@ -566,8 +558,7 @@ class OpenSslCryptoPort final : public CryptoPort {
     }
 
     Result<OwnedHandle<StreamEncryptor>>
-    create_stream_encryptor(AeadId aead,
-                            std::span<const std::uint8_t, limits::KeyBytes> key,
+    create_stream_encryptor(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
                             std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header,
                             AllocatorPort alloc) noexcept override {
         if (aead != AeadId::Aes256Gcm) {
@@ -585,8 +576,7 @@ class OpenSslCryptoPort final : public CryptoPort {
     }
 
     Result<OwnedHandle<StreamDecryptor>>
-    create_stream_decryptor(AeadId aead,
-                            std::span<const std::uint8_t, limits::KeyBytes> key,
+    create_stream_decryptor(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
                             std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header,
                             AllocatorPort alloc) noexcept override {
         if (aead != AeadId::Aes256Gcm) {
@@ -603,8 +593,7 @@ class OpenSslCryptoPort final : public CryptoPort {
         return handle;
     }
 
-    Result<std::size_t> aead_seal(AeadId aead,
-                                  std::span<const std::uint8_t, limits::KeyBytes> key,
+    Result<std::size_t> aead_seal(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
                                   std::span<const std::uint8_t> nonce,
                                   std::span<const std::uint8_t> aad,
                                   std::span<const std::uint8_t> plaintext,
@@ -641,9 +630,8 @@ class OpenSslCryptoPort final : public CryptoPort {
         }
 
         int out_len = 0;
-        if (!aad.empty() &&
-            EVP_EncryptUpdate(ctx, nullptr, &out_len, aad.data(), static_cast<int>(aad.size())) <=
-                0) {
+        if (!aad.empty() && EVP_EncryptUpdate(ctx, nullptr, &out_len, aad.data(),
+                                              static_cast<int>(aad.size())) <= 0) {
             return std::unexpected(Error::Internal);
         }
 
@@ -666,8 +654,7 @@ class OpenSslCryptoPort final : public CryptoPort {
         return ct_written + limits::PacketTagBytes;
     }
 
-    Result<std::size_t> aead_open(AeadId aead,
-                                  std::span<const std::uint8_t, limits::KeyBytes> key,
+    Result<std::size_t> aead_open(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
                                   std::span<const std::uint8_t> nonce,
                                   std::span<const std::uint8_t> aad,
                                   std::span<const std::uint8_t> ciphertext,
@@ -711,9 +698,8 @@ class OpenSslCryptoPort final : public CryptoPort {
         }
 
         int out_len = 0;
-        if (!aad.empty() &&
-            EVP_DecryptUpdate(ctx, nullptr, &out_len, aad.data(), static_cast<int>(aad.size())) <=
-                0) {
+        if (!aad.empty() && EVP_DecryptUpdate(ctx, nullptr, &out_len, aad.data(),
+                                              static_cast<int>(aad.size())) <= 0) {
             return std::unexpected(Error::Internal);
         }
 

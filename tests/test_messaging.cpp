@@ -1,5 +1,5 @@
-#include <fenc/backend.hpp>
 #include <fenc.hpp>
+#include <fenc/backend.hpp>
 
 #include <array>
 #include <cstdint>
@@ -25,10 +25,9 @@ std::span<const std::uint8_t> as_bytes(const char* s) {
 
 void test_kdf(const fenc::Engine& engine) {
     const std::array<std::uint8_t, 32> ikm = {
-        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
-        0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
-        0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28,
-        0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38,
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x11, 0x12, 0x13,
+        0x14, 0x15, 0x16, 0x17, 0x18, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26,
+        0x27, 0x28, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38,
     };
 
     std::array<std::uint8_t, 32> send_k{};
@@ -153,8 +152,8 @@ void test_packet_aead(const fenc::Engine& engine, fenc::AeadId aead, const char*
 
     // Wrong nonce length
     auto t5 = fenc::packet::seal(engine, aead, key,
-                                 std::span<const std::uint8_t>{nonce}.subspan(0U, nlen - 1U),
-                                 aad, pt, ct);
+                                 std::span<const std::uint8_t>{nonce}.subspan(0U, nlen - 1U), aad,
+                                 pt, ct);
     check(!t5.has_value() && t5.error() == fenc::Error::Usage, "wrong nonce len rejected");
 }
 
@@ -222,12 +221,12 @@ void test_ratchet(const fenc::Engine& engine) {
     check(engine.crypto().random_bytes(nonce).has_value(), "e2e nonce");
     const auto msg = as_bytes("secret P2P message");
     std::vector<std::uint8_t> wire(msg.size() + fenc::packet::tag_bytes(), 0U);
-    auto wlen = fenc::packet::seal(engine, fenc::AeadId::XChaCha20Poly1305, mk_send->span(),
-                                   nonce, as_bytes("seq=0"), msg, wire);
+    auto wlen = fenc::packet::seal(engine, fenc::AeadId::XChaCha20Poly1305, mk_send->span(), nonce,
+                                   as_bytes("seq=0"), msg, wire);
     check(wlen.has_value(), "e2e seal");
     std::vector<std::uint8_t> dec(msg.size(), 0U);
-    auto rlen = fenc::packet::open(engine, fenc::AeadId::XChaCha20Poly1305, mk_recv->span(),
-                                   nonce, as_bytes("seq=0"), wire, dec);
+    auto rlen = fenc::packet::open(engine, fenc::AeadId::XChaCha20Poly1305, mk_recv->span(), nonce,
+                                   as_bytes("seq=0"), wire, dec);
     check(rlen.has_value() && *rlen == msg.size() &&
               std::memcmp(dec.data(), msg.data(), msg.size()) == 0,
           "e2e open round-trip");

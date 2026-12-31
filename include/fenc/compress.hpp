@@ -33,12 +33,8 @@ inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1
  *                positive values are clamped to @ref MaxWorkers and fall back cleanly to
  *                single-threaded if `libzstd` was built without multi-threading).
  */
-[[nodiscard]] Status compress_stream(
-    Reader& reader,
-    Writer& writer,
-    int level = DefaultLevel,
-    int workers = 0
-) noexcept;
+[[nodiscard]] Status compress_stream(Reader& reader, Writer& writer, int level = DefaultLevel,
+                                     int workers = 0) noexcept;
 
 /**
  * @brief Decompresses @p reader into @p writer in a single pass with constant memory.
@@ -47,11 +43,9 @@ inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1
  * @param max_decompressed_bytes Hard cap on emitted output bytes (returns @ref Error::NoMem
  *                               immediately if exceeded, preventing decompression bombs).
  */
-[[nodiscard]] Status decompress_stream(
-    Reader& reader,
-    Writer& writer,
-    std::uint64_t max_decompressed_bytes = DefaultMaxDecompressedBytes
-) noexcept;
+[[nodiscard]] Status
+decompress_stream(Reader& reader, Writer& writer,
+                  std::uint64_t max_decompressed_bytes = DefaultMaxDecompressedBytes) noexcept;
 
 /**
  * @brief Wraps @p source in a single-pass streaming zstd compressing @ref Reader and invokes @p fn.
@@ -59,24 +53,17 @@ inline constexpr std::uint64_t DefaultMaxDecompressedBytes = 64ULL * 1024ULL * 1
  * Allows callers (such as `fenc_cli`) to stream `source -> zstd -> encrypt_stream` in one pass
  * without writing temp files or including `<zstd.h>`.
  */
-[[nodiscard]] Status with_compressing_reader(
-    Reader& source,
-    Status (*fn)(void* ctx, Reader& compressed_reader) noexcept,
-    void* ctx,
-    int level = DefaultLevel,
-    int workers = 0
-) noexcept;
+[[nodiscard]] Status
+with_compressing_reader(Reader& source, Status (*fn)(void* ctx, Reader& compressed_reader) noexcept,
+                        void* ctx, int level = DefaultLevel, int workers = 0) noexcept;
 
 /**
  * @brief Wraps @p destination in a single-pass streaming zstd decompressing @ref Writer with
  *        a hard bomb cap and invokes @p fn.
  */
 [[nodiscard]] Status with_decompressing_writer(
-    Writer& destination,
-    Status (*fn)(void* ctx, Writer& compressed_writer) noexcept,
-    void* ctx,
-    std::uint64_t max_decompressed_bytes = DefaultMaxDecompressedBytes
-) noexcept;
+    Writer& destination, Status (*fn)(void* ctx, Writer& compressed_writer) noexcept, void* ctx,
+    std::uint64_t max_decompressed_bytes = DefaultMaxDecompressedBytes) noexcept;
 
 } // namespace fenc::compress
 

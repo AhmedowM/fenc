@@ -75,12 +75,12 @@ constexpr std::string_view BoundarySuffix = "-----";
 // Constant-time, branchless, table-free RFC 4648 Base64 character decoder (returns 0..63 or -1).
 [[nodiscard]] constexpr int decode_char(char ch) noexcept {
     const auto c = static_cast<std::uint8_t>(ch);
-    const std::uint8_t is_upper = ct_in_range_u8(c, static_cast<std::uint8_t>('A'),
-                                                 static_cast<std::uint8_t>('Z'));
-    const std::uint8_t is_lower = ct_in_range_u8(c, static_cast<std::uint8_t>('a'),
-                                                 static_cast<std::uint8_t>('z'));
-    const std::uint8_t is_digit = ct_in_range_u8(c, static_cast<std::uint8_t>('0'),
-                                                 static_cast<std::uint8_t>('9'));
+    const std::uint8_t is_upper =
+        ct_in_range_u8(c, static_cast<std::uint8_t>('A'), static_cast<std::uint8_t>('Z'));
+    const std::uint8_t is_lower =
+        ct_in_range_u8(c, static_cast<std::uint8_t>('a'), static_cast<std::uint8_t>('z'));
+    const std::uint8_t is_digit =
+        ct_in_range_u8(c, static_cast<std::uint8_t>('0'), static_cast<std::uint8_t>('9'));
     const std::uint8_t is_plus = ct_eq_u8(c, static_cast<std::uint8_t>('+'));
     const std::uint8_t is_slash = ct_eq_u8(c, static_cast<std::uint8_t>('/'));
     const std::uint8_t valid =
@@ -88,9 +88,7 @@ constexpr std::string_view BoundarySuffix = "-----";
     const std::uint8_t val = static_cast<std::uint8_t>(
         (is_upper & static_cast<std::uint8_t>(c - 65U)) |
         (is_lower & static_cast<std::uint8_t>(c - 71U)) |
-        (is_digit & static_cast<std::uint8_t>(c + 4U)) |
-        (is_plus & 62U) |
-        (is_slash & 63U));
+        (is_digit & static_cast<std::uint8_t>(c + 4U)) | (is_plus & 62U) | (is_slash & 63U));
     const int invalid_mask = ~static_cast<int>(static_cast<std::int8_t>(valid));
     return static_cast<int>(val) | invalid_mask;
 }
@@ -140,9 +138,7 @@ struct ArmorX86Caps {
         if (has_osxsave && has_avx && max_leaf >= 7U) {
             std::uint32_t xcr0_lo = 0U;
             std::uint32_t xcr0_hi = 0U;
-            __asm__ __volatile__(".byte 0x0f, 0x01, 0xd0"
-                                 : "=a"(xcr0_lo), "=d"(xcr0_hi)
-                                 : "c"(0U));
+            __asm__ __volatile__(".byte 0x0f, 0x01, 0xd0" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0U));
             if ((xcr0_lo & 0x6U) == 0x6U &&
                 __get_cpuid_count(7U, 0U, &eax, &ebx, &ecx, &edx) != 0) {
                 caps.avx2 = (ebx & (1U << 5U)) != 0U;
@@ -164,8 +160,8 @@ __declspec(noinline)
 #elif defined(__GNUC__) || defined(__clang__)
 __attribute__((noinline, target("ssse3")))
 #endif
-void encode_b64_ssse3(const std::uint8_t* in, std::size_t in_len, char* out,
-                      std::size_t& i, std::size_t& oi) noexcept {
+void encode_b64_ssse3(const std::uint8_t* in, std::size_t in_len, char* out, std::size_t& i,
+                      std::size_t& oi) noexcept {
     const __m128i shuf = _mm_setr_epi8(1, 0, 2, 1, 4, 3, 5, 4, 7, 6, 8, 7, 10, 9, 11, 10);
     const __m128i mask0 = _mm_set1_epi32(0x0FC0FC00);
     const __m128i mul0 = _mm_set1_epi32(0x04000040);
@@ -174,7 +170,8 @@ void encode_b64_ssse3(const std::uint8_t* in, std::size_t in_len, char* out,
     const __m128i c51 = _mm_set1_epi8(51);
     const __m128i c26 = _mm_set1_epi8(26);
     const __m128i c13 = _mm_set1_epi8(13);
-    const __m128i lut = _mm_setr_epi8(71, -4, -4, -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 65, 0, 0);
+    const __m128i lut =
+        _mm_setr_epi8(71, -4, -4, -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 65, 0, 0);
 
     while (i + 16U <= in_len) {
         const __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + i));
@@ -199,11 +196,10 @@ __declspec(noinline)
 #elif defined(__GNUC__) || defined(__clang__)
 __attribute__((noinline, target("avx2")))
 #endif
-void encode_b64_avx2(const std::uint8_t* in, std::size_t in_len, char* out,
-                     std::size_t& i, std::size_t& oi) noexcept {
-    const __m256i shuf = _mm256_setr_epi8(
-        1, 0, 2, 1, 4, 3, 5, 4, 7, 6, 8, 7, 10, 9, 11, 10,
-        1, 0, 2, 1, 4, 3, 5, 4, 7, 6, 8, 7, 10, 9, 11, 10);
+void encode_b64_avx2(const std::uint8_t* in, std::size_t in_len, char* out, std::size_t& i,
+                     std::size_t& oi) noexcept {
+    const __m256i shuf = _mm256_setr_epi8(1, 0, 2, 1, 4, 3, 5, 4, 7, 6, 8, 7, 10, 9, 11, 10, 1, 0,
+                                          2, 1, 4, 3, 5, 4, 7, 6, 8, 7, 10, 9, 11, 10);
     const __m256i mask0 = _mm256_set1_epi32(0x0FC0FC00);
     const __m256i mul0 = _mm256_set1_epi32(0x04000040);
     const __m256i mask1 = _mm256_set1_epi32(0x003F03F0);
@@ -211,9 +207,9 @@ void encode_b64_avx2(const std::uint8_t* in, std::size_t in_len, char* out,
     const __m256i c51 = _mm256_set1_epi8(51);
     const __m256i c26 = _mm256_set1_epi8(26);
     const __m256i c13 = _mm256_set1_epi8(13);
-    const __m256i lut = _mm256_setr_epi8(
-        71, -4, -4, -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 65, 0, 0,
-        71, -4, -4, -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 65, 0, 0);
+    const __m256i lut =
+        _mm256_setr_epi8(71, -4, -4, -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 65, 0, 0, 71, -4, -4,
+                         -4, -4, -4, -4, -4, -4, -4, -4, -19, -16, 65, 0, 0);
 
     // Load two 16-byte halves at +0 and +12 (requires i + 28 <= in_len; zero over-read).
     while (i + 28U <= in_len) {
@@ -247,12 +243,10 @@ __attribute__((noinline, target("ssse3")))
 bool decode_b64_ssse3(const char* in, std::size_t limit, std::uint8_t* out, std::size_t out_cap,
                       std::size_t& i, std::size_t& oi) noexcept {
     const __m128i mask0f = _mm_set1_epi8(0x0F);
-    const __m128i lut_lo =
-        _mm_setr_epi8(0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-                      0x01, 0x01, 0x04, 0x18, 0x08, 0x08, 0x08, 0x28);
-    const __m128i lut_hi =
-        _mm_setr_epi8(0x00, 0x00, 0x30, 0x03, 0x0D, 0x07, 0x0D, 0x07,
-                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
+    const __m128i lut_lo = _mm_setr_epi8(0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                                         0x04, 0x18, 0x08, 0x08, 0x08, 0x28);
+    const __m128i lut_hi = _mm_setr_epi8(0x00, 0x00, 0x30, 0x03, 0x0D, 0x07, 0x0D, 0x07, 0x00, 0x00,
+                                         0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
     const __m128i lut_shift =
         _mm_setr_epi8(0, 0, 19, 4, -65, -65, -71, -71, 0, 0, 16, 0, 0, 0, 0, 0);
     const __m128i slash_ch = _mm_set1_epi8('/');
@@ -292,27 +286,24 @@ __attribute__((noinline, target("avx2")))
 bool decode_b64_avx2(const char* in, std::size_t limit, std::uint8_t* out, std::size_t out_cap,
                      std::size_t& i, std::size_t& oi) noexcept {
     const __m256i mask0f = _mm256_set1_epi8(0x0F);
-    const __m256i lut_lo = _mm256_setr_epi8(
-        0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-        0x01, 0x01, 0x04, 0x18, 0x08, 0x08, 0x08, 0x28,
-        0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-        0x01, 0x01, 0x04, 0x18, 0x08, 0x08, 0x08, 0x28);
-    const __m256i lut_hi = _mm256_setr_epi8(
-        0x00, 0x00, 0x30, 0x03, 0x0D, 0x07, 0x0D, 0x07,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x30, 0x03, 0x0D, 0x07, 0x0D, 0x07,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
-    const __m256i lut_shift = _mm256_setr_epi8(
-        0, 0, 19, 4, -65, -65, -71, -71, 0, 0, 16, 0, 0, 0, 0, 0,
-        0, 0, 19, 4, -65, -65, -71, -71, 0, 0, 16, 0, 0, 0, 0, 0);
+    const __m256i lut_lo =
+        _mm256_setr_epi8(0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x04, 0x18,
+                         0x08, 0x08, 0x08, 0x28, 0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                         0x01, 0x01, 0x04, 0x18, 0x08, 0x08, 0x08, 0x28);
+    const __m256i lut_hi =
+        _mm256_setr_epi8(0x00, 0x00, 0x30, 0x03, 0x0D, 0x07, 0x0D, 0x07, 0x00, 0x00, 0x00, 0x00,
+                         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x03, 0x0D, 0x07, 0x0D, 0x07,
+                         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
+    const __m256i lut_shift =
+        _mm256_setr_epi8(0, 0, 19, 4, -65, -65, -71, -71, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 19, 4, -65,
+                         -65, -71, -71, 0, 0, 16, 0, 0, 0, 0, 0);
     const __m256i slash_ch = _mm256_set1_epi8('/');
     const __m256i bit8 = _mm256_set1_epi8(8);
     const __m256i zero = _mm256_setzero_si256();
     const __m256i mul_ab = _mm256_set1_epi32(0x01400140);
     const __m256i mul_cd = _mm256_set1_epi32(0x00011000);
-    const __m256i pack = _mm256_setr_epi8(
-        2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1,
-        2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1);
+    const __m256i pack = _mm256_setr_epi8(2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1, 2,
+                                          1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, -1, -1, -1, -1);
 
     __m256i err = zero;
     // Stores 16 bytes at out+oi and 16 bytes at out+oi+12 (requires oi + 28 <= out_cap).
@@ -341,14 +332,13 @@ bool decode_b64_avx2(const char* in, std::size_t limit, std::uint8_t* out, std::
 
 #elif defined(FENC_ARMOR_ARM64_NEON)
 
-void encode_b64_neon(const std::uint8_t* in, std::size_t in_len, char* out,
-                     std::size_t& i, std::size_t& oi) noexcept {
+void encode_b64_neon(const std::uint8_t* in, std::size_t in_len, char* out, std::size_t& i,
+                     std::size_t& oi) noexcept {
     static constexpr std::array<std::uint8_t, 64> Alphabet = {
-        'A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P',
-        'Q','R','S','T','U','V','W','X','Y','Z','a','b','c','d','e','f',
-        'g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v',
-        'w','x','y','z','0','1','2','3','4','5','6','7','8','9','+','/'
-    };
+        'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P',
+        'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd', 'e', 'f',
+        'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v',
+        'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '/'};
     const uint8x16x4_t tbl = {
         vld1q_u8(Alphabet.data() + 0U),
         vld1q_u8(Alphabet.data() + 16U),
@@ -380,17 +370,28 @@ void encode_b64_neon(const std::uint8_t* in, std::size_t in_len, char* out,
 
 bool decode_b64_neon(const char* in, std::size_t limit, std::uint8_t* out, std::size_t out_cap,
                      std::size_t& i, std::size_t& oi) noexcept {
-    static constexpr std::array<std::uint8_t, 16> LutLoData = {
-        0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-        0x01, 0x01, 0x04, 0x18, 0x08, 0x08, 0x08, 0x28};
-    static constexpr std::array<std::uint8_t, 16> LutHiData = {
-        0x00, 0x00, 0x30, 0x03, 0x0D, 0x07, 0x0D, 0x07,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-    static constexpr std::array<std::uint8_t, 16> LutShiftData = {
-        0U, 0U, 19U, 4U,
-        static_cast<std::uint8_t>(-65), static_cast<std::uint8_t>(-65),
-        static_cast<std::uint8_t>(-71), static_cast<std::uint8_t>(-71),
-        0U, 0U, 16U, 0U, 0U, 0U, 0U, 0U};
+    static constexpr std::array<std::uint8_t, 16> LutLoData = {0x02, 0x01, 0x01, 0x01, 0x01, 0x01,
+                                                               0x01, 0x01, 0x01, 0x01, 0x04, 0x18,
+                                                               0x08, 0x08, 0x08, 0x28};
+    static constexpr std::array<std::uint8_t, 16> LutHiData = {0x00, 0x00, 0x30, 0x03, 0x0D, 0x07,
+                                                               0x0D, 0x07, 0x00, 0x00, 0x00, 0x00,
+                                                               0x00, 0x00, 0x00, 0x00};
+    static constexpr std::array<std::uint8_t, 16> LutShiftData = {0U,
+                                                                  0U,
+                                                                  19U,
+                                                                  4U,
+                                                                  static_cast<std::uint8_t>(-65),
+                                                                  static_cast<std::uint8_t>(-65),
+                                                                  static_cast<std::uint8_t>(-71),
+                                                                  static_cast<std::uint8_t>(-71),
+                                                                  0U,
+                                                                  0U,
+                                                                  16U,
+                                                                  0U,
+                                                                  0U,
+                                                                  0U,
+                                                                  0U,
+                                                                  0U};
 
     const uint8x16_t mask0f = vdupq_n_u8(0x0FU);
     const uint8x16_t lut_lo = vld1q_u8(LutLoData.data());
@@ -434,8 +435,7 @@ bool decode_b64_neon(const char* in, std::size_t limit, std::uint8_t* out, std::
 } // namespace armor_detail
 } // namespace
 
-Result<std::size_t> encode_base64(std::span<const std::uint8_t> in,
-                                  std::span<char> out) noexcept {
+Result<std::size_t> encode_base64(std::span<const std::uint8_t> in, std::span<char> out) noexcept {
     if (in.empty()) {
         return std::size_t{0U};
     }
@@ -491,8 +491,7 @@ Result<std::size_t> encode_base64(std::span<const std::uint8_t> in,
     return oi;
 }
 
-Result<std::size_t> decode_base64(std::string_view in,
-                                  std::span<std::uint8_t> out) noexcept {
+Result<std::size_t> decode_base64(std::string_view in, std::span<std::uint8_t> out) noexcept {
     if (in.empty()) {
         return std::size_t{0U};
     }
@@ -565,8 +564,8 @@ Result<std::size_t> decode_base64(std::string_view in,
                 detail::fallback_secure_zero(out.first(oi));
                 return std::unexpected(Error::Format);
             }
-            const std::uint32_t v = (static_cast<std::uint32_t>(v0) << 18U) |
-                                    (static_cast<std::uint32_t>(v1) << 12U);
+            const std::uint32_t v =
+                (static_cast<std::uint32_t>(v0) << 18U) | (static_cast<std::uint32_t>(v1) << 12U);
             out[oi++] = static_cast<std::uint8_t>((v >> 16U) & 0xFFU);
         } else if (is_last && pad == 1U) {
             const int v2 = armor_detail::decode_char(c2);
@@ -591,10 +590,9 @@ Result<std::size_t> decode_base64(std::string_view in,
                 detail::fallback_secure_zero(out.first(oi));
                 return std::unexpected(Error::Format);
             }
-            const std::uint32_t v = (static_cast<std::uint32_t>(v0) << 18U) |
-                                    (static_cast<std::uint32_t>(v1) << 12U) |
-                                    (static_cast<std::uint32_t>(v2) << 6U) |
-                                    static_cast<std::uint32_t>(v3);
+            const std::uint32_t v =
+                (static_cast<std::uint32_t>(v0) << 18U) | (static_cast<std::uint32_t>(v1) << 12U) |
+                (static_cast<std::uint32_t>(v2) << 6U) | static_cast<std::uint32_t>(v3);
             out[oi++] = static_cast<std::uint8_t>((v >> 16U) & 0xFFU);
             out[oi++] = static_cast<std::uint8_t>((v >> 8U) & 0xFFU);
             out[oi++] = static_cast<std::uint8_t>(v & 0xFFU);
@@ -618,8 +616,7 @@ Result<std::size_t> armor_encoded_size(std::string_view label, std::size_t raw_l
         armor_detail::EndPrefix.size() + label.size() + armor_detail::BoundarySuffix.size() + 1U;
     std::size_t total = 0U;
     if (!codec::checked_add(hdr_len, ftr_len, total) ||
-        !codec::checked_add(total, b64_len, total) ||
-        !codec::checked_add(total, lines, total)) {
+        !codec::checked_add(total, b64_len, total) || !codec::checked_add(total, lines, total)) {
         return std::unexpected(Error::Format);
     }
     return total;
@@ -707,7 +704,8 @@ Result<std::size_t> decode_armor(std::string_view label, std::string_view in,
     if (in.size() < end_len ||
         in.substr(in.size() - end_len, armor_detail::EndPrefix.size()) != armor_detail::EndPrefix ||
         in.substr(in.size() - end_len + armor_detail::EndPrefix.size(), label.size()) != label ||
-        in.substr(in.size() - armor_detail::BoundarySuffix.size()) != armor_detail::BoundarySuffix) {
+        in.substr(in.size() - armor_detail::BoundarySuffix.size()) !=
+            armor_detail::BoundarySuffix) {
         return std::unexpected(Error::Format);
     }
     in.remove_suffix(end_len);

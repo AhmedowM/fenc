@@ -176,7 +176,8 @@ void test_aead(const fenc::Engine& engine, fenc::AeadId aead) noexcept {
             return {};
         };
         const std::uint64_t last_idx = n - 1U;
-        const std::size_t last_len = sz == 0U ? 0U : (sz - static_cast<std::size_t>(last_idx) * Chunk);
+        const std::size_t last_len =
+            sz == 0U ? 0U : (sz - static_cast<std::size_t>(last_idx) * Chunk);
         std::vector<std::uint8_t> last_out(last_len);
         auto cat = sc.decrypt_chunk_at(key, read_at_fn, &vw_ct.buf, last_idx, last_out);
         check(cat.has_value() && *cat == last_len);

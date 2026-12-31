@@ -78,7 +78,8 @@ Status validate_entry_path(std::string_view path) noexcept {
         const char ch = at_end ? '/' : path[i];
         if (!at_end) {
             const auto uc = static_cast<unsigned char>(ch);
-            // Reject NUL, control characters (0x01..0x1F, 0x7F), backslashes, and colons (drive/ADS).
+            // Reject NUL, control characters (0x01..0x1F, 0x7F), backslashes, and colons
+            // (drive/ADS).
             if (uc < 0x20U || uc == 0x7FU || ch == '\\' || ch == ':') {
                 return std::unexpected(Error::Format);
             }
@@ -131,18 +132,12 @@ Status ArchiveWriter::add_directory(std::string_view path, std::uint32_t mode) n
     if (auto st = out_.write(hdr); !st.has_value()) {
         return st;
     }
-    return out_.write(
-        std::span<const std::uint8_t>{reinterpret_cast<const std::uint8_t*>(path.data()),
-                                      path.size()}
-    );
+    return out_.write(std::span<const std::uint8_t>{
+        reinterpret_cast<const std::uint8_t*>(path.data()), path.size()});
 }
 
-Status ArchiveWriter::add_file(
-    std::string_view path,
-    std::uint64_t size,
-    Reader& data,
-    std::uint32_t mode
-) noexcept {
+Status ArchiveWriter::add_file(std::string_view path, std::uint64_t size, Reader& data,
+                               std::uint32_t mode) noexcept {
     if (!started_ || finished_) {
         return std::unexpected(Error::Usage);
     }
@@ -160,10 +155,8 @@ Status ArchiveWriter::add_file(
     if (auto st = out_.write(hdr); !st.has_value()) {
         return st;
     }
-    if (auto st = out_.write(
-            std::span<const std::uint8_t>{reinterpret_cast<const std::uint8_t*>(path.data()),
-                                          path.size()}
-        );
+    if (auto st = out_.write(std::span<const std::uint8_t>{
+            reinterpret_cast<const std::uint8_t*>(path.data()), path.size()});
         !st.has_value()) {
         return st;
     }
@@ -172,9 +165,8 @@ Status ArchiveWriter::add_file(
     StackWiper wiper{buf};
     std::uint64_t remaining = size;
     while (remaining > 0U) {
-        const std::size_t want = static_cast<std::size_t>(
-            std::min<std::uint64_t>(remaining, buf.size())
-        );
+        const std::size_t want =
+            static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buf.size()));
         auto got = data.read(std::span<std::uint8_t>{buf.data(), want});
         if (!got.has_value()) {
             return std::unexpected(got.error());
@@ -182,7 +174,8 @@ Status ArchiveWriter::add_file(
         if (*got == 0U || *got > want) {
             return std::unexpected(Error::Format);
         }
-        if (auto st = out_.write(std::span<const std::uint8_t>{buf.data(), *got}); !st.has_value()) {
+        if (auto st = out_.write(std::span<const std::uint8_t>{buf.data(), *got});
+            !st.has_value()) {
             return st;
         }
         remaining -= *got;
@@ -259,10 +252,8 @@ Status ArchiveReader::next_entry(std::span<char> path_buf, EntryMeta& out) noexc
         return st;
     }
     const std::uint16_t path_len = get_u16_le(std::span<const std::uint8_t, 2>{meta.data(), 2U});
-    const std::uint32_t mode =
-        get_u32_le(std::span<const std::uint8_t, 4>{meta.data() + 2U, 4U});
-    const std::uint64_t size =
-        get_u64_le(std::span<const std::uint8_t, 8>{meta.data() + 6U, 8U});
+    const std::uint32_t mode = get_u32_le(std::span<const std::uint8_t, 4>{meta.data() + 2U, 4U});
+    const std::uint64_t size = get_u64_le(std::span<const std::uint8_t, 8>{meta.data() + 6U, 8U});
 
     if (path_len == 0U || path_len > MaxPathBytes || path_len > path_buf.size()) {
         return std::unexpected(Error::Format);
@@ -302,9 +293,8 @@ Status ArchiveReader::read_entry_data(Writer& dst) noexcept {
     std::array<std::uint8_t, IoChunkBytes> buf{};
     StackWiper wiper{buf};
     while (entry_remaining_ > 0U) {
-        const std::size_t want = static_cast<std::size_t>(
-            std::min<std::uint64_t>(entry_remaining_, buf.size())
-        );
+        const std::size_t want =
+            static_cast<std::size_t>(std::min<std::uint64_t>(entry_remaining_, buf.size()));
         auto got = in_.read(std::span<std::uint8_t>{buf.data(), want});
         if (!got.has_value()) {
             return std::unexpected(got.error());

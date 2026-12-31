@@ -27,7 +27,7 @@ void check_impl(bool cond, int line) noexcept {
 #define check(cond) check_impl((cond), __LINE__)
 
 class VecWriter final : public fenc::Writer {
-public:
+  public:
     std::vector<std::uint8_t> data;
 
     fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
@@ -37,7 +37,7 @@ public:
 };
 
 class VecReader final : public fenc::Reader {
-public:
+  public:
     std::vector<std::uint8_t> data;
     std::size_t pos = 0;
     std::size_t max_step = 0; // 0 => unlimited

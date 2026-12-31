@@ -5,11 +5,11 @@ This document tracks every feature and design choice intentionally deferred out 
 | Item | Target | Reserved Header Slot / Hook | Rationale & Trigger |
 |---|---|---|---|
 | **Secondary C ABI (`include/fenc.h`)** | v1 (implemented behind `FENC_BUILD_C_API`) | `src/api/` + `cmake/c_api.cmake` | Thin `extern "C"` wrapper over C++23 API, verified by pure C11 `test_c_api`. |
-| **libsodium backend (`CryptoPort`)** | v1 (implemented behind `FENC_WITH_SODIUM`) | `src/crypto_sodium/` | Verified live against `libsodium 1.0.22-3` (`test_sodium` green). |
+| **libsodium backend (`CryptoPort`)** | v1 (implemented behind `FENC_WITH_SODIUM`) | `src/crypto_sodium/` | Verified live against `libsodium 1.0.23` (`test_sodium` green). |
 | **Optional FS adapter (`src/io/`)** | v1 (implemented behind `FENC_BUILD_FS`) | `src/io/` + `cmake/io.cmake` | Atomic temp + fsync + no-replace publish (`Error::Exists`), POSIX & Win32 backends. |
 | **Minimal desktop CLI (`src/cli/`)** | v1 (implemented behind `FENC_BUILD_CLI`) | `src/cli/` + `cmake/cli.cmake` | `--version`, `--help`, `selftest`, `info`, `verify`, `encrypt`, `decrypt`, `keygen`, `sign`, `verify-sig`, `envelope`, `archive`, `ecc`; single-pass `zstd`, no-echo prompt, never argv/env. |
 | **Fuzz targets (`fuzz/`)** | v1 (implemented behind `FENC_BUILD_FUZZ`) | `fuzz_header`, `fuzz_framing`, `fuzz_stream` | Portable smoke harness in CTest; `libFuzzer` + ASan/UBSan in GitHub Actions CI. |
-| **Hybrid PQ public-key recipients (`X-Wing`: `X25519 + ML-KEM-768`)** | v0.6.0 (implemented) | `key_mode = 0x03` (`KeyMode::HybridXWing`) | Single-recipient X-Wing KEM backed by `libsodium 1.0.22`; multi-recipient envelopes shipped in `v0.7.0`. |
+| **Hybrid PQ public-key recipients (`X-Wing`: `X25519 + ML-KEM-768`)** | v0.6.0 (implemented) | `key_mode = 0x03` (`KeyMode::HybridXWing`) | Single-recipient X-Wing KEM backed by `libsodium 1.0.23`; multi-recipient envelopes shipped in `v0.7.0`. |
 | **Digital signatures (`ML-DSA-{44,65,87}`, `SLH-DSA-SHA2-{128f,128s}`)** | v0.8.0–v0.17.1 (implemented behind `FENC_WITH_OPENSSL`) | `include/fenc/sign.hpp` + `src/sign_openssl/` | Native OpenSSL 3.5+ FIPS 204 `ML-DSA-{44,65,87}` + FIPS 205 `SLH-DSA-SHA2-{128f,128s}` (no `liboqs`, no `Ed25519`). |
 | **Standalone PQ KEM (`ML-KEM-{512,768,1024}`)** | v0.12.0–v0.17.2 (implemented behind `FENC_WITH_OPENSSL`) | `include/fenc/mlkem.hpp` + `src/sign_openssl/mlkem_openssl.cpp` | Native OpenSSL 3.5+ FIPS 203 `ML-KEM-{512,768,1024}` (implicit rejection). |
 | **Multi-recipient envelopes** | v0.7.0 (implemented behind `FENC_BUILD_ENVELOPE`) | `include/fenc/envelope.hpp` + `src/envelope/` | Up to 64 `X-Wing` recipients wrapping a random 256-bit DEK (`FENV` v1). |
@@ -29,3 +29,15 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Atomic file helpers for `Envelope` / `Seekable` / `Signer`** | v0.21.0 (implemented) | `include/fenc/io.hpp` (`FileEngine::transform`, `with_reader`) | Zero-coupling temp-then-fsync-then-noreplace wrappers usable with envelopes, `"FSK2"` seekable files, `"FSIG"` signed containers, archives, and streams. |
 | **Per-entry encrypted archive metadata / random access** | Post-v1 (`v2+`) | New `fenc::archive` mode / index trailer | Allows listing/extracting individual archive entries without sequential decryption from byte 0. |
 | **GUI, Explorer integration, persistent config, legacy 0.5.x reader** | Non-goal | — | Explicitly out of scope unless spec changes. |
+
+## Suggested Next Backends (Post-v1)
+
+Because `fenc_core` talks strictly to abstract ports (`CryptoPort`), new backends can be added without touching core logic or wire formats:
+
+| Candidate Backend | Strengths | Tradeoffs / Notes |
+|---|---|---|
+| **Windows CNG (`bcrypt.dll`) / macOS CommonCrypto + Security.framework** | Zero shipped DLLs, OS-patched crypto, hardware acceleration, FIPS-validated OS modules | Does not provide `X-Wing`, `ML-DSA`, or `SLH-DSA` yet; pair with `libsodium` or `OpenSSL 3.5+` for PQ. |
+| **BoringSSL / AWS-LC** | Very fast assembly AES-GCM / ChaCha20, cloud-grade maintenance, native `ML-KEM` / `ML-DSA` support in AWS-LC | Smaller ABI stability guarantees than OpenSSL 3.5 LTS; good opt-in backend for server/cloud builds. |
+| **Pure-Rust (`RustCrypto` / `libcrux`) via C ABI** | Memory-safe, formally verified PQ primitives (`libcrux` ML-KEM / ML-DSA), clean WASM Story | Adds Rust/Cargo to the build matrix; best as an optional third-party backend crate. |
+| **Hardware-backed key providers (HSM / PKCS#11, TPM 2.0, YubiKey/FIDO2)** | Non-extractable private keys for envelope decryption & signing | Integrate as a `KeyProviderPort` above `fenc_core` rather than replacing symmetric streaming `CryptoPort`. |
+| **WebCrypto / SubtleCrypto (browser WASM)** | Zero JS/WASM bundle bloat for AES-256-GCM / SHA in browsers | Async Promise API clashes with synchronous `CryptoPort`; best paired with sans-I/O `EncryptSession`/`DecryptSession`. |

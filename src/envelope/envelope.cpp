@@ -20,16 +20,12 @@ using wire::put_u16_le;
 using wire::read_exact;
 
 constexpr std::size_t PreambleBytes = 7U; // Magic(4) + Version(1) + Count(2)
-constexpr std::size_t SlotBytes =
-    limits::XWingCiphertextBytes + limits::StreamHeaderBytes + limits::KeyBytes +
-    limits::AeadTagBytes;
+constexpr std::size_t SlotBytes = limits::XWingCiphertextBytes + limits::StreamHeaderBytes +
+                                  limits::KeyBytes + limits::AeadTagBytes;
 constexpr std::size_t WrapAadBytes = PreambleBytes + 2U; // Preamble || recipient_index(u16 LE)
 
-void build_wrap_aad(
-    std::uint16_t recipient_count,
-    std::uint16_t recipient_index,
-    std::span<std::uint8_t, WrapAadBytes> out
-) noexcept {
+void build_wrap_aad(std::uint16_t recipient_count, std::uint16_t recipient_index,
+                    std::span<std::uint8_t, WrapAadBytes> out) noexcept {
     std::copy(Magic.begin(), Magic.end(), out.begin());
     out[4] = FormatVersion;
     put_u16_le(std::span<std::uint8_t, 2>{out.data() + 5U, 2U}, recipient_count);
@@ -38,12 +34,8 @@ void build_wrap_aad(
 
 } // namespace
 
-Status Envelope::encrypt(
-    const EncryptOptions& opts,
-    std::span<const PublicKey> recipients,
-    Reader& reader,
-    Writer& writer
-) const noexcept {
+Status Envelope::encrypt(const EncryptOptions& opts, std::span<const PublicKey> recipients,
+                         Reader& reader, Writer& writer) const noexcept {
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     if (recipients.empty() || recipients.size() > MaxRecipients) {
@@ -74,9 +66,9 @@ Status Envelope::encrypt(
             out_slot.data(), limits::XWingCiphertextBytes};
         auto wrap_hdr = std::span<std::uint8_t, limits::StreamHeaderBytes>{
             out_slot.data() + limits::XWingCiphertextBytes, limits::StreamHeaderBytes};
-        auto wrapped_dek = std::span<std::uint8_t>{
-            out_slot.data() + limits::XWingCiphertextBytes + limits::StreamHeaderBytes,
-            limits::KeyBytes + limits::AeadTagBytes};
+        auto wrapped_dek = std::span<std::uint8_t>{out_slot.data() + limits::XWingCiphertextBytes +
+                                                       limits::StreamHeaderBytes,
+                                                   limits::KeyBytes + limits::AeadTagBytes};
 
         if (auto st = crypto.xwing_enc(kem_ct, wrap_key, recipients[i]); !st.has_value()) {
             return st;
@@ -123,8 +115,8 @@ Status Envelope::encrypt(
                                    c->all.subspan(idx * SlotBytes, SlotBytes));
                 if (!st.has_value()) {
                     int expected = 0;
-                    c->err->compare_exchange_strong(
-                        expected, static_cast<int>(st.error()), std::memory_order_relaxed);
+                    c->err->compare_exchange_strong(expected, static_cast<int>(st.error()),
+                                                    std::memory_order_relaxed);
                 }
             },
             &dctx);
@@ -160,12 +152,8 @@ Status Envelope::encrypt(
     return engine.encrypt_stream(stream_opts, reader, writer);
 }
 
-Status Envelope::decrypt(
-    const DecryptOptions& opts,
-    const SecretKey& recipient_sk,
-    Reader& reader,
-    Writer& writer
-) const noexcept {
+Status Envelope::decrypt(const DecryptOptions& opts, const SecretKey& recipient_sk, Reader& reader,
+                         Writer& writer) const noexcept {
     auto& crypto = engine_.crypto();
     const auto alloc = engine_.allocator();
     std::array<std::uint8_t, PreambleBytes> preamble{};
@@ -214,9 +202,8 @@ Status Envelope::decrypt(
             crypto.secure_zero(wrap_key);
             continue;
         }
-        auto dec = crypto.create_stream_decryptor(
-            AeadId::XChaCha20Poly1305, wrap_key, wrap_hdr, alloc
-        );
+        auto dec =
+            crypto.create_stream_decryptor(AeadId::XChaCha20Poly1305, wrap_key, wrap_hdr, alloc);
         if (!dec.has_value()) {
             crypto.secure_zero(wrap_key);
             continue;

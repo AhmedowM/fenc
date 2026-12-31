@@ -29,7 +29,7 @@ struct EncryptOptions {
         CompressionId::None; ///< Authenticated compression tag (performed externally).
     std::uint32_t chunk_size =
         limits::DefaultChunkSize; ///< Plaintext record size in bytes (`[64 KiB .. 8 MiB]`).
-    KdfParams kdf{};               ///< Argon2id parameters (ignored in @ref KeyMode::RawKey256).
+    KdfParams kdf{};              ///< Argon2id parameters (ignored in @ref KeyMode::RawKey256).
     std::uint32_t max_mem_kib =
         0U; ///< Optional hard cap on KDF memory in KiB (`0` = no extra cap).
     std::span<const std::uint8_t> secret{}; ///< Verbatim passphrase bytes or 32-byte raw key.
@@ -96,16 +96,15 @@ class Engine {
      *         or @ref Error::Format on invalid @p chunk_size or arithmetic overflow.
      */
     [[nodiscard]] static Result<std::size_t>
-    max_encrypted_size(std::size_t plain_len,
-                       std::uint32_t chunk_size = limits::DefaultChunkSize,
+    max_encrypted_size(std::size_t plain_len, std::uint32_t chunk_size = limits::DefaultChunkSize,
                        KeyMode key_mode = KeyMode::Password) noexcept;
 
     /**
      * @brief Generates a hybrid post-quantum X-Wing (`X25519 + ML-KEM-768`) recipient keypair.
      */
-    [[nodiscard]] Status
-    generate_xwing_keypair(std::span<std::uint8_t, limits::XWingPublicKeyBytes> out_pk,
-                           std::span<std::uint8_t, limits::XWingSecretKeyBytes> out_sk) const noexcept {
+    [[nodiscard]] Status generate_xwing_keypair(
+        std::span<std::uint8_t, limits::XWingPublicKeyBytes> out_pk,
+        std::span<std::uint8_t, limits::XWingSecretKeyBytes> out_sk) const noexcept {
         return crypto_.xwing_keypair(out_pk, out_sk);
     }
 

@@ -82,7 +82,7 @@ fenc::Error from_c_error(fenc_error err) noexcept {
 }
 
 class CReaderAdapter final : public fenc::Reader {
-public:
+  public:
     explicit CReaderAdapter(fenc_reader r) noexcept : r_(r) {}
 
     fenc::Result<std::size_t> read(std::span<std::uint8_t> dst) noexcept override {
@@ -97,12 +97,12 @@ public:
         return out_read;
     }
 
-private:
+  private:
     fenc_reader r_;
 };
 
 class CWriterAdapter final : public fenc::Writer {
-public:
+  public:
     explicit CWriterAdapter(fenc_writer w) noexcept : w_(w) {}
 
     fenc::Status write(std::span<const std::uint8_t> src) noexcept override {
@@ -116,7 +116,7 @@ public:
         return {};
     }
 
-private:
+  private:
     fenc_writer w_;
 };
 
@@ -128,8 +128,7 @@ fenc::EncryptOptions to_cpp_encrypt_opts(const fenc_encrypt_opts& in) noexcept {
     out.compression_id = static_cast<fenc::CompressionId>(in.compression_id);
     out.chunk_size = in.chunk_size == 0U ? fenc::limits::DefaultChunkSize : in.chunk_size;
     if (in.key_mode == FENC_KEY_PASSWORD) {
-        out.kdf.mem_kib =
-            in.kdf.mem_kib == 0U ? fenc::limits::DefaultKdfMemKiB : in.kdf.mem_kib;
+        out.kdf.mem_kib = in.kdf.mem_kib == 0U ? fenc::limits::DefaultKdfMemKiB : in.kdf.mem_kib;
         out.kdf.iterations =
             in.kdf.iterations == 0U ? fenc::limits::DefaultKdfIterations : in.kdf.iterations;
         out.kdf.parallelism =
@@ -290,11 +289,7 @@ const char* fenc_ctx_last_error(const fenc_ctx* ctx) {
     return fenc::error_message(ctx->last_error.load(std::memory_order_relaxed)).data();
 }
 
-fenc_error fenc_inspect_header(
-    fenc_ctx* ctx,
-    fenc_reader reader,
-    fenc_header_info* out_info
-) {
+fenc_error fenc_inspect_header(fenc_ctx* ctx, fenc_reader reader, fenc_header_info* out_info) {
     if (ctx == nullptr || out_info == nullptr || reader.read == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
     }
@@ -316,12 +311,8 @@ fenc_error fenc_inspect_header(
     return record_error(ctx, fenc::Error::Ok);
 }
 
-fenc_error fenc_encrypt_stream(
-    fenc_ctx* ctx,
-    const fenc_encrypt_opts* opts,
-    fenc_reader reader,
-    fenc_writer writer
-) {
+fenc_error fenc_encrypt_stream(fenc_ctx* ctx, const fenc_encrypt_opts* opts, fenc_reader reader,
+                               fenc_writer writer) {
     if (ctx == nullptr || opts == nullptr || reader.read == nullptr || writer.write == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
     }
@@ -333,12 +324,8 @@ fenc_error fenc_encrypt_stream(
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
-fenc_error fenc_decrypt_stream(
-    fenc_ctx* ctx,
-    const fenc_decrypt_opts* opts,
-    fenc_reader reader,
-    fenc_writer writer
-) {
+fenc_error fenc_decrypt_stream(fenc_ctx* ctx, const fenc_decrypt_opts* opts, fenc_reader reader,
+                               fenc_writer writer) {
     if (ctx == nullptr || opts == nullptr || reader.read == nullptr || writer.write == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
     }
@@ -350,11 +337,7 @@ fenc_error fenc_decrypt_stream(
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
-fenc_error fenc_verify_stream(
-    fenc_ctx* ctx,
-    const fenc_decrypt_opts* opts,
-    fenc_reader reader
-) {
+fenc_error fenc_verify_stream(fenc_ctx* ctx, const fenc_decrypt_opts* opts, fenc_reader reader) {
     if (ctx == nullptr || opts == nullptr || reader.read == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
     }
@@ -371,33 +354,23 @@ size_t fenc_encrypt_max_size(size_t plain_len, uint32_t chunk_size) {
 
 size_t fenc_encrypt_max_size_for_mode(size_t plain_len, uint32_t chunk_size,
                                       fenc_key_mode key_mode) {
-    const uint32_t effective_chunk =
-        chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
-    auto sz = fenc::Engine::max_encrypted_size(
-        plain_len, effective_chunk, static_cast<fenc::KeyMode>(key_mode));
+    const uint32_t effective_chunk = chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
+    auto sz = fenc::Engine::max_encrypted_size(plain_len, effective_chunk,
+                                               static_cast<fenc::KeyMode>(key_mode));
     return sz.has_value() ? *sz : 0U;
 }
 
-fenc_error fenc_encrypt_buffer(
-    fenc_ctx* ctx,
-    const fenc_encrypt_opts* opts,
-    const uint8_t* plain,
-    size_t plain_len,
-    uint8_t* out_buf,
-    size_t out_cap,
-    size_t* out_written
-) {
+fenc_error fenc_encrypt_buffer(fenc_ctx* ctx, const fenc_encrypt_opts* opts, const uint8_t* plain,
+                               size_t plain_len, uint8_t* out_buf, size_t out_cap,
+                               size_t* out_written) {
     if (ctx == nullptr || opts == nullptr || out_written == nullptr ||
         (plain_len > 0U && plain == nullptr) || (out_cap > 0U && out_buf == nullptr)) {
         return record_error(ctx, fenc::Error::Usage);
     }
     const auto cpp_opts = to_cpp_encrypt_opts(*opts);
     const fenc::Engine engine{*ctx->crypto, ctx->alloc};
-    auto written = engine.encrypt_buffer(
-        cpp_opts,
-        std::span<const std::uint8_t>{plain, plain_len},
-        std::span<std::uint8_t>{out_buf, out_cap}
-    );
+    auto written = engine.encrypt_buffer(cpp_opts, std::span<const std::uint8_t>{plain, plain_len},
+                                         std::span<std::uint8_t>{out_buf, out_cap});
     if (!written.has_value()) {
         *out_written = 0U;
         return record_error(ctx, written.error());
@@ -406,26 +379,18 @@ fenc_error fenc_encrypt_buffer(
     return record_error(ctx, fenc::Error::Ok);
 }
 
-fenc_error fenc_decrypt_buffer(
-    fenc_ctx* ctx,
-    const fenc_decrypt_opts* opts,
-    const uint8_t* cipher,
-    size_t cipher_len,
-    uint8_t* out_buf,
-    size_t out_cap,
-    size_t* out_written
-) {
+fenc_error fenc_decrypt_buffer(fenc_ctx* ctx, const fenc_decrypt_opts* opts, const uint8_t* cipher,
+                               size_t cipher_len, uint8_t* out_buf, size_t out_cap,
+                               size_t* out_written) {
     if (ctx == nullptr || opts == nullptr || out_written == nullptr ||
         (cipher_len > 0U && cipher == nullptr) || (out_cap > 0U && out_buf == nullptr)) {
         return record_error(ctx, fenc::Error::Usage);
     }
     const auto cpp_opts = to_cpp_decrypt_opts(*opts);
     const fenc::Engine engine{*ctx->crypto, ctx->alloc};
-    auto written = engine.decrypt_buffer(
-        cpp_opts,
-        std::span<const std::uint8_t>{cipher, cipher_len},
-        std::span<std::uint8_t>{out_buf, out_cap}
-    );
+    auto written =
+        engine.decrypt_buffer(cpp_opts, std::span<const std::uint8_t>{cipher, cipher_len},
+                              std::span<std::uint8_t>{out_buf, out_cap});
     if (!written.has_value()) {
         *out_written = 0U;
         return record_error(ctx, written.error());
@@ -456,8 +421,7 @@ fenc_error fenc_xwing_keypair(fenc_ctx* ctx, uint8_t* out_pk, uint8_t* out_sk) {
         std::span<std::uint8_t, fenc::limits::XWingPublicKeyBytes>{
             out_pk, fenc::limits::XWingPublicKeyBytes},
         std::span<std::uint8_t, fenc::limits::XWingSecretKeyBytes>{
-            out_sk, fenc::limits::XWingSecretKeyBytes}
-    );
+            out_sk, fenc::limits::XWingSecretKeyBytes});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
@@ -637,8 +601,8 @@ fenc_error fenc_kem_keypair(fenc_ctx* ctx, fenc_kem_id id, uint8_t* out_pk, size
         return record_error(ctx, fenc::Error::Usage);
     }
 #if defined(FENC_C_API_HAS_MLKEM)
-    auto st = fenc::mlkem::generate_keypair(
-        static_cast<fenc::mlkem::KemId>(id), {out_pk, pk_len}, {out_sk, sk_len});
+    auto st = fenc::mlkem::generate_keypair(static_cast<fenc::mlkem::KemId>(id), {out_pk, pk_len},
+                                            {out_sk, sk_len});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)id;
@@ -654,8 +618,8 @@ fenc_error fenc_kem_encapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* pk
         return record_error(ctx, fenc::Error::Usage);
     }
 #if defined(FENC_C_API_HAS_MLKEM)
-    auto st = fenc::mlkem::encapsulate(
-        static_cast<fenc::mlkem::KemId>(id), {pk, pk_len}, {out_ct, ct_len}, {out_ss, ss_len});
+    auto st = fenc::mlkem::encapsulate(static_cast<fenc::mlkem::KemId>(id), {pk, pk_len},
+                                       {out_ct, ct_len}, {out_ss, ss_len});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)id;
@@ -672,8 +636,8 @@ fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* sk
         return record_error(ctx, fenc::Error::Usage);
     }
 #if defined(FENC_C_API_HAS_MLKEM)
-    auto st = fenc::mlkem::decapsulate(
-        static_cast<fenc::mlkem::KemId>(id), {sk, sk_len}, {ct, ct_len}, {out_ss, ss_len});
+    auto st = fenc::mlkem::decapsulate(static_cast<fenc::mlkem::KemId>(id), {sk, sk_len},
+                                       {ct, ct_len}, {out_ss, ss_len});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)id;
@@ -684,11 +648,9 @@ fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* sk
 #endif
 }
 
-fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
-                                 fenc_aead_id aead_id,
-                                 fenc_compression_id compression_id,
-                                 const uint8_t* recipient_pks, size_t recipient_count,
-                                 fenc_reader reader, fenc_writer writer) {
+fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size, fenc_aead_id aead_id,
+                                 fenc_compression_id compression_id, const uint8_t* recipient_pks,
+                                 size_t recipient_count, fenc_reader reader, fenc_writer writer) {
     if (ctx == nullptr || recipient_pks == nullptr || recipient_count == 0U ||
         reader.read == nullptr || writer.write == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
@@ -714,20 +676,20 @@ fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
     } pks_guard{ctx->alloc, pks_mem, pks_bytes};
     auto* pks_ptr = static_cast<fenc::envelope::PublicKey*>(pks_mem);
     for (std::size_t i = 0U; i < recipient_count; ++i) {
-        std::memcpy(pks_ptr[i].data(),
-                    recipient_pks + i * fenc::limits::XWingPublicKeyBytes,
+        std::memcpy(pks_ptr[i].data(), recipient_pks + i * fenc::limits::XWingPublicKeyBytes,
                     fenc::limits::XWingPublicKeyBytes);
     }
     fenc::envelope::EncryptOptions opts{};
     opts.chunk_size = chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
-    opts.aead_id = aead_id == 0 ? fenc::AeadId::XChaCha20Poly1305
-                                : static_cast<fenc::AeadId>(aead_id);
+    opts.aead_id =
+        aead_id == 0 ? fenc::AeadId::XChaCha20Poly1305 : static_cast<fenc::AeadId>(aead_id);
     opts.compression_id = static_cast<fenc::CompressionId>(compression_id);
     const fenc::Engine engine{*ctx->crypto, ctx->alloc};
     const fenc::envelope::Envelope env{engine};
     CReaderAdapter r{reader};
     CWriterAdapter w{writer};
-    auto st = env.encrypt(opts, std::span<const fenc::envelope::PublicKey>{pks_ptr, recipient_count}, r, w);
+    auto st = env.encrypt(
+        opts, std::span<const fenc::envelope::PublicKey>{pks_ptr, recipient_count}, r, w);
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)chunk_size;
@@ -737,8 +699,8 @@ fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
 #endif
 }
 
-fenc_error fenc_envelope_decrypt(fenc_ctx* ctx, const uint8_t* recipient_sk,
-                                 fenc_reader reader, fenc_writer writer) {
+fenc_error fenc_envelope_decrypt(fenc_ctx* ctx, const uint8_t* recipient_sk, fenc_reader reader,
+                                 fenc_writer writer) {
     if (ctx == nullptr || recipient_sk == nullptr || reader.read == nullptr ||
         writer.write == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
@@ -761,8 +723,8 @@ fenc_error fenc_compress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer w
     return fenc_compress_stream_mt(ctx, reader, writer, level, 0);
 }
 
-fenc_error fenc_compress_stream_mt(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
-                                   int level, int workers) {
+fenc_error fenc_compress_stream_mt(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer, int level,
+                                   int workers) {
     if (ctx == nullptr || reader.read == nullptr || writer.write == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
     }
@@ -810,11 +772,8 @@ fenc_error fenc_ecc_encode(fenc_ctx* ctx, size_t data_shards, size_t parity_shar
         return record_error(ctx, fenc::Error::Usage);
     }
     const fenc::ecc::ReedSolomon rs{data_shards, parity_shards, ctx->alloc};
-    auto st = rs.encode(
-        shard_size,
-        std::span<const std::uint8_t>{data, data_shards * shard_size},
-        std::span<std::uint8_t>{out_parity, parity_shards * shard_size}
-    );
+    auto st = rs.encode(shard_size, std::span<const std::uint8_t>{data, data_shards * shard_size},
+                        std::span<std::uint8_t>{out_parity, parity_shards * shard_size});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)data_shards;
@@ -844,11 +803,8 @@ fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size_t parity
         flags[i] = present[i] != 0U;
     }
     const fenc::ecc::ReedSolomon rs{data_shards, parity_shards, ctx->alloc};
-    auto st = rs.reconstruct(
-        shard_size,
-        std::span<std::uint8_t>{shards, total * shard_size},
-        std::span<const bool>{flags, total}
-    );
+    auto st = rs.reconstruct(shard_size, std::span<std::uint8_t>{shards, total * shard_size},
+                             std::span<const bool>{flags, total});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 #else
     (void)data_shards;
@@ -864,36 +820,31 @@ struct fenc_ratchet {
 };
 
 fenc_error fenc_kdf_derive_subkey(fenc_ctx* ctx, const uint8_t* ikm, size_t ikm_len,
-                                  const uint8_t* context, size_t context_len,
-                                  uint64_t id, uint8_t* out_key32) {
+                                  const uint8_t* context, size_t context_len, uint64_t id,
+                                  uint8_t* out_key32) {
     if (ctx == nullptr || ikm == nullptr || ikm_len == 0U || out_key32 == nullptr ||
         (context == nullptr && context_len > 0U)) {
         return record_error(ctx, fenc::Error::Usage);
     }
     auto st = fenc::kdf::derive_subkey(
-        *ctx->crypto, ctx->alloc,
-        {ikm, ikm_len},
-        context == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{context, context_len},
-        id,
-        std::span<std::uint8_t, fenc::kdf::SubkeyBytes>{out_key32, fenc::kdf::SubkeyBytes}
-    );
+        *ctx->crypto, ctx->alloc, {ikm, ikm_len},
+        context == nullptr ? std::span<const std::uint8_t>{}
+                           : std::span<const std::uint8_t>{context, context_len},
+        id, std::span<std::uint8_t, fenc::kdf::SubkeyBytes>{out_key32, fenc::kdf::SubkeyBytes});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
-fenc_error fenc_kdf_expand(fenc_ctx* ctx, const uint8_t* prk, size_t prk_len,
-                           const uint8_t* info, size_t info_len,
-                           uint8_t* out_bytes, size_t out_len) {
-    if (ctx == nullptr || prk == nullptr || prk_len == 0U ||
-        (info == nullptr && info_len > 0U) ||
+fenc_error fenc_kdf_expand(fenc_ctx* ctx, const uint8_t* prk, size_t prk_len, const uint8_t* info,
+                           size_t info_len, uint8_t* out_bytes, size_t out_len) {
+    if (ctx == nullptr || prk == nullptr || prk_len == 0U || (info == nullptr && info_len > 0U) ||
         (out_bytes == nullptr && out_len > 0U)) {
         return record_error(ctx, fenc::Error::Usage);
     }
-    auto st = fenc::kdf::expand(
-        *ctx->crypto, ctx->alloc,
-        {prk, prk_len},
-        info == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{info, info_len},
-        out_bytes == nullptr ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_bytes, out_len}
-    );
+    auto st = fenc::kdf::expand(*ctx->crypto, ctx->alloc, {prk, prk_len},
+                                info == nullptr ? std::span<const std::uint8_t>{}
+                                                : std::span<const std::uint8_t>{info, info_len},
+                                out_bytes == nullptr ? std::span<std::uint8_t>{}
+                                                     : std::span<std::uint8_t>{out_bytes, out_len});
     return record_error(ctx, st.has_value() ? fenc::Error::Ok : st.error());
 }
 
@@ -902,27 +853,24 @@ size_t fenc_aead_nonce_bytes(fenc_aead_id aead) {
 }
 
 fenc_error fenc_aead_seal(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
-                          const uint8_t* nonce, size_t nonce_len,
-                          const uint8_t* aad, size_t aad_len,
-                          const uint8_t* plaintext, size_t plaintext_len,
-                          uint8_t* out_ciphertext, size_t out_cap,
-                          size_t* out_written) {
+                          const uint8_t* nonce, size_t nonce_len, const uint8_t* aad,
+                          size_t aad_len, const uint8_t* plaintext, size_t plaintext_len,
+                          uint8_t* out_ciphertext, size_t out_cap, size_t* out_written) {
     if (ctx == nullptr || key32 == nullptr || nonce == nullptr || out_ciphertext == nullptr ||
-        out_written == nullptr ||
-        (aad == nullptr && aad_len > 0U) ||
+        out_written == nullptr || (aad == nullptr && aad_len > 0U) ||
         (plaintext == nullptr && plaintext_len > 0U)) {
         return record_error(ctx, fenc::Error::Usage);
     }
     *out_written = 0U;
     auto res = fenc::packet::seal(
-        *ctx->crypto,
-        static_cast<fenc::AeadId>(aead),
+        *ctx->crypto, static_cast<fenc::AeadId>(aead),
         std::span<const std::uint8_t, fenc::limits::KeyBytes>{key32, fenc::limits::KeyBytes},
         {nonce, nonce_len},
-        aad == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{aad, aad_len},
-        plaintext == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{plaintext, plaintext_len},
-        {out_ciphertext, out_cap}
-    );
+        aad == nullptr ? std::span<const std::uint8_t>{}
+                       : std::span<const std::uint8_t>{aad, aad_len},
+        plaintext == nullptr ? std::span<const std::uint8_t>{}
+                             : std::span<const std::uint8_t>{plaintext, plaintext_len},
+        {out_ciphertext, out_cap});
     if (!res.has_value()) {
         return record_error(ctx, res.error());
     }
@@ -931,27 +879,24 @@ fenc_error fenc_aead_seal(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32
 }
 
 fenc_error fenc_aead_open(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
-                          const uint8_t* nonce, size_t nonce_len,
-                          const uint8_t* aad, size_t aad_len,
-                          const uint8_t* ciphertext, size_t ciphertext_len,
-                          uint8_t* out_plaintext, size_t out_cap,
-                          size_t* out_written) {
+                          const uint8_t* nonce, size_t nonce_len, const uint8_t* aad,
+                          size_t aad_len, const uint8_t* ciphertext, size_t ciphertext_len,
+                          uint8_t* out_plaintext, size_t out_cap, size_t* out_written) {
     if (ctx == nullptr || key32 == nullptr || nonce == nullptr || ciphertext == nullptr ||
-        out_written == nullptr ||
-        (aad == nullptr && aad_len > 0U) ||
+        out_written == nullptr || (aad == nullptr && aad_len > 0U) ||
         (out_plaintext == nullptr && out_cap > 0U)) {
         return record_error(ctx, fenc::Error::Usage);
     }
     *out_written = 0U;
     auto res = fenc::packet::open(
-        *ctx->crypto,
-        static_cast<fenc::AeadId>(aead),
+        *ctx->crypto, static_cast<fenc::AeadId>(aead),
         std::span<const std::uint8_t, fenc::limits::KeyBytes>{key32, fenc::limits::KeyBytes},
         {nonce, nonce_len},
-        aad == nullptr ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{aad, aad_len},
+        aad == nullptr ? std::span<const std::uint8_t>{}
+                       : std::span<const std::uint8_t>{aad, aad_len},
         {ciphertext, ciphertext_len},
-        out_plaintext == nullptr ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_plaintext, out_cap}
-    );
+        out_plaintext == nullptr ? std::span<std::uint8_t>{}
+                                 : std::span<std::uint8_t>{out_plaintext, out_cap});
     if (!res.has_value()) {
         return record_error(ctx, res.error());
     }
@@ -971,15 +916,14 @@ fenc_error fenc_ratchet_create(fenc_ctx* ctx, const uint8_t* initial_chain_key32
     }
     auto* r = new (mem) fenc_ratchet{};
     r->alloc = ctx->alloc;
-    r->impl = fenc::ratchet::SymmetricRatchet::init(
-        std::span<const std::uint8_t, fenc::limits::KeyBytes>{initial_chain_key32, fenc::limits::KeyBytes}
-    );
+    r->impl =
+        fenc::ratchet::SymmetricRatchet::init(std::span<const std::uint8_t, fenc::limits::KeyBytes>{
+            initial_chain_key32, fenc::limits::KeyBytes});
     *out_ratchet = r;
     return record_error(ctx, fenc::Error::Ok);
 }
 
-fenc_error fenc_ratchet_next_message_key(fenc_ctx* ctx, fenc_ratchet* ratchet,
-                                         uint8_t* out_key32) {
+fenc_error fenc_ratchet_next_message_key(fenc_ctx* ctx, fenc_ratchet* ratchet, uint8_t* out_key32) {
     if (ctx == nullptr || ratchet == nullptr || out_key32 == nullptr) {
         return record_error(ctx, fenc::Error::Usage);
     }
@@ -1029,9 +973,8 @@ fenc_error fenc_encrypt_session_create(fenc_ctx* ctx, const fenc_encrypt_opts* o
 }
 
 fenc_error fenc_encrypt_session_update(fenc_ctx* ctx, fenc_encrypt_session* session,
-                                       const uint8_t* in_plain, size_t in_len,
-                                       uint8_t* out_cipher, size_t out_cap,
-                                       fenc_session_progress* out_progress) {
+                                       const uint8_t* in_plain, size_t in_len, uint8_t* out_cipher,
+                                       size_t out_cap, fenc_session_progress* out_progress) {
     if (ctx == nullptr || session == nullptr || out_progress == nullptr ||
         (in_plain == nullptr && in_len > 0U) || (out_cipher == nullptr && out_cap > 0U)) {
         return record_error(ctx, fenc::Error::Usage);
@@ -1106,9 +1049,8 @@ fenc_error fenc_decrypt_session_create(fenc_ctx* ctx, const fenc_decrypt_opts* o
 }
 
 fenc_error fenc_decrypt_session_update(fenc_ctx* ctx, fenc_decrypt_session* session,
-                                       const uint8_t* in_cipher, size_t in_len,
-                                       uint8_t* out_plain, size_t out_cap,
-                                       fenc_session_progress* out_progress) {
+                                       const uint8_t* in_cipher, size_t in_len, uint8_t* out_plain,
+                                       size_t out_cap, fenc_session_progress* out_progress) {
     if (ctx == nullptr || session == nullptr || out_progress == nullptr ||
         (in_cipher == nullptr && in_len > 0U) || (out_plain == nullptr && out_cap > 0U)) {
         return record_error(ctx, fenc::Error::Usage);
@@ -1188,8 +1130,9 @@ fenc_error fenc_base64_encode(fenc_ctx* ctx, const uint8_t* raw, size_t raw_len,
         return record_error(ctx, fenc::Error::Usage);
     }
     *out_written = 0U;
-    const std::span<const std::uint8_t> in_sp =
-        raw_len == 0U ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{raw, raw_len};
+    const std::span<const std::uint8_t> in_sp = raw_len == 0U
+                                                    ? std::span<const std::uint8_t>{}
+                                                    : std::span<const std::uint8_t>{raw, raw_len};
     const std::span<char> out_sp =
         out_cap == 0U ? std::span<char>{} : std::span<char>{out_b64, out_cap};
     auto res = fenc::armor::encode_base64(in_sp, out_sp);
@@ -1207,7 +1150,8 @@ fenc_error fenc_base64_decode(fenc_ctx* ctx, const char* b64, size_t b64_len, ui
         return record_error(ctx, fenc::Error::Usage);
     }
     *out_written = 0U;
-    const std::string_view in_sv = b64_len == 0U ? std::string_view{} : std::string_view{b64, b64_len};
+    const std::string_view in_sv =
+        b64_len == 0U ? std::string_view{} : std::string_view{b64, b64_len};
     const std::span<std::uint8_t> out_sp =
         out_cap == 0U ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_raw, out_cap};
     auto res = fenc::armor::decode_base64(in_sv, out_sp);
@@ -1233,8 +1177,9 @@ fenc_error fenc_armor_encode(fenc_ctx* ctx, const char* label, const uint8_t* ra
         return record_error(ctx, fenc::Error::Usage);
     }
     *out_written = 0U;
-    const std::span<const std::uint8_t> in_sp =
-        raw_len == 0U ? std::span<const std::uint8_t>{} : std::span<const std::uint8_t>{raw, raw_len};
+    const std::span<const std::uint8_t> in_sp = raw_len == 0U
+                                                    ? std::span<const std::uint8_t>{}
+                                                    : std::span<const std::uint8_t>{raw, raw_len};
     const std::span<char> out_sp =
         out_cap == 0U ? std::span<char>{} : std::span<char>{out_armor, out_cap};
     auto res = fenc::armor::encode_armor(std::string_view{label}, in_sp, out_sp);
@@ -1267,8 +1212,7 @@ fenc_error fenc_armor_decode(fenc_ctx* ctx, const char* expected_label, const ch
 
 size_t fenc_seekable_encrypted_size(size_t plain_len, uint32_t chunk_size) {
 #if defined(FENC_C_API_HAS_SEEKABLE)
-    const uint32_t effective_chunk =
-        chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
+    const uint32_t effective_chunk = chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
     auto sz = fenc::seekable::SeekableContainer::encrypted_size(plain_len, effective_chunk);
     return sz.has_value() ? *sz : 0U;
 #else
@@ -1279,9 +1223,9 @@ size_t fenc_seekable_encrypted_size(size_t plain_len, uint32_t chunk_size) {
 }
 
 fenc_error fenc_seekable_encrypt_buffer(fenc_ctx* ctx, const uint8_t* key32, fenc_aead_id aead_id,
-                                        uint32_t chunk_size, const uint8_t* plain,
-                                        size_t plain_len, uint8_t* out_cipher, size_t out_cap,
-                                        size_t threads, size_t* out_written) {
+                                        uint32_t chunk_size, const uint8_t* plain, size_t plain_len,
+                                        uint8_t* out_cipher, size_t out_cap, size_t threads,
+                                        size_t* out_written) {
     if (ctx == nullptr || key32 == nullptr || out_written == nullptr ||
         (plain_len > 0U && plain == nullptr) || (out_cap > 0U && out_cipher == nullptr)) {
         return record_error(ctx, fenc::Error::Usage);
@@ -1292,14 +1236,13 @@ fenc_error fenc_seekable_encrypt_buffer(fenc_ctx* ctx, const uint8_t* key32, fen
     const fenc::seekable::SeekableContainer sc{engine};
     const fenc::AeadId aead =
         aead_id == 0 ? fenc::AeadId::XChaCha20Poly1305 : static_cast<fenc::AeadId>(aead_id);
-    const uint32_t effective_chunk =
-        chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
+    const uint32_t effective_chunk = chunk_size == 0U ? fenc::limits::DefaultChunkSize : chunk_size;
     const std::span<const std::uint8_t> in_sp =
         plain_len == 0U ? std::span<const std::uint8_t>{}
                         : std::span<const std::uint8_t>{plain, plain_len};
     auto res = sc.encrypt_buffer(
-        std::span<const std::uint8_t, fenc::limits::KeyBytes>{key32, fenc::limits::KeyBytes},
-        aead, effective_chunk, in_sp, std::span<std::uint8_t>{out_cipher, out_cap},
+        std::span<const std::uint8_t, fenc::limits::KeyBytes>{key32, fenc::limits::KeyBytes}, aead,
+        effective_chunk, in_sp, std::span<std::uint8_t>{out_cipher, out_cap},
         threads == 0U ? 1U : threads);
     if (!res.has_value()) {
         return record_error(ctx, res.error());
@@ -1318,10 +1261,9 @@ fenc_error fenc_seekable_encrypt_buffer(fenc_ctx* ctx, const uint8_t* key32, fen
 #endif
 }
 
-fenc_error fenc_seekable_decrypt_buffer(fenc_ctx* ctx, const uint8_t* key32,
-                                        const uint8_t* cipher, size_t cipher_len,
-                                        uint8_t* out_plain, size_t out_cap, size_t threads,
-                                        size_t* out_written) {
+fenc_error fenc_seekable_decrypt_buffer(fenc_ctx* ctx, const uint8_t* key32, const uint8_t* cipher,
+                                        size_t cipher_len, uint8_t* out_plain, size_t out_cap,
+                                        size_t threads, size_t* out_written) {
     if (ctx == nullptr || key32 == nullptr || out_written == nullptr ||
         (cipher_len > 0U && cipher == nullptr) || (out_cap > 0U && out_plain == nullptr)) {
         return record_error(ctx, fenc::Error::Usage);
@@ -1334,8 +1276,7 @@ fenc_error fenc_seekable_decrypt_buffer(fenc_ctx* ctx, const uint8_t* key32,
         out_cap == 0U ? std::span<std::uint8_t>{} : std::span<std::uint8_t>{out_plain, out_cap};
     auto res = sc.decrypt_buffer(
         std::span<const std::uint8_t, fenc::limits::KeyBytes>{key32, fenc::limits::KeyBytes},
-        std::span<const std::uint8_t>{cipher, cipher_len}, out_sp,
-        threads == 0U ? 1U : threads);
+        std::span<const std::uint8_t>{cipher, cipher_len}, out_sp, threads == 0U ? 1U : threads);
     if (!res.has_value()) {
         return record_error(ctx, res.error());
     }
@@ -1351,10 +1292,9 @@ fenc_error fenc_seekable_decrypt_buffer(fenc_ctx* ctx, const uint8_t* key32,
 #endif
 }
 
-fenc_error fenc_seekable_decrypt_chunk(fenc_ctx* ctx, const uint8_t* key32,
-                                       const uint8_t* cipher, size_t cipher_len,
-                                       uint64_t chunk_index, uint8_t* out_plain, size_t out_cap,
-                                       size_t* out_written) {
+fenc_error fenc_seekable_decrypt_chunk(fenc_ctx* ctx, const uint8_t* key32, const uint8_t* cipher,
+                                       size_t cipher_len, uint64_t chunk_index, uint8_t* out_plain,
+                                       size_t out_cap, size_t* out_written) {
     if (ctx == nullptr || key32 == nullptr || out_written == nullptr ||
         (cipher_len > 0U && cipher == nullptr) || (out_cap > 0U && out_plain == nullptr)) {
         return record_error(ctx, fenc::Error::Usage);

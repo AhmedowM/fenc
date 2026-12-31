@@ -1,5 +1,5 @@
-#include <fenc/backend.hpp>
 #include <fenc.hpp>
+#include <fenc/backend.hpp>
 
 #include <array>
 #include <cstddef>
@@ -35,10 +35,9 @@ void test_blake2b_empty_kat() noexcept {
     check((*hasher)->finalize(digest).has_value());
 
     constexpr std::array<std::uint8_t, 32> Expected = {
-        0x0E, 0x57, 0x51, 0xC0, 0x26, 0xE5, 0x43, 0xB2,
-        0xE8, 0xAB, 0x2E, 0xB0, 0x60, 0x99, 0xDA, 0xA1,
-        0xD1, 0xE5, 0xDF, 0x47, 0x77, 0x8F, 0x77, 0x87,
-        0xFA, 0xAB, 0x45, 0xCD, 0xF1, 0x2F, 0xE3, 0xA8,
+        0x0E, 0x57, 0x51, 0xC0, 0x26, 0xE5, 0x43, 0xB2, 0xE8, 0xAB, 0x2E,
+        0xB0, 0x60, 0x99, 0xDA, 0xA1, 0xD1, 0xE5, 0xDF, 0x47, 0x77, 0x8F,
+        0x77, 0x87, 0xFA, 0xAB, 0x45, 0xCD, 0xF1, 0x2F, 0xE3, 0xA8,
     };
     check(digest == Expected);
 }
@@ -48,9 +47,8 @@ void test_real_password_round_trip() noexcept {
     check(engine.has_value());
 
     constexpr std::uint32_t Chunk = fenc::limits::MinChunkSize;
-    const std::array<std::uint8_t, 12> pw = {
-        'c', 'o', 'r', 'r', 'e', 'c', 't', '-', 'h', 'o', 'r', 's'
-    };
+    const std::array<std::uint8_t, 12> pw = {'c', 'o', 'r', 'r', 'e', 'c',
+                                             't', '-', 'h', 'o', 'r', 's'};
     const std::array<std::size_t, 3> sizes = {0U, 42U, Chunk + 77U};
 
     for (const auto sz : sizes) {
@@ -80,20 +78,17 @@ void test_real_password_round_trip() noexcept {
         dopts.secret = pw;
 
         auto pt_len = engine->decrypt_buffer(
-            dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-        );
+            dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
         check(pt_len.has_value());
         check(*pt_len == sz);
         check(out == plain);
 
         // Wrong password must fail authentication.
-        const std::array<std::uint8_t, 12> bad_pw = {
-            'w', 'r', 'o', 'n', 'g', '-', 'p', 'a', 's', 's', 'w', 'd'
-        };
+        const std::array<std::uint8_t, 12> bad_pw = {'w', 'r', 'o', 'n', 'g', '-',
+                                                     'p', 'a', 's', 's', 'w', 'd'};
         dopts.secret = bad_pw;
         auto bad = engine->decrypt_buffer(
-            dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-        );
+            dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
         check(!bad.has_value() && bad.error() == fenc::Error::Auth);
 
         // Bit-flip in authenticated metadata header (salt byte 30) must fail Auth.
@@ -104,8 +99,7 @@ void test_real_password_round_trip() noexcept {
             tampered[30] ^= 0x01U;
         }
         auto bad_hdr = engine->decrypt_buffer(
-            dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
-        );
+            dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out);
         check(!bad_hdr.has_value() && bad_hdr.error() == fenc::Error::Auth);
     }
 }
@@ -119,10 +113,8 @@ void test_real_raw_key_round_trip() noexcept {
     std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
     check((*crypto)->random_bytes(key).has_value());
 
-    const std::array<std::uint8_t, 19> plain = {
-        'f', 'e', 'n', 'c', '-', 'p', 'q', '-', 'r', 'e',
-        'a', 'd', 'y', '-', 'v', '0', '.', '1', '!'
-    };
+    const std::array<std::uint8_t, 19> plain = {'f', 'e', 'n', 'c', '-', 'p', 'q', '-', 'r', 'e',
+                                                'a', 'd', 'y', '-', 'v', '0', '.', '1', '!'};
     auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize);
     check(max_ct.has_value());
     std::vector<std::uint8_t> cipher(*max_ct);
@@ -140,9 +132,8 @@ void test_real_raw_key_round_trip() noexcept {
     dopts.key_mode = fenc::KeyMode::RawKey256;
     dopts.secret = key;
 
-    auto pt_len = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto pt_len =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(pt_len.has_value());
     check(*pt_len == plain.size());
     check(out == plain);
@@ -152,18 +143,14 @@ void test_password_keyfile_mfa() noexcept {
     auto engine = fenc::Engine::make_default();
     check(engine.has_value());
 
-    const std::array<std::uint8_t, 12> pw = {
-        'm', 'f', 'a', '-', 'p', 'a', 's', 's', 'w', 'o', 'r', 'd'
-    };
-    const std::array<std::uint8_t, 10> kf = {
-        0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB
-    };
-    const std::array<std::uint8_t, 10> wrong_kf = {
-        0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAC
-    };
-    const std::array<std::uint8_t, 13> plain = {
-        'm', 'f', 'a', '-', 'p', 'r', 'o', 't', 'e', 'c', 't', 'e', 'd'
-    };
+    const std::array<std::uint8_t, 12> pw = {'m', 'f', 'a', '-', 'p', 'a',
+                                             's', 's', 'w', 'o', 'r', 'd'};
+    const std::array<std::uint8_t, 10> kf = {0xDE, 0xAD, 0xBE, 0xEF, 0x01,
+                                             0x23, 0x45, 0x67, 0x89, 0xAB};
+    const std::array<std::uint8_t, 10> wrong_kf = {0xDE, 0xAD, 0xBE, 0xEF, 0x01,
+                                                   0x23, 0x45, 0x67, 0x89, 0xAC};
+    const std::array<std::uint8_t, 13> plain = {'m', 'f', 'a', '-', 'p', 'r', 'o',
+                                                't', 'e', 'c', 't', 'e', 'd'};
 
     auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize);
     check(max_ct.has_value());
@@ -185,23 +172,20 @@ void test_password_keyfile_mfa() noexcept {
     dopts.max_mem_kib = fenc::limits::MinKdfMemKiB;
     dopts.secret = pw;
     dopts.keyfile = kf;
-    auto ok = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto ok =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(ok.has_value() && *ok == plain.size() && out == plain);
 
     // Password alone must fail Auth.
     dopts.keyfile = {};
-    auto no_kf = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto no_kf =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(!no_kf.has_value() && no_kf.error() == fenc::Error::Auth);
 
     // Wrong keyfile must fail Auth.
     dopts.keyfile = wrong_kf;
-    auto bad_kf = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto bad_kf =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(!bad_kf.has_value() && bad_kf.error() == fenc::Error::Auth);
 }
 
@@ -216,14 +200,12 @@ void test_xwing_round_trip() noexcept {
     check(engine->generate_xwing_keypair(pk, sk).has_value());
     check(engine->generate_xwing_keypair(pk2, sk2).has_value());
 
-    const std::array<std::uint8_t, 24> plain = {
-        'p', 'q', '-', 'x', 'w', 'i', 'n', 'g', '-', 'h', 'y', 'b',
-        'r', 'i', 'd', '-', 'e', 'n', 'v', 'e', 'l', 'o', 'p', 'e'
-    };
+    const std::array<std::uint8_t, 24> plain = {'p', 'q', '-', 'x', 'w', 'i', 'n', 'g',
+                                                '-', 'h', 'y', 'b', 'r', 'i', 'd', '-',
+                                                'e', 'n', 'v', 'e', 'l', 'o', 'p', 'e'};
 
-    auto max_ct = fenc::Engine::max_encrypted_size(
-        plain.size(), fenc::limits::MinChunkSize, fenc::KeyMode::HybridXWing
-    );
+    auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize,
+                                                   fenc::KeyMode::HybridXWing);
     check(max_ct.has_value());
     std::vector<std::uint8_t> cipher(*max_ct);
 
@@ -245,16 +227,14 @@ void test_xwing_round_trip() noexcept {
     fenc::DecryptOptions dopts{};
     dopts.key_mode = fenc::KeyMode::HybridXWing;
     dopts.secret = sk;
-    auto pt_len = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto pt_len =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(pt_len.has_value() && *pt_len == plain.size() && out == plain);
 
     // Wrong secret key must fail Auth.
     dopts.secret = sk2;
-    auto wrong_sk = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto wrong_sk =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(!wrong_sk.has_value() && wrong_sk.error() == fenc::Error::Auth);
 
     // Tampered X-Wing KEM ciphertext byte must fail Auth.
@@ -264,8 +244,7 @@ void test_xwing_round_trip() noexcept {
         tampered[fenc::limits::FullHeaderBytes + 10U] ^= 0x01U;
     }
     auto bad_kem = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out
-    );
+        dopts, std::span<const std::uint8_t>{tampered.data(), *written}, out);
     check(!bad_kem.has_value() && bad_kem.error() == fenc::Error::Auth);
 }
 
@@ -304,16 +283,14 @@ void test_scratch_buffer_boundaries() noexcept {
 
     // 1 byte too small scratch transparently falls back to AllocatorPort and succeeds.
     dopts.scratch = std::span<std::uint8_t>{scratch.data(), ExactScratch - 1U};
-    auto d_fallback = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto d_fallback =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(d_fallback.has_value() && *d_fallback == plain.size() && out == plain);
 
     // Exact scratch succeeds on decrypt.
     dopts.scratch = scratch;
-    auto d_ok = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out
-    );
+    auto d_ok =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{cipher.data(), *written}, out);
     check(d_ok.has_value() && *d_ok == plain.size() && out == plain);
     // Caller-provided scratch must be wiped on return.
     bool scratch_wiped = true;
@@ -365,7 +342,8 @@ void test_stream_final_latch_and_alignment() noexcept {
     // Verify StreamEncryptor rejects pushing records after is_final = true.
     std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
     std::array<std::uint8_t, fenc::limits::StreamHeaderBytes> shdr{};
-    auto enc = (*crypto)->create_stream_encryptor(fenc::AeadId::XChaCha20Poly1305, key, shdr, alloc);
+    auto enc =
+        (*crypto)->create_stream_encryptor(fenc::AeadId::XChaCha20Poly1305, key, shdr, alloc);
     check(enc.has_value());
     std::array<std::uint8_t, 64> ct{};
     const std::array<std::uint8_t, 4> pt = {1, 2, 3, 4};
@@ -375,7 +353,8 @@ void test_stream_final_latch_and_alignment() noexcept {
     check(!second.has_value() && second.error() == fenc::Error::Usage);
 
     // Verify StreamDecryptor rejects pulling records after TAG_FINAL.
-    auto dec = (*crypto)->create_stream_decryptor(fenc::AeadId::XChaCha20Poly1305, key, shdr, alloc);
+    auto dec =
+        (*crypto)->create_stream_decryptor(fenc::AeadId::XChaCha20Poly1305, key, shdr, alloc);
     check(dec.has_value());
     std::array<std::uint8_t, 16> out{};
     bool is_final = false;

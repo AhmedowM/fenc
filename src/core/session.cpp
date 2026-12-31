@@ -20,16 +20,10 @@ namespace session_detail {
 constexpr std::size_t RecordLenBytes = 4U;
 
 [[nodiscard]] Status derive_or_copy_session_key(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    KeyMode key_mode,
-    std::span<const std::uint8_t> secret,
-    std::span<const std::uint8_t> keyfile,
-    std::span<const std::uint8_t, limits::SaltBytes> salt,
-    const KdfParams& kdf,
-    std::uint32_t max_mem_kib,
-    std::span<std::uint8_t, limits::KeyBytes> out_key
-) noexcept {
+    CryptoPort& crypto, AllocatorPort alloc, KeyMode key_mode, std::span<const std::uint8_t> secret,
+    std::span<const std::uint8_t> keyfile, std::span<const std::uint8_t, limits::SaltBytes> salt,
+    const KdfParams& kdf, std::uint32_t max_mem_kib,
+    std::span<std::uint8_t, limits::KeyBytes> out_key) noexcept {
     if (key_mode == KeyMode::RawKey256) {
         if (!keyfile.empty() || secret.size() != limits::KeyBytes) {
             return std::unexpected(Error::Usage);
@@ -50,11 +44,9 @@ constexpr std::size_t RecordLenBytes = 4U;
         }
 
         constexpr std::array<std::uint8_t, 16> KeyfileDomain = {
-            'f', 'e', 'n', 'c', '-', 'k', 'e', 'y', 'f', 'i', 'l', 'e', '-', 'v', '1', '\0'
-        };
-        constexpr std::array<std::uint8_t, 12> MfaDomain = {
-            'f', 'e', 'n', 'c', '-', 'm', 'f', 'a', '-', 'v', '1', '\0'
-        };
+            'f', 'e', 'n', 'c', '-', 'k', 'e', 'y', 'f', 'i', 'l', 'e', '-', 'v', '1', '\0'};
+        constexpr std::array<std::uint8_t, 12> MfaDomain = {'f', 'e', 'n', 'c', '-', 'm',
+                                                            'f', 'a', '-', 'v', '1', '\0'};
 
         std::array<std::uint8_t, limits::DigestBytes> kf_digest{};
         std::array<std::uint8_t, limits::KeyBytes> kdf_key{};
@@ -108,15 +100,11 @@ constexpr std::size_t RecordLenBytes = 4U;
 // ==================== EncryptSession ====================
 
 EncryptSession::EncryptSession(EncryptSession&& other) noexcept
-    : crypto_(std::exchange(other.crypto_, nullptr)),
-      enc_(std::move(other.enc_)),
-      hasher_(std::move(other.hasher_)),
-      plain_buf_(std::move(other.plain_buf_)),
-      out_buf_(std::move(other.out_buf_)),
-      full_header_(other.full_header_),
+    : crypto_(std::exchange(other.crypto_, nullptr)), enc_(std::move(other.enc_)),
+      hasher_(std::move(other.hasher_)), plain_buf_(std::move(other.plain_buf_)),
+      out_buf_(std::move(other.out_buf_)), full_header_(other.full_header_),
       chunk_size_(std::exchange(other.chunk_size_, 0U)),
-      plain_len_(std::exchange(other.plain_len_, 0U)),
-      out_pos_(std::exchange(other.out_pos_, 0U)),
+      plain_len_(std::exchange(other.plain_len_, 0U)), out_pos_(std::exchange(other.out_pos_, 0U)),
       out_len_(std::exchange(other.out_len_, 0U)),
       total_plain_(std::exchange(other.total_plain_, 0U)),
       state_(std::exchange(other.state_, State::Uninitialized)) {}
@@ -291,8 +279,7 @@ Result<EncryptSession> EncryptSession::create(const Engine& engine,
     }
 
     const std::size_t max_record = session_detail::RecordLenBytes +
-                                   static_cast<std::size_t>(info.chunk_size) +
-                                   limits::AeadTagBytes;
+                                   static_cast<std::size_t>(info.chunk_size) + limits::AeadTagBytes;
     const std::size_t hdr_total =
         limits::FullHeaderBytes +
         (opts.key_mode == KeyMode::HybridXWing ? limits::XWingCiphertextBytes : 0U);
@@ -368,7 +355,8 @@ Result<SessionProgress> EncryptSession::finish(std::span<std::uint8_t> out_ciphe
         return std::unexpected(Error::Usage);
     }
     if (state_ == State::Done) {
-        return SessionProgress{.consumed = 0U, .produced = 0U, .needs_more_output = false, .done = true};
+        return SessionProgress{
+            .consumed = 0U, .produced = 0U, .needs_more_output = false, .done = true};
     }
 
     SessionProgress prog{};
@@ -424,22 +412,15 @@ Result<SessionProgress> EncryptSession::finish(std::span<std::uint8_t> out_ciphe
 DecryptSession::DecryptSession(DecryptSession&& other) noexcept
     : crypto_(std::exchange(other.crypto_, nullptr)),
       alloc_(std::exchange(other.alloc_, AllocatorPort{})),
-      expected_key_mode_(other.expected_key_mode_),
-      max_mem_kib_(other.max_mem_kib_),
-      secret_buf_(std::move(other.secret_buf_)),
-      keyfile_buf_(std::move(other.keyfile_buf_)),
-      dec_(std::move(other.dec_)),
-      hasher_(std::move(other.hasher_)),
-      record_buf_(std::move(other.record_buf_)),
-      plain_buf_(std::move(other.plain_buf_)),
-      kem_buf_(std::move(other.kem_buf_)),
-      full_header_(other.full_header_),
-      len_buf_(other.len_buf_),
-      info_(other.info_),
+      expected_key_mode_(other.expected_key_mode_), max_mem_kib_(other.max_mem_kib_),
+      secret_buf_(std::move(other.secret_buf_)), keyfile_buf_(std::move(other.keyfile_buf_)),
+      dec_(std::move(other.dec_)), hasher_(std::move(other.hasher_)),
+      record_buf_(std::move(other.record_buf_)), plain_buf_(std::move(other.plain_buf_)),
+      kem_buf_(std::move(other.kem_buf_)), full_header_(other.full_header_),
+      len_buf_(other.len_buf_), info_(other.info_),
       has_header_info_(std::exchange(other.has_header_info_, false)),
       header_got_(std::exchange(other.header_got_, 0U)),
-      kem_got_(std::exchange(other.kem_got_, 0U)),
-      len_got_(std::exchange(other.len_got_, 0U)),
+      kem_got_(std::exchange(other.kem_got_, 0U)), len_got_(std::exchange(other.len_got_, 0U)),
       record_expected_(std::exchange(other.record_expected_, 0U)),
       record_got_(std::exchange(other.record_got_, 0U)),
       plain_pos_(std::exchange(other.plain_pos_, 0U)),

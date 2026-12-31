@@ -1,6 +1,7 @@
 /**
  * @file seekable.hpp
- * @brief Optional seekable / random-access and parallel chunked AEAD layer (`FENC_BUILD_SEEKABLE=ON`).
+ * @brief Optional seekable / random-access and parallel chunked AEAD layer
+ * (`FENC_BUILD_SEEKABLE=ON`).
  *
  * Strictly outside `fenc_core`. Provides fixed-offset random-access decryption (O(1) per chunk)
  * and multi-threaded chunk encryption/decryption over the `"FSK2"` v1 format.
@@ -32,8 +33,7 @@ inline constexpr std::uint8_t FormatVersion = 1U;
 inline constexpr std::size_t HeaderBytes = 64U;
 
 /** @brief Per-chunk overhead bytes (`StreamHeaderBytes(24) + AeadTagBytes(17)`). */
-inline constexpr std::size_t ChunkOverheadBytes =
-    limits::StreamHeaderBytes + limits::AeadTagBytes;
+inline constexpr std::size_t ChunkOverheadBytes = limits::StreamHeaderBytes + limits::AeadTagBytes;
 
 /** @brief Maximum worker threads allowed for parallel chunk processing. */
 inline constexpr std::size_t MaxThreads = 64U;
@@ -73,8 +73,8 @@ class SeekableContainer {
      * @note Empty containers (`total_bytes == 0`) still emit 1 authenticated 0-byte chunk so
      *       the 64-byte header and symmetric key are always cryptographically verified.
      */
-    [[nodiscard]] static constexpr std::uint64_t
-    chunk_count(std::uint64_t total_bytes, std::uint32_t chunk_size) noexcept {
+    [[nodiscard]] static constexpr std::uint64_t chunk_count(std::uint64_t total_bytes,
+                                                             std::uint32_t chunk_size) noexcept {
         if (chunk_size == 0U) {
             return 0U;
         }
@@ -82,11 +82,10 @@ class SeekableContainer {
     }
 
     /** @brief Computes the exact byte offset of chunk @p index within the container. */
-    [[nodiscard]] static constexpr std::size_t
-    chunk_offset(std::uint64_t index, std::uint32_t chunk_size) noexcept {
-        return HeaderBytes +
-               static_cast<std::size_t>(index) *
-                   (static_cast<std::size_t>(chunk_size) + ChunkOverheadBytes);
+    [[nodiscard]] static constexpr std::size_t chunk_offset(std::uint64_t index,
+                                                            std::uint32_t chunk_size) noexcept {
+        return HeaderBytes + static_cast<std::size_t>(index) *
+                                 (static_cast<std::size_t>(chunk_size) + ChunkOverheadBytes);
     }
 
     /** @brief Decodes and validates a 64-byte `"FSK2"` header. */

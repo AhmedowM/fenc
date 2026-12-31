@@ -46,9 +46,7 @@ Status generate_keypair(KemId id, std::span<std::uint8_t> out_pk,
         return std::unexpected(Error::Usage);
     }
 
-    UniquePtr<EVP_PKEY_CTX, PkeyCtxDeleter> ctx{
-        EVP_PKEY_CTX_new_from_name(nullptr, name, nullptr)
-    };
+    UniquePtr<EVP_PKEY_CTX, PkeyCtxDeleter> ctx{EVP_PKEY_CTX_new_from_name(nullptr, name, nullptr)};
     if (!ctx || EVP_PKEY_keygen_init(ctx.get()) <= 0) {
         return std::unexpected(Error::Internal);
     }
@@ -69,8 +67,7 @@ Status generate_keypair(KemId id, std::span<std::uint8_t> out_pk,
     return {};
 }
 
-Status encapsulate(KemId id, std::span<const std::uint8_t> pk,
-                   std::span<std::uint8_t> out_ct,
+Status encapsulate(KemId id, std::span<const std::uint8_t> pk, std::span<std::uint8_t> out_ct,
                    std::span<std::uint8_t> out_ss) noexcept {
     const char* name = kem_name(id);
     if (name == nullptr) {
@@ -84,14 +81,12 @@ Status encapsulate(KemId id, std::span<const std::uint8_t> pk,
     }
 
     UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
-        EVP_PKEY_new_raw_public_key_ex(nullptr, name, nullptr, pk.data(), pk.size())
-    };
+        EVP_PKEY_new_raw_public_key_ex(nullptr, name, nullptr, pk.data(), pk.size())};
     if (!pkey) {
         return std::unexpected(Error::Usage);
     }
     UniquePtr<EVP_PKEY_CTX, PkeyCtxDeleter> ctx{
-        EVP_PKEY_CTX_new_from_pkey(nullptr, pkey.get(), nullptr)
-    };
+        EVP_PKEY_CTX_new_from_pkey(nullptr, pkey.get(), nullptr)};
     if (!ctx || EVP_PKEY_encapsulate_init(ctx.get(), nullptr) <= 0) {
         return std::unexpected(Error::Internal);
     }
@@ -104,8 +99,7 @@ Status encapsulate(KemId id, std::span<const std::uint8_t> pk,
     return {};
 }
 
-Status decapsulate(KemId id, std::span<const std::uint8_t> sk,
-                   std::span<const std::uint8_t> ct,
+Status decapsulate(KemId id, std::span<const std::uint8_t> sk, std::span<const std::uint8_t> ct,
                    std::span<std::uint8_t> out_ss) noexcept {
     const char* name = kem_name(id);
     if (name == nullptr) {
@@ -119,14 +113,12 @@ Status decapsulate(KemId id, std::span<const std::uint8_t> sk,
     }
 
     UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
-        EVP_PKEY_new_raw_private_key_ex(nullptr, name, nullptr, sk.data(), sk.size())
-    };
+        EVP_PKEY_new_raw_private_key_ex(nullptr, name, nullptr, sk.data(), sk.size())};
     if (!pkey) {
         return std::unexpected(Error::Usage);
     }
     UniquePtr<EVP_PKEY_CTX, PkeyCtxDeleter> ctx{
-        EVP_PKEY_CTX_new_from_pkey(nullptr, pkey.get(), nullptr)
-    };
+        EVP_PKEY_CTX_new_from_pkey(nullptr, pkey.get(), nullptr)};
     if (!ctx || EVP_PKEY_decapsulate_init(ctx.get(), nullptr) <= 0) {
         return std::unexpected(Error::Internal);
     }

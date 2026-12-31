@@ -8,9 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Benchmarks (`docs/BENCHMARKS.md`):** Added end-to-end 64 MiB Release CLI benchmark report comparing `fenc` (`stream` and `"FSK2"` 1T/4T, both `XChaCha20-Poly1305` and `AES-256-GCM`) against `openssl`, `7z`, `gpg`, and `zstd`.
+- **WASM parity (`bindings/wasm/`):** Added `armorEncode`/`armorDecode` and `deriveSubkey` wrappers + TypeScript types and runtime tests in `bindings/wasm/test.mjs`.
+- **Suggested next backends (`docs/DEFERRED.md`):** Documented post-v1 backend candidates (Windows CNG/CommonCrypto, BoringSSL/AWS-LC, RustCrypto/`libcrux`, HSM/PKCS#11/TPM, WebCrypto) and updated stale `libsodium 1.0.22` references to `1.0.23`.
 - **Mobile bindings parity (`bindings/android/`, `bindings/ios/`):** Added `encryptWithPassword`/`decryptWithPassword` (Argon2id + optional MFA), `armorEncode`/`armorDecode`, and `seekableEncrypt`/`seekableDecrypt`/`seekableDecryptChunk` wrappers to Android JNI (`fenc_jni.c`, `Fenc.kt`) and iOS Swift (`Fenc.swift`).
 - **Windows trimmed OpenSSL script (`tools/build_openssl_trimmed.ps1`):** Added opt-in PowerShell script to build trimmed OpenSSL 3.5 `libcrypto` (`no-ssl/no-tls/no-deprecated/no-legacy`) on Windows x64/arm64 for smaller DLLs.
-- **CI formatting gate (`.github/workflows/ci.yml`):** Added a lightweight `clang-format` check job (warning mode) on pushes and PRs.
+- **CI formatting gate (`.github/workflows/ci.yml`):** Formatted all 96 tracked C/C++ files with `clang-format`, fixed `clang-tidy` RAII/member-init warnings in `src/core/{kdf,stream}.cpp`, and promoted the `clang-format` CI job to blocking.
 
 ### Changed
 - **Windows `vcpkg` cache key (`.github/workflows/ci.yml`, `release.yml`, `release-dry-run.yml`):** Keyed the `vcpkg` binary cache on a SHA-256 of `builtin-baseline`, `dependencies`, and `features` (excluding `version`) with `restore-keys` fallback so version bumps no longer trigger 10–13 min rebuilds.

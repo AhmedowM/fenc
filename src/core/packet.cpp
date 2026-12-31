@@ -6,15 +6,11 @@
 
 namespace fenc::packet {
 
-Result<std::size_t> seal(
-    CryptoPort& crypto,
-    AeadId aead,
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    std::span<const std::uint8_t> nonce,
-    std::span<const std::uint8_t> aad,
-    std::span<const std::uint8_t> plaintext,
-    std::span<std::uint8_t> out_ciphertext
-) noexcept {
+Result<std::size_t> seal(CryptoPort& crypto, AeadId aead,
+                         std::span<const std::uint8_t, limits::KeyBytes> key,
+                         std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+                         std::span<const std::uint8_t> plaintext,
+                         std::span<std::uint8_t> out_ciphertext) noexcept {
     const std::size_t expected_nonce = nonce_bytes(aead);
     if (expected_nonce == 0U) {
         return std::unexpected(Error::Unsupported);
@@ -32,15 +28,11 @@ Result<std::size_t> seal(
     return crypto.aead_seal(aead, key, nonce, aad, plaintext, out_ciphertext);
 }
 
-Result<std::size_t> open(
-    CryptoPort& crypto,
-    AeadId aead,
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    std::span<const std::uint8_t> nonce,
-    std::span<const std::uint8_t> aad,
-    std::span<const std::uint8_t> ciphertext,
-    std::span<std::uint8_t> out_plaintext
-) noexcept {
+Result<std::size_t> open(CryptoPort& crypto, AeadId aead,
+                         std::span<const std::uint8_t, limits::KeyBytes> key,
+                         std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+                         std::span<const std::uint8_t> ciphertext,
+                         std::span<std::uint8_t> out_plaintext) noexcept {
     const std::size_t expected_nonce = nonce_bytes(aead);
     if (expected_nonce == 0U) {
         return std::unexpected(Error::Unsupported);

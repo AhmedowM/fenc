@@ -285,6 +285,84 @@ export class FencContext {
     }
   }
 
+  armorEncode(label, raw) {
+    this.#assertOpen();
+    const labelBytes = new TextEncoder().encode(label + "\0");
+    const labelPtr = this.#mod._malloc(labelBytes.length);
+    let inPtr = 0;
+    let outPtr = 0;
+    const writtenPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.set(labelBytes, labelPtr);
+      const cap = this.#mod._fenc_armor_encoded_size(labelPtr, raw.length);
+      if (!cap) throw new Error("fenc_armor_encoded_size: invalid label or overflow");
+      inPtr = raw.length > 0 ? this.#mod._malloc(raw.length) : 0;
+      outPtr = this.#mod._malloc(cap + 1);
+      if (inPtr) this.#mod.HEAPU8.set(raw, inPtr);
+      const rc = this.#mod._fenc_armor_encode(
+        this.#ctx, labelPtr, inPtr, raw.length, outPtr, cap, writtenPtr
+      );
+      if (rc !== FENC_OK) throw this.#err("fenc_armor_encode", rc);
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
+      this.#mod.HEAPU8[outPtr + written] = 0;
+      return this.#mod.UTF8ToString(outPtr);
+    } finally {
+      if (inPtr) this.#mod._fenc_memzero(inPtr, raw.length);
+      this.#mod._free(labelPtr);
+      if (inPtr) this.#mod._free(inPtr);
+      if (outPtr) this.#mod._free(outPtr);
+      this.#mod._free(writtenPtr);
+    }
+  }
+
+  armorDecode(expectedLabel, armor) {
+    this.#assertOpen();
+    const labelBytes = new TextEncoder().encode(expectedLabel + "\0");
+    const armorBytes = new TextEncoder().encode(armor);
+    const labelPtr = this.#mod._malloc(labelBytes.length);
+    const inPtr = armorBytes.length > 0 ? this.#mod._malloc(armorBytes.length) : 0;
+    const outPtr = armorBytes.length > 0 ? this.#mod._malloc(armorBytes.length) : 0;
+    const writtenPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.set(labelBytes, labelPtr);
+      if (inPtr) this.#mod.HEAPU8.set(armorBytes, inPtr);
+      const rc = this.#mod._fenc_armor_decode(
+        this.#ctx, labelPtr, inPtr, armorBytes.length, outPtr, armorBytes.length, writtenPtr
+      );
+      if (rc !== FENC_OK) throw this.#err("fenc_armor_decode", rc);
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
+      return outPtr ? this.#mod.HEAPU8.slice(outPtr, outPtr + written) : new Uint8Array(0);
+    } finally {
+      if (outPtr) this.#mod._fenc_memzero(outPtr, armorBytes.length);
+      this.#mod._free(labelPtr);
+      if (inPtr) this.#mod._free(inPtr);
+      if (outPtr) this.#mod._free(outPtr);
+      this.#mod._free(writtenPtr);
+    }
+  }
+
+  deriveSubkey(ikm, context, id) {
+    this.#assertOpen();
+    const ikmPtr = this.#mod._malloc(ikm.length);
+    const ctxPtr = context && context.length > 0 ? this.#mod._malloc(context.length) : 0;
+    const outPtr = this.#mod._malloc(32);
+    try {
+      this.#mod.HEAPU8.set(ikm, ikmPtr);
+      if (ctxPtr) this.#mod.HEAPU8.set(context, ctxPtr);
+      const rc = this.#mod._fenc_kdf_derive_subkey(
+        this.#ctx, ikmPtr, ikm.length, ctxPtr, context ? context.length : 0, BigInt(id), outPtr
+      );
+      if (rc !== FENC_OK) throw this.#err("fenc_kdf_derive_subkey", rc);
+      return this.#mod.HEAPU8.slice(outPtr, outPtr + 32);
+    } finally {
+      this.#mod._fenc_memzero(ikmPtr, ikm.length);
+      this.#mod._fenc_memzero(outPtr, 32);
+      this.#mod._free(ikmPtr);
+      if (ctxPtr) this.#mod._free(ctxPtr);
+      this.#mod._free(outPtr);
+    }
+  }
+
   dispose() {
     if (this.#ctx) {
       this.#mod._fenc_ctx_destroy(this.#ctx);

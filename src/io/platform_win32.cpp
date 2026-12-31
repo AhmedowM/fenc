@@ -18,26 +18,22 @@ namespace fenc::io {
 namespace {
 
 [[nodiscard]] std::wstring to_wide(std::string_view utf8) noexcept {
-    if (utf8.empty() ||
-        utf8.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
+    if (utf8.empty() || utf8.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
         return {};
     }
-    const int needed = MultiByteToWideChar(
-        CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0
-    );
+    const int needed = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+                                           static_cast<int>(utf8.size()), nullptr, 0);
     if (needed <= 0) {
         return {};
     }
     std::wstring out(static_cast<std::size_t>(needed), L'\0');
-    MultiByteToWideChar(
-        CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), static_cast<int>(utf8.size()),
-        out.data(), needed
-    );
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), static_cast<int>(utf8.size()),
+                        out.data(), needed);
     return out;
 }
 
 class WinFileReader final : public Reader {
-public:
+  public:
     WinFileReader() noexcept = default;
     ~WinFileReader() noexcept override { close(); }
 
@@ -49,12 +45,10 @@ public:
         if (wpath.empty()) {
             return std::unexpected(Error::Usage);
         }
-        handle_ = CreateFileW(
-            wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-            OPEN_EXISTING,
-            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT,
-            nullptr
-        );
+        handle_ = CreateFileW(wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN |
+                                  FILE_FLAG_OPEN_REPARSE_POINT,
+                              nullptr);
         if (handle_ == INVALID_HANDLE_VALUE) {
             return std::unexpected(Error::Io);
         }
@@ -93,14 +87,14 @@ public:
         }
     }
 
-private:
+  private:
     HANDLE handle_ = INVALID_HANDLE_VALUE;
 };
 
 // Atomic temp-file writer: creates a unique sibling temp file, flushes via
 // FlushFileBuffers, and publishes with MoveFileExW (no MOVEFILE_REPLACE_EXISTING).
 class WinAtomicFileWriter final : public Writer {
-public:
+  public:
     WinAtomicFileWriter() noexcept = default;
     ~WinAtomicFileWriter() noexcept override { abort(); }
 
@@ -127,10 +121,8 @@ public:
             tmp_w_.push_back(Hex[b & 0x0FU]);
         }
 
-        handle_ = CreateFileW(
-            tmp_w_.c_str(), GENERIC_WRITE, 0, nullptr,
-            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr
-        );
+        handle_ = CreateFileW(tmp_w_.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
         if (handle_ == INVALID_HANDLE_VALUE) {
             tmp_w_.clear();
             return std::unexpected(Error::Io);
@@ -193,7 +185,7 @@ public:
         }
     }
 
-private:
+  private:
     HANDLE handle_ = INVALID_HANDLE_VALUE;
     std::wstring dst_w_;
     std::wstring tmp_w_;
@@ -201,11 +193,8 @@ private:
 
 } // namespace
 
-Status FileEngine::encrypt(
-    const EncryptOptions& opts,
-    std::string_view src_path,
-    std::string_view dst_path
-) const noexcept {
+Status FileEngine::encrypt(const EncryptOptions& opts, std::string_view src_path,
+                           std::string_view dst_path) const noexcept {
     WinFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
@@ -221,11 +210,8 @@ Status FileEngine::encrypt(
     return writer.commit();
 }
 
-Status FileEngine::decrypt(
-    const DecryptOptions& opts,
-    std::string_view src_path,
-    std::string_view dst_path
-) const noexcept {
+Status FileEngine::decrypt(const DecryptOptions& opts, std::string_view src_path,
+                           std::string_view dst_path) const noexcept {
     WinFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
@@ -249,10 +235,7 @@ Result<HeaderInfo> FileEngine::inspect(std::string_view path) noexcept {
     return Engine::inspect_header(reader);
 }
 
-Status FileEngine::verify(
-    const DecryptOptions& opts,
-    std::string_view src_path
-) const noexcept {
+Status FileEngine::verify(const DecryptOptions& opts, std::string_view src_path) const noexcept {
     WinFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
@@ -260,12 +243,9 @@ Status FileEngine::verify(
     return engine_.verify_stream(opts, reader);
 }
 
-Status FileEngine::transform(
-    std::string_view src_path,
-    std::string_view dst_path,
-    Status (*fn)(void* ctx, Reader& reader, Writer& writer) noexcept,
-    void* ctx
-) const noexcept {
+Status FileEngine::transform(std::string_view src_path, std::string_view dst_path,
+                             Status (*fn)(void* ctx, Reader& reader, Writer& writer) noexcept,
+                             void* ctx) const noexcept {
     if (fn == nullptr) {
         return std::unexpected(Error::Usage);
     }
@@ -284,11 +264,9 @@ Status FileEngine::transform(
     return writer.commit();
 }
 
-Status FileEngine::with_reader(
-    std::string_view src_path,
-    Status (*fn)(void* ctx, Reader& reader) noexcept,
-    void* ctx
-) noexcept {
+Status FileEngine::with_reader(std::string_view src_path,
+                               Status (*fn)(void* ctx, Reader& reader) noexcept,
+                               void* ctx) noexcept {
     if (fn == nullptr) {
         return std::unexpected(Error::Usage);
     }

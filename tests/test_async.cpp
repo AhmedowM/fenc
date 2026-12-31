@@ -1,6 +1,6 @@
+#include <fenc.hpp>
 #include <fenc/async.hpp>
 #include <fenc/backend.hpp>
-#include <fenc.hpp>
 
 #if defined(FENC_TEST_ASYNC_HAS_SEEKABLE)
 #include <fenc/seekable.hpp>
@@ -79,7 +79,8 @@ void test_async_offload_and_callbacks(const fenc::Engine& engine) noexcept {
     salt.fill(0x2AU);
     std::array<std::uint8_t, fenc::limits::KeyBytes> key_async{};
     std::array<std::uint8_t, fenc::limits::KeyBytes> key_sync{};
-    const fenc::KdfParams kdf{.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
+    const fenc::KdfParams kdf{
+        .mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U};
 
     std::atomic<int> cb_called{0};
     auto h_kdf = fenc::async::derive_key_argon2id_async(
@@ -91,7 +92,9 @@ void test_async_offload_and_callbacks(const fenc::Engine& engine) noexcept {
         },
         &cb_called);
     check(h_kdf.has_value() && static_cast<bool>(*h_kdf));
-    check(engine.crypto().derive_key_argon2id(pw, salt, kdf, fenc::limits::MinKdfMemKiB, key_sync).has_value());
+    check(engine.crypto()
+              .derive_key_argon2id(pw, salt, kdf, fenc::limits::MinKdfMemKiB, key_sync)
+              .has_value());
     check(h_kdf->wait().has_value());
     check(h_kdf->is_ready());
     check(key_async == key_sync);
@@ -208,6 +211,7 @@ void test_pool_port_with_facades(const fenc::Engine& engine) noexcept {
                 p_ += n;
                 return n;
             }
+
           private:
             std::span<const std::uint8_t> s_;
             std::size_t p_ = 0U;

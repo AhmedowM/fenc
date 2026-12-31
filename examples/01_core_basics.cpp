@@ -24,15 +24,15 @@ void std_free(void* /*ctx*/, void* ptr, std::size_t /*size*/) noexcept {
 } // namespace
 
 int main() {
-    std::cout << "fenc version: " << fenc::version::String
-              << " (commit: " << fenc::version::Commit << ")\n";
+    std::cout << "fenc version: " << fenc::version::String << " (commit: " << fenc::version::Commit
+              << ")\n";
 
     // 1. Compute exact upper-bound ciphertext sizes for both Password and X-Wing modes.
     constexpr std::size_t plain_len = 4096;
-    const auto pw_max = fenc::Engine::max_encrypted_size(
-        plain_len, fenc::limits::DefaultChunkSize, fenc::KeyMode::Password);
-    const auto xw_max = fenc::Engine::max_encrypted_size(
-        plain_len, fenc::limits::DefaultChunkSize, fenc::KeyMode::HybridXWing);
+    const auto pw_max = fenc::Engine::max_encrypted_size(plain_len, fenc::limits::DefaultChunkSize,
+                                                         fenc::KeyMode::Password);
+    const auto xw_max = fenc::Engine::max_encrypted_size(plain_len, fenc::limits::DefaultChunkSize,
+                                                         fenc::KeyMode::HybridXWing);
     if (!pw_max || !xw_max) {
         std::cerr << "max_encrypted_size failed\n";
         return 1;
@@ -52,8 +52,8 @@ int main() {
 
     // 3. Round-trip bytes through SpanReader / SpanWriter.
     constexpr std::string_view msg = "pure core stream framing";
-    const std::span<const std::uint8_t> src{
-        reinterpret_cast<const std::uint8_t*>(msg.data()), msg.size()};
+    const std::span<const std::uint8_t> src{reinterpret_cast<const std::uint8_t*>(msg.data()),
+                                            msg.size()};
     std::array<std::uint8_t, 64> dst{};
     fenc::SpanReader reader{src};
     fenc::SpanWriter writer{dst};

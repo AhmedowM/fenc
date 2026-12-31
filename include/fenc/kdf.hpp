@@ -49,8 +49,7 @@ inline constexpr std::size_t MaxExpandBytes = 255U * limits::DigestBytes;
 /**
  * @brief Convenience overload of @ref derive_subkey using the backend and allocator of @p engine.
  */
-[[nodiscard]] inline Status derive_subkey(const Engine& engine,
-                                          std::span<const std::uint8_t> ikm,
+[[nodiscard]] inline Status derive_subkey(const Engine& engine, std::span<const std::uint8_t> ikm,
                                           std::span<const std::uint8_t> context, std::uint64_t id,
                                           std::span<std::uint8_t, SubkeyBytes> out_key) noexcept {
     return derive_subkey(engine.crypto(), engine.allocator(), ikm, context, id, out_key);
@@ -70,8 +69,7 @@ inline constexpr std::size_t MaxExpandBytes = 255U * limits::DigestBytes;
  * @return Empty @ref Status on success, or @ref Error::Usage on invalid lengths.
  */
 [[nodiscard]] Status expand(CryptoPort& crypto, AllocatorPort alloc,
-                            std::span<const std::uint8_t> prk,
-                            std::span<const std::uint8_t> info,
+                            std::span<const std::uint8_t> prk, std::span<const std::uint8_t> info,
                             std::span<std::uint8_t> out_bytes) noexcept;
 
 /**

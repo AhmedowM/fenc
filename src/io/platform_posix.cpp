@@ -23,7 +23,8 @@ namespace {
 
 void sync_parent_dir(const std::string& path) noexcept {
     const std::size_t slash = path.find_last_of('/');
-    const std::string dir = (slash == std::string::npos) ? "." : (slash == 0 ? "/" : path.substr(0, slash));
+    const std::string dir =
+        (slash == std::string::npos) ? "." : (slash == 0 ? "/" : path.substr(0, slash));
     const int dir_fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (dir_fd >= 0) {
         (void)sync_fd(dir_fd);
@@ -32,7 +33,7 @@ void sync_parent_dir(const std::string& path) noexcept {
 }
 
 class PosixFileReader final : public Reader {
-public:
+  public:
     PosixFileReader() noexcept = default;
     ~PosixFileReader() noexcept override { close(); }
 
@@ -76,14 +77,14 @@ public:
         }
     }
 
-private:
+  private:
     int fd_ = -1;
 };
 
 // Atomic temp-file writer: O_CREAT | O_EXCL | O_NOFOLLOW | 0600, durable fsync
 // (F_FULLFSYNC on macOS), link()-based no-replace publish, and parent-dir fsync.
 class PosixAtomicFileWriter final : public Writer {
-public:
+  public:
     PosixAtomicFileWriter() noexcept = default;
     ~PosixAtomicFileWriter() noexcept override { abort(); }
 
@@ -169,7 +170,7 @@ public:
         }
     }
 
-private:
+  private:
     int fd_ = -1;
     std::string dst_;
     std::string tmp_;
@@ -177,11 +178,8 @@ private:
 
 } // namespace
 
-Status FileEngine::encrypt(
-    const EncryptOptions& opts,
-    std::string_view src_path,
-    std::string_view dst_path
-) const noexcept {
+Status FileEngine::encrypt(const EncryptOptions& opts, std::string_view src_path,
+                           std::string_view dst_path) const noexcept {
     PosixFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
@@ -197,11 +195,8 @@ Status FileEngine::encrypt(
     return writer.commit();
 }
 
-Status FileEngine::decrypt(
-    const DecryptOptions& opts,
-    std::string_view src_path,
-    std::string_view dst_path
-) const noexcept {
+Status FileEngine::decrypt(const DecryptOptions& opts, std::string_view src_path,
+                           std::string_view dst_path) const noexcept {
     PosixFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
@@ -225,10 +220,7 @@ Result<HeaderInfo> FileEngine::inspect(std::string_view path) noexcept {
     return Engine::inspect_header(reader);
 }
 
-Status FileEngine::verify(
-    const DecryptOptions& opts,
-    std::string_view src_path
-) const noexcept {
+Status FileEngine::verify(const DecryptOptions& opts, std::string_view src_path) const noexcept {
     PosixFileReader reader;
     if (auto st = reader.open(src_path); !st.has_value()) {
         return st;
@@ -236,12 +228,9 @@ Status FileEngine::verify(
     return engine_.verify_stream(opts, reader);
 }
 
-Status FileEngine::transform(
-    std::string_view src_path,
-    std::string_view dst_path,
-    Status (*fn)(void* ctx, Reader& reader, Writer& writer) noexcept,
-    void* ctx
-) const noexcept {
+Status FileEngine::transform(std::string_view src_path, std::string_view dst_path,
+                             Status (*fn)(void* ctx, Reader& reader, Writer& writer) noexcept,
+                             void* ctx) const noexcept {
     if (fn == nullptr) {
         return std::unexpected(Error::Usage);
     }
@@ -260,11 +249,9 @@ Status FileEngine::transform(
     return writer.commit();
 }
 
-Status FileEngine::with_reader(
-    std::string_view src_path,
-    Status (*fn)(void* ctx, Reader& reader) noexcept,
-    void* ctx
-) noexcept {
+Status FileEngine::with_reader(std::string_view src_path,
+                               Status (*fn)(void* ctx, Reader& reader) noexcept,
+                               void* ctx) noexcept {
     if (fn == nullptr) {
         return std::unexpected(Error::Usage);
     }

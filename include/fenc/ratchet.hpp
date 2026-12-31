@@ -38,7 +38,8 @@ class SymmetricRatchet {
 
     /**
      * @brief Initializes a ratchet from a 256-bit starting chain key.
-     * @param initial_chain_key 32-byte starting chain key (e.g. from @ref fenc::kdf::derive_subkey).
+     * @param initial_chain_key 32-byte starting chain key (e.g. from @ref
+     * fenc::kdf::derive_subkey).
      * @return Initialized @ref SymmetricRatchet instance at step `0`.
      */
     [[nodiscard]] static SymmetricRatchet
@@ -62,7 +63,8 @@ class SymmetricRatchet {
         return next_message_key(engine.crypto(), engine.allocator());
     }
 
-    /** @brief Returns the number of message keys already emitted (`0` immediately after @ref init). */
+    /** @brief Returns the number of message keys already emitted (`0` immediately after @ref init).
+     */
     [[nodiscard]] std::uint64_t step() const noexcept { return step_; }
 
     /** @brief Returns true if the ratchet currently holds an active chain key. */

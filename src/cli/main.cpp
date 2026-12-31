@@ -75,32 +75,38 @@ void print_usage(std::FILE* out) noexcept {
         "                                [--workers <n>] [--pipelined]\n"
         "                                [--kdf-mem-kib <n>] [--kdf-iterations <n>]\n"
         "                                [--kdf-parallelism <n>]\n"
-        "  fenc decrypt <input> <output> [--key-file <path>] [--mfa] [--max-mem-kib <n>] [--pipelined]\n"
-        "  fenc keygen <xwing|mlkem512|mlkem768|mlkem1024|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <sec>\n"
-        "  fenc sign <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <sec> <input> <out> [--embedded]\n"
-        "  fenc verify-sig <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <input> [<sig>] [--embedded]\n"
-        "  fenc envelope encrypt <input> <output> --recipient <pub>... [--aead xchacha20|aes256gcm] [--workers <n>]\n"
+        "  fenc decrypt <input> <output> [--key-file <path>] [--mfa] [--max-mem-kib <n>] "
+        "[--pipelined]\n"
+        "  fenc keygen "
+        "<xwing|mlkem512|mlkem768|mlkem1024|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> "
+        "<sec>\n"
+        "  fenc sign <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <sec> <input> <out> "
+        "[--embedded]\n"
+        "  fenc verify-sig <mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> <input> [<sig>] "
+        "[--embedded]\n"
+        "  fenc envelope encrypt <input> <output> --recipient <pub>... [--aead "
+        "xchacha20|aes256gcm] [--workers <n>]\n"
         "  fenc envelope decrypt <input> <output> --key-file <sec>\n"
         "  fenc archive pack <dir> <output.farc>\n"
         "  fenc archive unpack <input.farc> <dir>\n"
         "  fenc armor encode <label> <input> <output>\n"
         "  fenc armor decode <label> <input> <output>\n"
         "  fenc ecc encode <data-shards> <parity-shards> <input> <out-prefix> [--workers <n>]\n"
-        "  fenc ecc reconstruct <data-shards> <parity-shards> <output> <shard-prefix> [--workers <n>]\n"
-        "  fenc seekable encrypt <input> <output> --key-file <k> [--aead xchacha20|aes256gcm] [--chunk-size <n>] [--threads <n>]\n"
+        "  fenc ecc reconstruct <data-shards> <parity-shards> <output> <shard-prefix> [--workers "
+        "<n>]\n"
+        "  fenc seekable encrypt <input> <output> --key-file <k> [--aead xchacha20|aes256gcm] "
+        "[--chunk-size <n>] [--threads <n>]\n"
         "  fenc seekable decrypt <input> <output> --key-file <k> [--threads <n>]\n"
         "  fenc seekable decrypt-chunk <input> <output> --key-file <k> --chunk <index>\n"
         "  fenc seekable info <input> [--json]\n"
         "\n"
         "Passwords are never accepted on argv or via environment variables.\n",
-        out
-    );
+        out);
 }
 
 int print_err(std::string_view prefix, fenc::Error err) noexcept {
     const auto msg = fenc::error_message(err);
-    std::fprintf(stderr, "fenc: %.*s: %.*s\n",
-                 static_cast<int>(prefix.size()), prefix.data(),
+    std::fprintf(stderr, "fenc: %.*s: %.*s\n", static_cast<int>(prefix.size()), prefix.data(),
                  static_cast<int>(msg.size()), msg.data());
     return 1;
 }
@@ -121,21 +127,16 @@ struct LoadedSecret {
     fenc::KeyMode key_mode = fenc::KeyMode::Password;
 };
 
-fenc::Result<LoadedSecret> load_secret(
-    std::string_view key_file,
-    bool mfa,
-    bool confirm_password,
-    fenc::CryptoPort& crypto,
-    fenc::AllocatorPort alloc
-) noexcept {
+fenc::Result<LoadedSecret> load_secret(std::string_view key_file, bool mfa, bool confirm_password,
+                                       fenc::CryptoPort& crypto,
+                                       fenc::AllocatorPort alloc) noexcept {
     LoadedSecret out{};
     if (mfa && key_file.empty()) {
         return std::unexpected(fenc::Error::Usage);
     }
     if (!key_file.empty() && !mfa) {
-        auto kf = fenc::cli::read_key_file(
-            key_file, fenc::limits::KeyBytes, crypto, alloc, out.len
-        );
+        auto kf =
+            fenc::cli::read_key_file(key_file, fenc::limits::KeyBytes, crypto, alloc, out.len);
         if (!kf.has_value()) {
             return std::unexpected(kf.error());
         }
@@ -149,9 +150,8 @@ fenc::Result<LoadedSecret> load_secret(
 
     if (mfa) {
         constexpr std::size_t MaxMfaKeyfileBytes = std::size_t{64} * 1024U * 1024U;
-        auto kf = fenc::cli::read_key_file(
-            key_file, MaxMfaKeyfileBytes, crypto, alloc, out.keyfile_len
-        );
+        auto kf =
+            fenc::cli::read_key_file(key_file, MaxMfaKeyfileBytes, crypto, alloc, out.keyfile_len);
         if (!kf.has_value()) {
             return std::unexpected(kf.error());
         }
@@ -167,14 +167,12 @@ fenc::Result<LoadedSecret> load_secret(
     }
     if (confirm_password) {
         std::size_t confirm_len = 0;
-        auto confirm =
-            fenc::cli::read_password("Confirm passphrase: ", crypto, alloc, confirm_len);
+        auto confirm = fenc::cli::read_password("Confirm passphrase: ", crypto, alloc, confirm_len);
         if (!confirm.has_value()) {
             return std::unexpected(confirm.error());
         }
-        if (!crypto.constant_time_equal(
-                pw->span().first(out.len), confirm->span().first(confirm_len)
-            )) {
+        if (!crypto.constant_time_equal(pw->span().first(out.len),
+                                        confirm->span().first(confirm_len))) {
             return std::unexpected(fenc::Error::Usage);
         }
     }
@@ -304,8 +302,7 @@ std::FILE* open_file_new_wb(std::string_view path) noexcept {
     return f;
 }
 
-fenc::Status write_bytes_new(std::string_view path,
-                             std::span<const std::uint8_t> bytes) noexcept {
+fenc::Status write_bytes_new(std::string_view path, std::span<const std::uint8_t> bytes) noexcept {
     std::FILE* f = open_file_new_wb(path);
     if (f == nullptr) {
         return std::unexpected(fenc::Error::Exists);
@@ -318,15 +315,8 @@ fenc::Status write_bytes_new(std::string_view path,
     return {};
 }
 
-bool parse_flags(
-    int argc,
-    char** argv,
-    int start_idx,
-    bool allow_encrypt_flags,
-    bool allow_decrypt_flags,
-    ParsedFlags& out,
-    std::string_view& err_label
-) noexcept {
+bool parse_flags(int argc, char** argv, int start_idx, bool allow_encrypt_flags,
+                 bool allow_decrypt_flags, ParsedFlags& out, std::string_view& err_label) noexcept {
     for (int i = start_idx; i < argc; ++i) {
         const std::string_view flag{argv[i]};
         if (flag == "--key-file" && i + 1 < argc) {
@@ -389,9 +379,8 @@ int cmd_selftest(fenc::CryptoPort& crypto, fenc::AllocatorPort alloc) noexcept {
     if (auto st = crypto.random_bytes(key); !st.has_value()) {
         return print_err("selftest rng", st.error());
     }
-    const std::array<std::uint8_t, 16> plain = {
-        'f', 'e', 'n', 'c', '-', 's', 'e', 'l', 'f', 't', 'e', 's', 't', '-', 'o', 'k'
-    };
+    const std::array<std::uint8_t, 16> plain = {'f', 'e', 'n', 'c', '-', 's', 'e', 'l',
+                                                'f', 't', 'e', 's', 't', '-', 'o', 'k'};
     auto max_ct = fenc::Engine::max_encrypted_size(plain.size(), fenc::limits::MinChunkSize);
     if (!max_ct.has_value()) {
         crypto.secure_zero(key);
@@ -414,12 +403,12 @@ int cmd_selftest(fenc::CryptoPort& crypto, fenc::AllocatorPort alloc) noexcept {
     fenc::DecryptOptions dopts{};
     dopts.key_mode = fenc::KeyMode::RawKey256;
     dopts.secret = key;
-    auto pt_len = engine.decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, out
-    );
+    auto pt_len =
+        engine.decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, out);
     crypto.secure_zero(key);
     if (!pt_len.has_value() || *pt_len != plain.size() || !crypto.constant_time_equal(out, plain)) {
-        return print_err("selftest decrypt", pt_len.has_value() ? fenc::Error::Auth : pt_len.error());
+        return print_err("selftest decrypt",
+                         pt_len.has_value() ? fenc::Error::Auth : pt_len.error());
     }
     std::puts("selftest: ok");
     return 0;
@@ -433,20 +422,17 @@ int cmd_info(std::string_view path, bool json) noexcept {
     const char* aead_name = info->aead_id == fenc::AeadId::Aes256Gcm ? "aes256gcm" : "xchacha20";
     const char* comp_name = info->compression_id == fenc::CompressionId::Zstd ? "zstd" : "none";
     if (json) {
-        std::printf("{\"format\":\"FENC\",\"version\":%u,\"payload_mode\":%u,\"key_mode\":%u,"
-                    "\"aead_id\":%u,\"aead\":\"%s\",\"compression_id\":%u,\"compression\":\"%s\","
-                    "\"signature_id\":%u,\"chunk_size\":%u,\"kdf_mem_kib\":%u,"
-                    "\"kdf_iterations\":%u,\"kdf_parallel\":%u}\n",
-                    static_cast<unsigned>(info->version),
-                    static_cast<unsigned>(info->payload_mode),
-                    static_cast<unsigned>(info->key_mode),
-                    static_cast<unsigned>(info->aead_id), aead_name,
-                    static_cast<unsigned>(info->compression_id), comp_name,
-                    static_cast<unsigned>(info->signature_id),
-                    static_cast<unsigned>(info->chunk_size),
-                    static_cast<unsigned>(info->kdf.mem_kib),
-                    static_cast<unsigned>(info->kdf.iterations),
-                    static_cast<unsigned>(info->kdf.parallelism));
+        std::printf(
+            "{\"format\":\"FENC\",\"version\":%u,\"payload_mode\":%u,\"key_mode\":%u,"
+            "\"aead_id\":%u,\"aead\":\"%s\",\"compression_id\":%u,\"compression\":\"%s\","
+            "\"signature_id\":%u,\"chunk_size\":%u,\"kdf_mem_kib\":%u,"
+            "\"kdf_iterations\":%u,\"kdf_parallel\":%u}\n",
+            static_cast<unsigned>(info->version), static_cast<unsigned>(info->payload_mode),
+            static_cast<unsigned>(info->key_mode), static_cast<unsigned>(info->aead_id), aead_name,
+            static_cast<unsigned>(info->compression_id), comp_name,
+            static_cast<unsigned>(info->signature_id), static_cast<unsigned>(info->chunk_size),
+            static_cast<unsigned>(info->kdf.mem_kib), static_cast<unsigned>(info->kdf.iterations),
+            static_cast<unsigned>(info->kdf.parallelism));
         return 0;
     }
     std::printf("version:        %u\n", static_cast<unsigned>(info->version));
@@ -474,9 +460,9 @@ int main(int argc, char** argv) {
 
     const std::string_view cmd{argv[1]};
     if (cmd == "--version" || cmd == "-V") {
-        std::printf("fenc %.*s (%.*s)\n",
-                    static_cast<int>(fenc::version::String.size()), fenc::version::String.data(),
-                    static_cast<int>(fenc::version::Commit.size()), fenc::version::Commit.data());
+        std::printf("fenc %.*s (%.*s)\n", static_cast<int>(fenc::version::String.size()),
+                    fenc::version::String.data(), static_cast<int>(fenc::version::Commit.size()),
+                    fenc::version::Commit.data());
         return 0;
     }
     if (cmd == "--help" || cmd == "-h") {
@@ -612,7 +598,8 @@ int main(int argc, char** argv) {
         std::size_t key_len = 0U;
         auto key_buf = fenc::cli::read_key_file(argv[3], expected_key, **crypto, alloc, key_len);
         if (!key_buf.has_value() || key_len != expected_key) {
-            return print_err("sign key", key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
+            return print_err("sign key",
+                             key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
         }
         const fenc::Engine engine{**crypto, alloc};
         const fenc::io::FileEngine files{engine};
@@ -789,8 +776,8 @@ int main(int argc, char** argv) {
                 return 2;
             }
             std::size_t sk_len = 0U;
-            auto sk_buf = fenc::cli::read_key_file(
-                argv[6], fenc::limits::XWingSecretKeyBytes, **crypto, alloc, sk_len);
+            auto sk_buf = fenc::cli::read_key_file(argv[6], fenc::limits::XWingSecretKeyBytes,
+                                                   **crypto, alloc, sk_len);
             if (!sk_buf.has_value() || sk_len != fenc::limits::XWingSecretKeyBytes) {
                 return print_err("envelope key",
                                  sk_buf.has_value() ? fenc::Error::Usage : sk_buf.error());
@@ -852,8 +839,8 @@ int main(int argc, char** argv) {
                 std::remove(dp.c_str());
                 return print_err("archive begin", st.error());
             }
-            fs::recursive_directory_iterator it{
-                root, fs::directory_options::skip_permission_denied, ec};
+            fs::recursive_directory_iterator it{root, fs::directory_options::skip_permission_denied,
+                                                ec};
             for (; !ec && it != fs::recursive_directory_iterator{}; it.increment(ec)) {
                 const auto& entry = *it;
                 if (entry.is_symlink(ec) || ec) {
@@ -1019,7 +1006,8 @@ int main(int argc, char** argv) {
                     std::size_t off = 0U;
                     while (off < c->expected) {
                         auto got = r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
-                        if (!got.has_value()) return std::unexpected(got.error());
+                        if (!got.has_value())
+                            return std::unexpected(got.error());
                         if (*got == 0U || *got > c->expected - off)
                             return std::unexpected(fenc::Error::Io);
                         off += *got;
@@ -1094,7 +1082,8 @@ int main(int argc, char** argv) {
                     std::size_t off = 0U;
                     while (off < c->expected) {
                         auto got = r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
-                        if (!got.has_value()) return std::unexpected(got.error());
+                        if (!got.has_value())
+                            return std::unexpected(got.error());
                         if (*got == 0U || *got > c->expected - off)
                             return std::unexpected(fenc::Error::Format);
                         off += *got;
@@ -1122,7 +1111,8 @@ int main(int argc, char** argv) {
             }
             std::printf("format:         FSK2\n");
             std::printf("version:        %u\n", static_cast<unsigned>(info->version));
-            std::printf("aead_id:        %u (%s)\n", static_cast<unsigned>(info->aead_id), aead_name);
+            std::printf("aead_id:        %u (%s)\n", static_cast<unsigned>(info->aead_id),
+                        aead_name);
             std::printf("chunk_size:     %u\n", static_cast<unsigned>(info->chunk_size));
             std::printf("plaintext_size: %llu\n",
                         static_cast<unsigned long long>(info->total_plaintext_bytes));
@@ -1152,8 +1142,8 @@ int main(int argc, char** argv) {
                 return print_err("seekable decrypt-chunk", fenc::Error::Usage);
             }
             std::size_t key_len = 0U;
-            auto key_buf = fenc::cli::read_key_file(
-                key_file, fenc::limits::KeyBytes, **crypto, alloc, key_len);
+            auto key_buf = fenc::cli::read_key_file(key_file, fenc::limits::KeyBytes, **crypto,
+                                                    alloc, key_len);
             if (!key_buf.has_value() || key_len != fenc::limits::KeyBytes) {
                 return print_err("seekable key",
                                  key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
@@ -1207,8 +1197,8 @@ int main(int argc, char** argv) {
             if (!got.has_value()) {
                 return print_err("seekable decrypt-chunk", got.error());
             }
-            if (auto st = write_bytes_new(dst_path,
-                                          std::span<const std::uint8_t>{chunk_pt.data(), *got});
+            if (auto st =
+                    write_bytes_new(dst_path, std::span<const std::uint8_t>{chunk_pt.data(), *got});
                 !st.has_value()) {
                 return print_err("seekable write", st.error());
             }
@@ -1246,8 +1236,8 @@ int main(int argc, char** argv) {
                 return print_err("seekable --key-file", fenc::Error::Usage);
             }
             std::size_t key_len = 0U;
-            auto key_buf = fenc::cli::read_key_file(
-                key_file, fenc::limits::KeyBytes, **crypto, alloc, key_len);
+            auto key_buf = fenc::cli::read_key_file(key_file, fenc::limits::KeyBytes, **crypto,
+                                                    alloc, key_len);
             if (!key_buf.has_value() || key_len != fenc::limits::KeyBytes) {
                 return print_err("seekable key",
                                  key_buf.has_value() ? fenc::Error::Usage : key_buf.error());
@@ -1272,7 +1262,8 @@ int main(int argc, char** argv) {
                         while (off < c->expected) {
                             auto got =
                                 r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
-                            if (!got.has_value()) return std::unexpected(got.error());
+                            if (!got.has_value())
+                                return std::unexpected(got.error());
                             if (*got == 0U || *got > c->expected - off)
                                 return std::unexpected(fenc::Error::Io);
                             off += *got;
@@ -1308,8 +1299,8 @@ int main(int argc, char** argv) {
                 if (!written.has_value()) {
                     return print_err("seekable encrypt", written.error());
                 }
-                if (auto st = write_bytes_new(
-                        dst_path, std::span<const std::uint8_t>{ct.data(), *written});
+                if (auto st = write_bytes_new(dst_path,
+                                              std::span<const std::uint8_t>{ct.data(), *written});
                     !st.has_value()) {
                     return print_err("seekable write", st.error());
                 }
@@ -1327,8 +1318,8 @@ int main(int argc, char** argv) {
             if (!written.has_value()) {
                 return print_err("seekable decrypt", written.error());
             }
-            if (auto st = write_bytes_new(
-                    dst_path, std::span<const std::uint8_t>{pt.data(), *written});
+            if (auto st =
+                    write_bytes_new(dst_path, std::span<const std::uint8_t>{pt.data(), *written});
                 !st.has_value()) {
                 return print_err("seekable write", st.error());
             }
@@ -1412,18 +1403,17 @@ int main(int argc, char** argv) {
             (void)ecc_workers;
 #endif
             const fenc::ecc::ReedSolomon rs{k, m, alloc, ecc_exec};
-            if (auto st = rs.encode(
-                    shard_sz,
-                    std::span<const std::uint8_t>{buf.data(), k * shard_sz},
-                    std::span<std::uint8_t>{buf.data() + k * shard_sz, m * shard_sz});
+            if (auto st =
+                    rs.encode(shard_sz, std::span<const std::uint8_t>{buf.data(), k * shard_sz},
+                              std::span<std::uint8_t>{buf.data() + k * shard_sz, m * shard_sz});
                 !st.has_value()) {
                 return print_err("ecc encode", st.error());
             }
             for (std::size_t i = 0U; i < total; ++i) {
                 std::string sp{prefix_arg};
                 sp += "." + std::to_string(i);
-                if (auto st = write_bytes_new(sp, std::span<const std::uint8_t>{
-                                                      buf.data() + i * shard_sz, shard_sz});
+                if (auto st = write_bytes_new(
+                        sp, std::span<const std::uint8_t>{buf.data() + i * shard_sz, shard_sz});
                     !st.has_value()) {
                     return print_err("ecc write", st.error());
                 }
@@ -1464,7 +1454,8 @@ int main(int argc, char** argv) {
                         auto* c = static_cast<ShardReadCtx*>(ctx);
                         std::size_t off = 0U;
                         while (off < c->expected) {
-                            auto got = r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
+                            auto got =
+                                r.read(std::span<std::uint8_t>{c->dst + off, c->expected - off});
                             if (!got.has_value()) {
                                 return std::unexpected(got.error());
                             }
@@ -1505,8 +1496,8 @@ int main(int argc, char** argv) {
                 !st.has_value()) {
                 return print_err("ecc reconstruct", st.error());
             }
-            if (auto st = write_bytes_new(
-                    file_arg, std::span<const std::uint8_t>{buf.data(), k * shard_sz});
+            if (auto st = write_bytes_new(file_arg,
+                                          std::span<const std::uint8_t>{buf.data(), k * shard_sz});
                 !st.has_value()) {
                 return print_err("ecc write", st.error());
             }
@@ -1532,7 +1523,8 @@ int main(int argc, char** argv) {
         }
 
         const std::string_view src_path{argv[2]};
-        const std::string_view dst_path = is_verify ? std::string_view{} : std::string_view{argv[3]};
+        const std::string_view dst_path =
+            is_verify ? std::string_view{} : std::string_view{argv[3]};
         ParsedFlags flags{};
         std::string_view err_label{};
         if (!parse_flags(argc, argv, min_args, is_encrypt, !is_encrypt, flags, err_label)) {
@@ -1545,8 +1537,7 @@ int main(int argc, char** argv) {
 
         auto secret = load_secret(flags.key_file, flags.mfa, is_encrypt, **crypto, alloc);
         if (!secret.has_value()) {
-            const std::string_view label =
-                !flags.key_file.empty() ? "key-file" : "passphrase";
+            const std::string_view label = !flags.key_file.empty() ? "key-file" : "passphrase";
             return print_err(label, secret.error());
         }
 
@@ -1560,9 +1551,8 @@ int main(int argc, char** argv) {
             opts.aead_id = flags.aead_id;
             opts.compression_id = flags.compression_id;
             opts.chunk_size = flags.chunk_size;
-            opts.kdf = (secret->key_mode == fenc::KeyMode::Password)
-                           ? flags.kdf
-                           : fenc::KdfParams::none();
+            opts.kdf =
+                (secret->key_mode == fenc::KeyMode::Password) ? flags.kdf : fenc::KdfParams::none();
             opts.secret = secret->buf.span().first(secret->len);
             opts.keyfile = keyfile_span;
             const fenc::Engine engine{**crypto, alloc};
@@ -1576,8 +1566,8 @@ int main(int argc, char** argv) {
                 } zctx{&engine, &opts, static_cast<int>(flags.workers)};
                 auto st = files.transform(
                     src_path, dst_path,
-                    [](void* ctx, fenc::Reader& raw_in, fenc::Writer& raw_out) noexcept
-                        -> fenc::Status {
+                    [](void* ctx, fenc::Reader& raw_in,
+                       fenc::Writer& raw_out) noexcept -> fenc::Status {
                         auto* c = static_cast<ZEncCtx*>(ctx);
                         struct InnerCtx {
                             const ZEncCtx* outer;
@@ -1640,8 +1630,8 @@ int main(int argc, char** argv) {
             } zdctx{&engine, &opts};
             auto st = files.transform(
                 src_path, dst_path,
-                [](void* ctx, fenc::Reader& raw_in, fenc::Writer& raw_out) noexcept
-                    -> fenc::Status {
+                [](void* ctx, fenc::Reader& raw_in,
+                   fenc::Writer& raw_out) noexcept -> fenc::Status {
                     auto* c = static_cast<ZDecCtx*>(ctx);
                     struct InnerCtx {
                         const ZDecCtx* outer;

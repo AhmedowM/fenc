@@ -1,5 +1,5 @@
-#include <fenc/backend.hpp>
 #include <fenc.hpp>
+#include <fenc/backend.hpp>
 #include <fenc/io.hpp>
 
 #include <array>
@@ -26,7 +26,8 @@ void check_impl(bool cond, int line) noexcept {
 
 void write_bytes(const std::filesystem::path& p, const std::vector<std::uint8_t>& data) {
     std::ofstream out(p, std::ios::binary | std::ios::trunc);
-    out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    out.write(reinterpret_cast<const char*>(data.data()),
+              static_cast<std::streamsize>(data.size()));
 }
 
 std::vector<std::uint8_t> read_bytes(const std::filesystem::path& p) {

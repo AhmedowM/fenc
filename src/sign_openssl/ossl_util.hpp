@@ -31,8 +31,7 @@ struct MdCtxDeleter {
     }
 };
 
-template <typename T, typename D>
-class UniquePtr {
+template <typename T, typename D> class UniquePtr {
   public:
     explicit UniquePtr(T* p = nullptr) noexcept : p_(p) {}
     UniquePtr(const UniquePtr&) = delete;

@@ -27,17 +27,13 @@ Status SpanWriter::write(std::span<const std::uint8_t> src) noexcept {
     return {};
 }
 
-Result<std::size_t> Engine::max_encrypted_size(
-    std::size_t plain_len,
-    std::uint32_t chunk_size,
-    KeyMode key_mode
-) noexcept {
+Result<std::size_t> Engine::max_encrypted_size(std::size_t plain_len, std::uint32_t chunk_size,
+                                               KeyMode key_mode) noexcept {
     if (chunk_size < limits::MinChunkSize || chunk_size > limits::MaxChunkSize) {
         return std::unexpected(Error::Format);
     }
 
-    const std::size_t chunk_count =
-        plain_len == 0U ? 0U : ((plain_len - 1U) / chunk_size) + 1U;
+    const std::size_t chunk_count = plain_len == 0U ? 0U : ((plain_len - 1U) / chunk_size) + 1U;
     const std::size_t per_record_overhead = 4U + limits::AeadTagBytes;
     const std::size_t trailer_record_size = 4U + limits::TrailerBytes + limits::AeadTagBytes;
 
@@ -60,11 +56,9 @@ Result<std::size_t> Engine::max_encrypted_size(
     return total;
 }
 
-Result<std::size_t> Engine::encrypt_buffer(
-    const EncryptOptions& opts,
-    std::span<const std::uint8_t> plain,
-    std::span<std::uint8_t> out_cipher
-) const noexcept {
+Result<std::size_t> Engine::encrypt_buffer(const EncryptOptions& opts,
+                                           std::span<const std::uint8_t> plain,
+                                           std::span<std::uint8_t> out_cipher) const noexcept {
     SpanReader reader{plain};
     SpanWriter writer{out_cipher};
     if (auto st = encrypt_stream(opts, reader, writer); !st.has_value()) {
@@ -73,11 +67,9 @@ Result<std::size_t> Engine::encrypt_buffer(
     return writer.bytes_written();
 }
 
-Result<std::size_t> Engine::decrypt_buffer(
-    const DecryptOptions& opts,
-    std::span<const std::uint8_t> cipher,
-    std::span<std::uint8_t> out_plain
-) const noexcept {
+Result<std::size_t> Engine::decrypt_buffer(const DecryptOptions& opts,
+                                           std::span<const std::uint8_t> cipher,
+                                           std::span<std::uint8_t> out_plain) const noexcept {
     SpanReader reader{cipher};
     SpanWriter writer{out_plain};
     if (auto st = decrypt_stream(opts, reader, writer); !st.has_value()) {

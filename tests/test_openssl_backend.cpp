@@ -1,5 +1,5 @@
-#include <fenc.hpp>
 #include "openssl_backend.hpp"
+#include <fenc.hpp>
 
 #include <algorithm>
 #include <array>
@@ -44,10 +44,9 @@ void test_blake2b_empty_kat() noexcept {
     check((*hasher)->finalize(digest).has_value());
 
     constexpr std::array<std::uint8_t, 32> Expected = {
-        0x0E, 0x57, 0x51, 0xC0, 0x26, 0xE5, 0x43, 0xB2,
-        0xE8, 0xAB, 0x2E, 0xB0, 0x60, 0x99, 0xDA, 0xA1,
-        0xD1, 0xE5, 0xDF, 0x47, 0x77, 0x8F, 0x77, 0x87,
-        0xFA, 0xAB, 0x45, 0xCD, 0xF1, 0x2F, 0xE3, 0xA8,
+        0x0E, 0x57, 0x51, 0xC0, 0x26, 0xE5, 0x43, 0xB2, 0xE8, 0xAB, 0x2E,
+        0xB0, 0x60, 0x99, 0xDA, 0xA1, 0xD1, 0xE5, 0xDF, 0x47, 0x77, 0x8F,
+        0x77, 0x87, 0xFA, 0xAB, 0x45, 0xCD, 0xF1, 0x2F, 0xE3, 0xA8,
     };
     check(digest == Expected);
 }
@@ -84,7 +83,8 @@ void test_aes256gcm_round_trip() noexcept {
         fenc::DecryptOptions dopts{};
         dopts.key_mode = fenc::KeyMode::RawKey256;
         dopts.secret = key;
-        auto pt_len = engine.decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
+        auto pt_len =
+            engine.decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
         check(pt_len.has_value() && *pt_len == sz && pt == plain);
 
         // Tampered byte must fail Auth.
@@ -92,7 +92,8 @@ void test_aes256gcm_round_trip() noexcept {
         if (!bad.empty()) {
             bad.back() ^= 0x01U;
         }
-        auto bad_st = engine.decrypt_buffer(dopts, std::span<const std::uint8_t>{bad.data(), *written}, pt);
+        auto bad_st =
+            engine.decrypt_buffer(dopts, std::span<const std::uint8_t>{bad.data(), *written}, pt);
         check(!bad_st.has_value() && bad_st.error() == fenc::Error::Auth);
     }
 }
@@ -139,21 +140,29 @@ void test_argon2id_and_cap() noexcept {
     std::array<std::uint8_t, fenc::limits::KeyBytes> k_p2_a{};
     std::array<std::uint8_t, fenc::limits::KeyBytes> k_p2_b{};
     std::array<std::uint8_t, fenc::limits::KeyBytes> k_p4{};
-    check((*crypto)->derive_key_argon2id(
-              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U},
-              0U, k_p1)
+    check((*crypto)
+              ->derive_key_argon2id(
+                  pw, salt,
+                  {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 1U}, 0U,
+                  k_p1)
               .has_value());
-    check((*crypto)->derive_key_argon2id(
-              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 2U},
-              0U, k_p2_a)
+    check((*crypto)
+              ->derive_key_argon2id(
+                  pw, salt,
+                  {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 2U}, 0U,
+                  k_p2_a)
               .has_value());
-    check((*crypto)->derive_key_argon2id(
-              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 2U},
-              0U, k_p2_b)
+    check((*crypto)
+              ->derive_key_argon2id(
+                  pw, salt,
+                  {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 2U}, 0U,
+                  k_p2_b)
               .has_value());
-    check((*crypto)->derive_key_argon2id(
-              pw, salt, {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 4U},
-              0U, k_p4)
+    check((*crypto)
+              ->derive_key_argon2id(
+                  pw, salt,
+                  {.mem_kib = fenc::limits::MinKdfMemKiB, .iterations = 1U, .parallelism = 4U}, 0U,
+                  k_p4)
               .has_value());
     check(k_p2_a == k_p2_b);
     check(k_p1 != k_p2_a);
@@ -190,8 +199,8 @@ void test_default_engine_routes_aes256gcm() noexcept {
         dopts.key_mode = fenc::KeyMode::Password;
         dopts.max_mem_kib = fenc::limits::MinKdfMemKiB;
         dopts.secret = pw;
-        auto pt_len = engine->decrypt_buffer(
-            dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
+        auto pt_len =
+            engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
         check(pt_len.has_value() && *pt_len == plain.size() &&
               std::equal(plain.begin(), plain.end(), pt.begin()));
     }
@@ -222,8 +231,8 @@ void test_default_engine_routes_aes256gcm() noexcept {
         fenc::DecryptOptions dopts{};
         dopts.key_mode = fenc::KeyMode::RawKey256;
         dopts.secret = key;
-        auto pt_len = engine->decrypt_buffer(
-            dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
+        auto pt_len =
+            engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *written}, pt);
         check(pt_len.has_value() && *pt_len == plain.size() &&
               std::equal(plain.begin(), plain.end(), pt.begin()));
     }

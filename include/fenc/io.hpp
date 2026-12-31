@@ -80,8 +80,7 @@ class FileEngine {
      * `Signer`, `Archive`, and `compress`.
      */
     [[nodiscard]] Status transform(std::string_view src_path, std::string_view dst_path,
-                                   Status (*fn)(void* ctx, Reader& reader,
-                                                Writer& writer) noexcept,
+                                   Status (*fn)(void* ctx, Reader& reader, Writer& writer) noexcept,
                                    void* ctx) const noexcept;
 
     /**

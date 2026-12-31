@@ -2,8 +2,8 @@
  * @file 08_ecc_erasure.cpp
  * @brief Pure C++23 GF(2^8) Cauchy Reed-Solomon erasure coding example (fenc::ecc).
  */
-#include <fenc/ecc.hpp>
 #include <fenc.hpp>
+#include <fenc/ecc.hpp>
 
 #include <algorithm>
 #include <array>

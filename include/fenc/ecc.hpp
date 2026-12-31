@@ -39,28 +39,20 @@ class ReedSolomon {
      */
     ReedSolomon(std::size_t data_shards, std::size_t parity_shards, AllocatorPort alloc,
                 ExecutorPort executor = {}) noexcept
-        : data_shards_(data_shards),
-          parity_shards_(parity_shards),
-          alloc_(alloc),
+        : data_shards_(data_shards), parity_shards_(parity_shards), alloc_(alloc),
           executor_(executor) {}
 
     /**
      * @brief Computes `parity_shards` parity shards from `data_shards` data shards.
      */
-    [[nodiscard]] Status encode(
-        std::size_t shard_size,
-        std::span<const std::uint8_t> data,
-        std::span<std::uint8_t> out_parity
-    ) const noexcept;
+    [[nodiscard]] Status encode(std::size_t shard_size, std::span<const std::uint8_t> data,
+                                std::span<std::uint8_t> out_parity) const noexcept;
 
     /**
      * @brief Reconstructs missing/erased shards in-place using any `data_shards()` intact shards.
      */
-    [[nodiscard]] Status reconstruct(
-        std::size_t shard_size,
-        std::span<std::uint8_t> shards,
-        std::span<const bool> present
-    ) const noexcept;
+    [[nodiscard]] Status reconstruct(std::size_t shard_size, std::span<std::uint8_t> shards,
+                                     std::span<const bool> present) const noexcept;
 
   private:
     std::size_t data_shards_;

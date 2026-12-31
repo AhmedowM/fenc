@@ -75,11 +75,9 @@ Status validate_header(const HeaderInfo& info,
     return std::unexpected(Error::Unsupported);
 }
 
-Status encode_metadata_header(
-    const HeaderInfo& info,
-    std::span<const std::uint8_t, limits::SaltBytes> salt,
-    std::span<std::uint8_t, limits::MetadataHeaderBytes> out
-) noexcept {
+Status encode_metadata_header(const HeaderInfo& info,
+                              std::span<const std::uint8_t, limits::SaltBytes> salt,
+                              std::span<std::uint8_t, limits::MetadataHeaderBytes> out) noexcept {
     if (auto valid = validate_header(info, salt); !valid.has_value()) {
         return valid;
     }
@@ -101,9 +99,8 @@ Status encode_metadata_header(
     return {};
 }
 
-Result<ParsedHeader> decode_metadata_header(
-    std::span<const std::uint8_t, limits::MetadataHeaderBytes> in
-) noexcept {
+Result<ParsedHeader>
+decode_metadata_header(std::span<const std::uint8_t, limits::MetadataHeaderBytes> in) noexcept {
     if (!std::equal(limits::Magic.begin(), limits::Magic.end(), in.begin() + OffMagic)) {
         return std::unexpected(Error::Format);
     }

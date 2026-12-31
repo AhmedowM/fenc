@@ -14,17 +14,12 @@ namespace fenc {
 
 namespace {
 
-[[nodiscard]] Status derive_or_copy_key(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    KeyMode key_mode,
-    std::span<const std::uint8_t> secret,
-    std::span<const std::uint8_t> keyfile,
-    std::span<const std::uint8_t, limits::SaltBytes> salt,
-    const KdfParams& kdf,
-    std::uint32_t max_mem_kib,
-    std::span<std::uint8_t, limits::KeyBytes> out_key
-) noexcept {
+[[nodiscard]] Status
+derive_or_copy_key(CryptoPort& crypto, AllocatorPort alloc, KeyMode key_mode,
+                   std::span<const std::uint8_t> secret, std::span<const std::uint8_t> keyfile,
+                   std::span<const std::uint8_t, limits::SaltBytes> salt, const KdfParams& kdf,
+                   std::uint32_t max_mem_kib,
+                   std::span<std::uint8_t, limits::KeyBytes> out_key) noexcept {
     if (key_mode == KeyMode::RawKey256) {
         if (!keyfile.empty()) {
             return std::unexpected(Error::Usage);
@@ -51,11 +46,9 @@ namespace {
         //   kf_digest = BLAKE2b-256("fenc-keyfile-v1\0" || keyfile)
         //   out_key   = BLAKE2b-256("fenc-mfa-v1\0" || kdf_key || kf_digest)
         constexpr std::array<std::uint8_t, 16> KeyfileDomain = {
-            'f', 'e', 'n', 'c', '-', 'k', 'e', 'y', 'f', 'i', 'l', 'e', '-', 'v', '1', '\0'
-        };
-        constexpr std::array<std::uint8_t, 12> MfaDomain = {
-            'f', 'e', 'n', 'c', '-', 'm', 'f', 'a', '-', 'v', '1', '\0'
-        };
+            'f', 'e', 'n', 'c', '-', 'k', 'e', 'y', 'f', 'i', 'l', 'e', '-', 'v', '1', '\0'};
+        constexpr std::array<std::uint8_t, 12> MfaDomain = {'f', 'e', 'n', 'c', '-', 'm',
+                                                            'f', 'a', '-', 'v', '1', '\0'};
 
         std::array<std::uint8_t, limits::DigestBytes> kf_digest{};
         std::array<std::uint8_t, limits::KeyBytes> kdf_key{};
@@ -65,6 +58,13 @@ namespace {
             CryptoPort& c;
             std::span<std::uint8_t> a;
             std::span<std::uint8_t> b;
+            ScratchWiper(CryptoPort& c_in, std::span<std::uint8_t> a_in,
+                         std::span<std::uint8_t> b_in) noexcept
+                : c(c_in), a(a_in), b(b_in) {}
+            ScratchWiper(const ScratchWiper&) = delete;
+            ScratchWiper& operator=(const ScratchWiper&) = delete;
+            ScratchWiper(ScratchWiper&&) = delete;
+            ScratchWiper& operator=(ScratchWiper&&) = delete;
             ~ScratchWiper() noexcept {
                 c.secure_zero(a);
                 c.secure_zero(b);
@@ -106,18 +106,17 @@ namespace {
 // Acquires two disjoint buffers (plain_buf, cipher_buf) from caller scratch or AllocatorPort.
 // Always wipes caller-provided scratch on scope exit so plaintext chunks never linger.
 struct WorkBuffers {
-    SecretBuffer owned{};
+    SecretBuffer owned;
     CryptoPort* crypto = nullptr;
-    std::span<std::uint8_t> scratch_to_wipe{};
-    std::span<std::uint8_t> plain{};
-    std::span<std::uint8_t> cipher{};
+    std::span<std::uint8_t> scratch_to_wipe;
+    std::span<std::uint8_t> plain;
+    std::span<std::uint8_t> cipher;
 
     WorkBuffers() noexcept = default;
     WorkBuffers(const WorkBuffers&) = delete;
     WorkBuffers& operator=(const WorkBuffers&) = delete;
     WorkBuffers(WorkBuffers&& other) noexcept
-        : owned(std::move(other.owned)),
-          crypto(std::exchange(other.crypto, nullptr)),
+        : owned(std::move(other.owned)), crypto(std::exchange(other.crypto, nullptr)),
           scratch_to_wipe(std::exchange(other.scratch_to_wipe, std::span<std::uint8_t>{})),
           plain(std::exchange(other.plain, std::span<std::uint8_t>{})),
           cipher(std::exchange(other.cipher, std::span<std::uint8_t>{})) {}
@@ -132,12 +131,9 @@ struct WorkBuffers {
     }
 };
 
-[[nodiscard]] Result<WorkBuffers> acquire_work_buffers(
-    CryptoPort& crypto,
-    std::uint32_t chunk_size,
-    std::span<std::uint8_t> caller_scratch,
-    AllocatorPort alloc
-) noexcept {
+[[nodiscard]] Result<WorkBuffers> acquire_work_buffers(CryptoPort& crypto, std::uint32_t chunk_size,
+                                                       std::span<std::uint8_t> caller_scratch,
+                                                       AllocatorPort alloc) noexcept {
     std::size_t ct_size = 0;
     std::size_t total = 0;
     if (!codec::checked_add(chunk_size, limits::AeadTagBytes, ct_size) ||
@@ -179,11 +175,8 @@ Result<HeaderInfo> Engine::inspect_header(Reader& reader) noexcept {
     return parsed->info;
 }
 
-Status Engine::encrypt_stream(
-    const EncryptOptions& opts,
-    Reader& reader,
-    Writer& writer
-) const noexcept {
+Status Engine::encrypt_stream(const EncryptOptions& opts, Reader& reader,
+                              Writer& writer) const noexcept {
     CryptoPort& crypto = crypto_;
     const AllocatorPort alloc = alloc_;
     HeaderInfo info{};
@@ -231,16 +224,13 @@ Status Engine::encrypt_stream(
         if (!opts.keyfile.empty() || opts.secret.size() != limits::XWingPublicKeyBytes) {
             return std::unexpected(Error::Usage);
         }
-        const auto pk_span =
-            std::span<const std::uint8_t, limits::XWingPublicKeyBytes>{
-                opts.secret.data(), limits::XWingPublicKeyBytes};
+        const auto pk_span = std::span<const std::uint8_t, limits::XWingPublicKeyBytes>{
+            opts.secret.data(), limits::XWingPublicKeyBytes};
         if (auto st = crypto.xwing_enc(kem_ct, key, pk_span); !st.has_value()) {
             return st;
         }
-    } else if (auto st = derive_or_copy_key(
-                   crypto, alloc, opts.key_mode, opts.secret, opts.keyfile, salt, info.kdf,
-                   opts.max_mem_kib, key
-               );
+    } else if (auto st = derive_or_copy_key(crypto, alloc, opts.key_mode, opts.secret, opts.keyfile,
+                                            salt, info.kdf, opts.max_mem_kib, key);
                !st.has_value()) {
         return st;
     }
@@ -315,11 +305,8 @@ Status Engine::encrypt_stream(
     return write_record(writer, work->cipher.first(*tr_ct_len), info.chunk_size);
 }
 
-Status Engine::decrypt_stream(
-    const DecryptOptions& opts,
-    Reader& reader,
-    Writer& writer
-) const noexcept {
+Status Engine::decrypt_stream(const DecryptOptions& opts, Reader& reader,
+                              Writer& writer) const noexcept {
     CryptoPort& crypto = crypto_;
     const AllocatorPort alloc = alloc_;
     std::array<std::uint8_t, limits::FullHeaderBytes> full_header{};
@@ -356,16 +343,14 @@ Status Engine::decrypt_stream(
         if (auto st = codec::read_exact(reader, kem_ct); !st.has_value()) {
             return st;
         }
-        const auto sk_span =
-            std::span<const std::uint8_t, limits::XWingSecretKeyBytes>{
-                opts.secret.data(), limits::XWingSecretKeyBytes};
+        const auto sk_span = std::span<const std::uint8_t, limits::XWingSecretKeyBytes>{
+            opts.secret.data(), limits::XWingSecretKeyBytes};
         if (auto st = crypto.xwing_dec(key, kem_ct, sk_span); !st.has_value()) {
             return st;
         }
-    } else if (auto st = derive_or_copy_key(
-                   crypto, alloc, parsed->info.key_mode, opts.secret, opts.keyfile, parsed->salt,
-                   parsed->info.kdf, opts.max_mem_kib, key
-               );
+    } else if (auto st = derive_or_copy_key(crypto, alloc, parsed->info.key_mode, opts.secret,
+                                            opts.keyfile, parsed->salt, parsed->info.kdf,
+                                            opts.max_mem_kib, key);
                !st.has_value()) {
         return st;
     }
@@ -441,12 +426,9 @@ Status Engine::decrypt_stream(
     }
 }
 
-Status Engine::verify_stream(
-    const DecryptOptions& opts,
-    Reader& reader
-) const noexcept {
+Status Engine::verify_stream(const DecryptOptions& opts, Reader& reader) const noexcept {
     class NullWriter final : public Writer {
-    public:
+      public:
         Status write(std::span<const std::uint8_t>) noexcept override { return {}; }
     } sink;
     return decrypt_stream(opts, reader, sink);

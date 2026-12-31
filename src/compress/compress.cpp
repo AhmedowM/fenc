@@ -92,7 +92,8 @@ Status compress_stream(Reader& reader, Writer& writer, int level, int workers) n
                 return std::unexpected(Error::Internal);
             }
             if (output.pos > 0U) {
-                if (auto st = writer.write(std::span<const std::uint8_t>{out_buf.data(), output.pos});
+                if (auto st =
+                        writer.write(std::span<const std::uint8_t>{out_buf.data(), output.pos});
                     !st.has_value()) {
                     return st;
                 }
@@ -106,11 +107,8 @@ Status compress_stream(Reader& reader, Writer& writer, int level, int workers) n
     }
 }
 
-Status decompress_stream(
-    Reader& reader,
-    Writer& writer,
-    std::uint64_t max_decompressed_bytes
-) noexcept {
+Status decompress_stream(Reader& reader, Writer& writer,
+                         std::uint64_t max_decompressed_bytes) noexcept {
     DCtxGuard guard{ZSTD_createDCtx()};
     if (guard.ctx == nullptr) {
         return std::unexpected(Error::NoMem);
@@ -157,7 +155,8 @@ Status decompress_stream(
                     return std::unexpected(Error::NoMem);
                 }
                 total_out += output.pos;
-                if (auto st = writer.write(std::span<const std::uint8_t>{out_buf.data(), output.pos});
+                if (auto st =
+                        writer.write(std::span<const std::uint8_t>{out_buf.data(), output.pos});
                     !st.has_value()) {
                     return st;
                 }
@@ -241,9 +240,8 @@ class ZstdDecompressingWriter final : public Writer {
   public:
     explicit ZstdDecompressingWriter(Writer& dst, std::uint64_t max_bytes) noexcept
         : dst_(dst), max_bytes_(max_bytes), ctx_(ZSTD_createDCtx()) {
-        if (ctx_ != nullptr &&
-            ZSTD_isError(ZSTD_DCtx_setParameter(ctx_, ZSTD_d_windowLogMax, MaxZstdWindowLog)) !=
-                0U) {
+        if (ctx_ != nullptr && ZSTD_isError(ZSTD_DCtx_setParameter(ctx_, ZSTD_d_windowLogMax,
+                                                                   MaxZstdWindowLog)) != 0U) {
             ZSTD_freeDCtx(ctx_);
             ctx_ = nullptr;
         }
@@ -306,13 +304,9 @@ class ZstdDecompressingWriter final : public Writer {
 
 } // namespace
 
-Status with_compressing_reader(
-    Reader& source,
-    Status (*fn)(void* ctx, Reader& compressed_reader) noexcept,
-    void* ctx,
-    int level,
-    int workers
-) noexcept {
+Status with_compressing_reader(Reader& source,
+                               Status (*fn)(void* ctx, Reader& compressed_reader) noexcept,
+                               void* ctx, int level, int workers) noexcept {
     if (fn == nullptr || workers < 0) {
         return std::unexpected(Error::Usage);
     }
@@ -320,12 +314,9 @@ Status with_compressing_reader(
     return fn(ctx, z_in);
 }
 
-Status with_decompressing_writer(
-    Writer& destination,
-    Status (*fn)(void* ctx, Writer& compressed_writer) noexcept,
-    void* ctx,
-    std::uint64_t max_decompressed_bytes
-) noexcept {
+Status with_decompressing_writer(Writer& destination,
+                                 Status (*fn)(void* ctx, Writer& compressed_writer) noexcept,
+                                 void* ctx, std::uint64_t max_decompressed_bytes) noexcept {
     if (fn == nullptr) {
         return std::unexpected(Error::Usage);
     }

@@ -27,7 +27,7 @@ function makeMockModule() {
     HEAPU8.set(b, p);
     return p;
   };
-  const verPtr = putStr("0.25.1");
+  const verPtr = putStr("0.26.0");
   const commitPtr = putStr("test1234");
   const okPtr = putStr("ok");
 
@@ -114,6 +114,28 @@ function makeMockModule() {
       HEAPU32[wPtr >> 2] = b.length;
       return FENC_OK;
     },
+    _fenc_armor_encoded_size: (_labelPtr, len) => Math.ceil(len / 3) * 4 + 64,
+    _fenc_armor_encode(_ctx, _labelPtr, inPtr, inLen, outPtr, _cap, wPtr) {
+      const s = "-----BEGIN TEST-----\n" +
+        Buffer.from(HEAPU8.subarray(inPtr, inPtr + inLen)).toString("base64") +
+        "\n-----END TEST-----\n";
+      const b = enc.encode(s);
+      HEAPU8.set(b, outPtr);
+      HEAPU32[wPtr >> 2] = b.length;
+      return FENC_OK;
+    },
+    _fenc_armor_decode(_ctx, _labelPtr, inPtr, inLen, outPtr, _cap, wPtr) {
+      const s = dec.decode(HEAPU8.subarray(inPtr, inPtr + inLen))
+        .replace(/-----BEGIN TEST-----\n|\n-----END TEST-----\n/g, "");
+      const b = Buffer.from(s, "base64");
+      HEAPU8.set(b, outPtr);
+      HEAPU32[wPtr >> 2] = b.length;
+      return FENC_OK;
+    },
+    _fenc_kdf_derive_subkey(_ctx, _ikm, _ikmLen, _c, _cLen, id, outPtr) {
+      HEAPU8.fill(Number(id & 0xFFn), outPtr, outPtr + 32);
+      return FENC_OK;
+    },
     _liveCount: () => live.size,
   };
   return mod;
@@ -121,7 +143,7 @@ function makeMockModule() {
 
 const mod = makeMockModule();
 const ctx = new FencContext(mod);
-assert.equal(ctx.version, "0.25.1");
+assert.equal(ctx.version, "0.26.0");
 assert.equal(ctx.commit, "test1234");
 assert.equal(ctx.maxEncryptedSize(10, 0, 3), 1275);
 
@@ -141,6 +163,13 @@ assert.deepEqual(ctx.aeadOpen(FENC_AEAD_XCHACHA20_POLY1305, key, nonce, msg, sea
 
 const b64 = ctx.base64Encode(msg);
 assert.deepEqual(ctx.base64Decode(b64), msg);
+
+const arm = ctx.armorEncode("TEST", msg);
+assert.deepEqual(ctx.armorDecode("TEST", arm), msg);
+
+const sub = ctx.deriveSubkey(key, msg, 7);
+assert.equal(sub.length, 32);
+assert.equal(sub[0], 7);
 
 ctx.dispose();
 assert.equal(mod._liveCount(), 0, "leaked WASM heap allocations");

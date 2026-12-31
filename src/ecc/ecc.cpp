@@ -65,13 +65,9 @@ constexpr Gf256Tables Gf{};
 
 // Cauchy parity row element: 1 / ((data_shards + p) ^ d).
 // Guaranteed MDS: every data_shards x data_shards submatrix of [I; C] is invertible.
-[[nodiscard]] constexpr std::uint8_t cauchy_entry(
-    std::size_t data_shards,
-    std::size_t parity_idx,
-    std::size_t data_idx
-) noexcept {
-    const std::uint8_t denom =
-        static_cast<std::uint8_t>((data_shards + parity_idx) ^ data_idx);
+[[nodiscard]] constexpr std::uint8_t cauchy_entry(std::size_t data_shards, std::size_t parity_idx,
+                                                  std::size_t data_idx) noexcept {
+    const std::uint8_t denom = static_cast<std::uint8_t>((data_shards + parity_idx) ^ data_idx);
     return gf_inv(denom);
 }
 
@@ -137,8 +133,7 @@ constexpr Gf256Tables Gf{};
 
 // Build 4-bit nibble multiply tables for GF(2^8) SIMD shuffle kernels:
 // for any byte x = (hi << 4) | lo, coeff * x == lo_tbl[lo] ^ hi_tbl[hi].
-void build_nibble_tables(std::uint8_t coeff,
-                         std::array<std::uint8_t, 16>& lo_tbl,
+void build_nibble_tables(std::uint8_t coeff, std::array<std::uint8_t, 16>& lo_tbl,
                          std::array<std::uint8_t, 16>& hi_tbl) noexcept {
     lo_tbl[0] = 0U;
     hi_tbl[0] = 0U;
@@ -198,9 +193,7 @@ struct X86SimdCaps {
         if (has_osxsave && has_avx && max_leaf >= 7U) {
             std::uint32_t xcr0_lo = 0U;
             std::uint32_t xcr0_hi = 0U;
-            __asm__ __volatile__(".byte 0x0f, 0x01, 0xd0"
-                                 : "=a"(xcr0_lo), "=d"(xcr0_hi)
-                                 : "c"(0U));
+            __asm__ __volatile__(".byte 0x0f, 0x01, 0xd0" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0U));
             if ((xcr0_lo & 0x6U) == 0x6U &&
                 __get_cpuid_count(7U, 0U, &eax, &ebx, &ecx, &edx) != 0) {
                 caps.avx2 = (ebx & (1U << 5U)) != 0U;
@@ -390,11 +383,8 @@ void gf_mul_add_row(std::span<std::uint8_t> dst, std::span<const std::uint8_t> s
 } // namespace ecc_detail
 } // namespace
 
-Status ReedSolomon::encode(
-    std::size_t shard_size,
-    std::span<const std::uint8_t> data,
-    std::span<std::uint8_t> out_parity
-) const noexcept {
+Status ReedSolomon::encode(std::size_t shard_size, std::span<const std::uint8_t> data,
+                           std::span<std::uint8_t> out_parity) const noexcept {
     const std::size_t data_shards = data_shards_;
     const std::size_t parity_shards = parity_shards_;
     if (!ecc_detail::validate_params(data_shards, parity_shards, shard_size)) {
@@ -443,11 +433,8 @@ Status ReedSolomon::encode(
     return {};
 }
 
-Status ReedSolomon::reconstruct(
-    std::size_t shard_size,
-    std::span<std::uint8_t> shards,
-    std::span<const bool> present
-) const noexcept {
+Status ReedSolomon::reconstruct(std::size_t shard_size, std::span<std::uint8_t> shards,
+                                std::span<const bool> present) const noexcept {
     const std::size_t data_shards = data_shards_;
     const std::size_t parity_shards = parity_shards_;
     const AllocatorPort alloc = alloc_;

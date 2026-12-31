@@ -65,9 +65,9 @@ typedef enum fenc_payload_mode {
 
 /** @brief Key derivation or supply mode. */
 typedef enum fenc_key_mode {
-    FENC_KEY_PASSWORD = 1,     /**< Argon2id-derived key from passphrase bytes. */
-    FENC_KEY_RAW_256 = 2,      /**< Caller-supplied 32-byte key. */
-    FENC_KEY_HYBRID_XWING = 3  /**< Hybrid post-quantum KEM (`X25519 + ML-KEM-768`). */
+    FENC_KEY_PASSWORD = 1,    /**< Argon2id-derived key from passphrase bytes. */
+    FENC_KEY_RAW_256 = 2,     /**< Caller-supplied 32-byte key. */
+    FENC_KEY_HYBRID_XWING = 3 /**< Hybrid post-quantum KEM (`X25519 + ML-KEM-768`). */
 } fenc_key_mode;
 
 /** @brief X-Wing (`X25519 + ML-KEM-768`) byte-size constants. */
@@ -200,7 +200,8 @@ FENC_API fenc_error fenc_verify_stream(fenc_ctx* ctx, const fenc_decrypt_opts* o
                                        fenc_reader reader);
 
 /**
- * @brief Returns the exact upper-bound ciphertext size for @p plain_len bytes (Password / RawKey256).
+ * @brief Returns the exact upper-bound ciphertext size for @p plain_len bytes (Password /
+ * RawKey256).
  * @return Upper-bound byte count, or `0` on invalid @p chunk_size or overflow.
  */
 FENC_API size_t fenc_encrypt_max_size(size_t plain_len, uint32_t chunk_size);
@@ -238,12 +239,12 @@ FENC_API fenc_error fenc_xwing_keypair(fenc_ctx* ctx, uint8_t* out_pk, uint8_t* 
 
 /** @brief Post-quantum digital signature algorithm identifier. */
 typedef enum fenc_sig_id {
-    FENC_SIG_NONE = 0,             /**< Unsigned container. */
-    FENC_SIG_ML_DSA_65 = 1,        /**< FIPS 204 `ML-DSA-65`. */
-    FENC_SIG_SLH_DSA_SHA2_128F = 2,/**< FIPS 205 `SLH-DSA-SHA2-128f`. */
-    FENC_SIG_ML_DSA_44 = 3,        /**< FIPS 204 `ML-DSA-44`. */
-    FENC_SIG_ML_DSA_87 = 4,        /**< FIPS 204 `ML-DSA-87`. */
-    FENC_SIG_SLH_DSA_SHA2_128S = 5 /**< FIPS 205 `SLH-DSA-SHA2-128s`. */
+    FENC_SIG_NONE = 0,              /**< Unsigned container. */
+    FENC_SIG_ML_DSA_65 = 1,         /**< FIPS 204 `ML-DSA-65`. */
+    FENC_SIG_SLH_DSA_SHA2_128F = 2, /**< FIPS 205 `SLH-DSA-SHA2-128f`. */
+    FENC_SIG_ML_DSA_44 = 3,         /**< FIPS 204 `ML-DSA-44`. */
+    FENC_SIG_ML_DSA_87 = 4,         /**< FIPS 204 `ML-DSA-87`. */
+    FENC_SIG_SLH_DSA_SHA2_128S = 5  /**< FIPS 205 `SLH-DSA-SHA2-128s`. */
 } fenc_sig_id;
 
 /** @brief Returns the public key byte length for @p alg, or `0` if unsupported. */
@@ -256,8 +257,8 @@ FENC_API size_t fenc_sig_secret_key_bytes(fenc_sig_id alg);
 FENC_API size_t fenc_sig_bytes(fenc_sig_id alg);
 
 /** @brief Generates a post-quantum signing keypair (returns `FENC_E_UNSUPPORTED` if disabled). */
-FENC_API fenc_error fenc_sig_keypair(fenc_ctx* ctx, fenc_sig_id alg, uint8_t* out_pk,
-                                     size_t pk_len, uint8_t* out_sk, size_t sk_len);
+FENC_API fenc_error fenc_sig_keypair(fenc_ctx* ctx, fenc_sig_id alg, uint8_t* out_pk, size_t pk_len,
+                                     uint8_t* out_sk, size_t sk_len);
 
 /** @brief Emits a detached post-quantum signature for @p data into @p sig_out. */
 FENC_API fenc_error fenc_sign_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* sk,
@@ -269,8 +270,8 @@ FENC_API fenc_error fenc_verify_sig_stream(fenc_ctx* ctx, fenc_sig_id alg, const
 
 /** @brief Wraps @p payload_len bytes in an embedded signed container (`"FSIG"` v1 mode=1). */
 FENC_API fenc_error fenc_sign_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* sk,
-                                              size_t sk_len, uint64_t payload_len,
-                                              fenc_reader data, fenc_writer signed_out);
+                                              size_t sk_len, uint64_t payload_len, fenc_reader data,
+                                              fenc_writer signed_out);
 
 /**
  * @brief Verifies an embedded signed container (`"FSIG"` v1 mode=1) and streams payload bytes to
@@ -282,15 +283,16 @@ FENC_API fenc_error fenc_unwrap_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, 
                                                 size_t pk_len, fenc_reader signed_stream,
                                                 fenc_writer payload_out);
 
-/** @brief Verifies an embedded signed container (`"FSIG"` v1 mode=1) without emitting payload bytes. */
+/** @brief Verifies an embedded signed container (`"FSIG"` v1 mode=1) without emitting payload
+ * bytes. */
 FENC_API fenc_error fenc_verify_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
                                                 size_t pk_len, fenc_reader signed_stream);
 
 /** @brief FIPS 203 `ML-KEM` parameter set identifier. */
 typedef enum fenc_kem_id {
-    FENC_KEM_ML_KEM_512 = 1,  /**< NIST Level 1. */
-    FENC_KEM_ML_KEM_768 = 2,  /**< NIST Level 3. */
-    FENC_KEM_ML_KEM_1024 = 3  /**< NIST Level 5. */
+    FENC_KEM_ML_KEM_512 = 1, /**< NIST Level 1. */
+    FENC_KEM_ML_KEM_768 = 2, /**< NIST Level 3. */
+    FENC_KEM_ML_KEM_1024 = 3 /**< NIST Level 5. */
 } fenc_kem_id;
 
 /** @brief Returns the public key byte length for @p id, or `0` if unsupported. */
@@ -303,8 +305,8 @@ FENC_API size_t fenc_kem_secret_key_bytes(fenc_kem_id id);
 FENC_API size_t fenc_kem_ciphertext_bytes(fenc_kem_id id);
 
 /** @brief Generates a FIPS 203 `ML-KEM` keypair (returns `FENC_E_UNSUPPORTED` if disabled). */
-FENC_API fenc_error fenc_kem_keypair(fenc_ctx* ctx, fenc_kem_id id, uint8_t* out_pk,
-                                     size_t pk_len, uint8_t* out_sk, size_t sk_len);
+FENC_API fenc_error fenc_kem_keypair(fenc_ctx* ctx, fenc_kem_id id, uint8_t* out_pk, size_t pk_len,
+                                     uint8_t* out_sk, size_t sk_len);
 
 /** @brief Encapsulates a 32-byte shared secret to @p pk using @p id. */
 FENC_API fenc_error fenc_kem_encapsulate(fenc_ctx* ctx, fenc_kem_id id, const uint8_t* pk,
@@ -321,8 +323,7 @@ FENC_API fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const ui
  * @param aead_id Bulk payload streaming AEAD cipher (`0` => `FENC_AEAD_XCHACHA20_POLY1305`).
  * @param recipient_pks Contiguous buffer of `recipient_count * FENC_XWING_PUBLIC_KEY_BYTES` bytes.
  */
-FENC_API fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size,
-                                          fenc_aead_id aead_id,
+FENC_API fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size, fenc_aead_id aead_id,
                                           fenc_compression_id compression_id,
                                           const uint8_t* recipient_pks, size_t recipient_count,
                                           fenc_reader reader, fenc_writer writer);
@@ -343,7 +344,8 @@ FENC_API fenc_error fenc_compress_stream(fenc_ctx* ctx, fenc_reader reader, fenc
 FENC_API fenc_error fenc_compress_stream_mt(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
                                             int level, int workers);
 
-/** @brief Decompresses @p reader into @p writer enforcing @p max_decompressed_bytes (`0` => default). */
+/** @brief Decompresses @p reader into @p writer enforcing @p max_decompressed_bytes (`0` =>
+ * default). */
 FENC_API fenc_error fenc_decompress_stream(fenc_ctx* ctx, fenc_reader reader, fenc_writer writer,
                                            uint64_t max_decompressed_bytes);
 
@@ -351,7 +353,8 @@ FENC_API fenc_error fenc_decompress_stream(fenc_ctx* ctx, fenc_reader reader, fe
 FENC_API fenc_error fenc_ecc_encode(fenc_ctx* ctx, size_t data_shards, size_t parity_shards,
                                     size_t shard_size, const uint8_t* data, uint8_t* out_parity);
 
-/** @brief Reconstructs erased shards in-place using `present` flags (`0` missing, non-zero intact). */
+/** @brief Reconstructs erased shards in-place using `present` flags (`0` missing, non-zero intact).
+ */
 FENC_API fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size_t parity_shards,
                                          size_t shard_size, uint8_t* shards,
                                          const uint8_t* present);
@@ -364,32 +367,28 @@ FENC_API fenc_error fenc_ecc_reconstruct(fenc_ctx* ctx, size_t data_shards, size
 
 /** @brief Derives a domain-separated 32-byte subkey using HMAC-BLAKE2b-256. */
 FENC_API fenc_error fenc_kdf_derive_subkey(fenc_ctx* ctx, const uint8_t* ikm, size_t ikm_len,
-                                           const uint8_t* context, size_t context_len,
-                                           uint64_t id, uint8_t* out_key32);
+                                           const uint8_t* context, size_t context_len, uint64_t id,
+                                           uint8_t* out_key32);
 
 /** @brief Expands a pseudorandom key into `out_len` bytes (`<= FENC_KDF_MAX_EXPAND_BYTES`). */
 FENC_API fenc_error fenc_kdf_expand(fenc_ctx* ctx, const uint8_t* prk, size_t prk_len,
-                                    const uint8_t* info, size_t info_len,
-                                    uint8_t* out_bytes, size_t out_len);
+                                    const uint8_t* info, size_t info_len, uint8_t* out_bytes,
+                                    size_t out_len);
 
 /** @brief Returns the required nonce length in bytes for @p aead, or `0` if unsupported. */
 FENC_API size_t fenc_aead_nonce_bytes(fenc_aead_id aead);
 
 /** @brief Seals a single message with explicit @p nonce and @p aad (`16`-byte tag overhead). */
 FENC_API fenc_error fenc_aead_seal(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
-                                   const uint8_t* nonce, size_t nonce_len,
-                                   const uint8_t* aad, size_t aad_len,
-                                   const uint8_t* plaintext, size_t plaintext_len,
-                                   uint8_t* out_ciphertext, size_t out_cap,
-                                   size_t* out_written);
+                                   const uint8_t* nonce, size_t nonce_len, const uint8_t* aad,
+                                   size_t aad_len, const uint8_t* plaintext, size_t plaintext_len,
+                                   uint8_t* out_ciphertext, size_t out_cap, size_t* out_written);
 
 /** @brief Opens a single message sealed by @ref fenc_aead_seal. */
 FENC_API fenc_error fenc_aead_open(fenc_ctx* ctx, fenc_aead_id aead, const uint8_t* key32,
-                                   const uint8_t* nonce, size_t nonce_len,
-                                   const uint8_t* aad, size_t aad_len,
-                                   const uint8_t* ciphertext, size_t ciphertext_len,
-                                   uint8_t* out_plaintext, size_t out_cap,
-                                   size_t* out_written);
+                                   const uint8_t* nonce, size_t nonce_len, const uint8_t* aad,
+                                   size_t aad_len, const uint8_t* ciphertext, size_t ciphertext_len,
+                                   uint8_t* out_plaintext, size_t out_cap, size_t* out_written);
 
 /** @brief Opaque forward-secret symmetric hash ratchet handle. */
 typedef struct fenc_ratchet fenc_ratchet;
@@ -461,7 +460,8 @@ FENC_API fenc_error fenc_decrypt_session_header_info(fenc_ctx* ctx,
 /** @brief Wipes and frees a decryption session. Safe to call with NULL. */
 FENC_API void fenc_decrypt_session_destroy(fenc_decrypt_session* session);
 
-/** @brief Returns the exact RFC 4648 Base64 encoded length for @p raw_len bytes (`0` on overflow). */
+/** @brief Returns the exact RFC 4648 Base64 encoded length for @p raw_len bytes (`0` on overflow).
+ */
 FENC_API size_t fenc_base64_encoded_size(size_t raw_len);
 
 /** @brief Returns the upper-bound decoded byte length for a @p b64_len-char Base64 string. */
@@ -484,9 +484,9 @@ FENC_API fenc_error fenc_armor_encode(fenc_ctx* ctx, const char* label, const ui
                                       size_t* out_written);
 
 /** @brief Strictly parses and decodes a PEM-style ASCII armor block with expected @p label. */
-FENC_API fenc_error fenc_armor_decode(fenc_ctx* ctx, const char* expected_label,
-                                      const char* armor, size_t armor_len, uint8_t* out_raw,
-                                      size_t out_cap, size_t* out_written);
+FENC_API fenc_error fenc_armor_decode(fenc_ctx* ctx, const char* expected_label, const char* armor,
+                                      size_t armor_len, uint8_t* out_raw, size_t out_cap,
+                                      size_t* out_written);
 
 /**
  * @brief Returns exact ciphertext size for a seekable `"FSK2"` v1 container, or `0` on error.
@@ -504,8 +504,8 @@ FENC_API fenc_error fenc_seekable_encrypt_buffer(fenc_ctx* ctx, const uint8_t* k
 /** @brief Decrypts a full `"FSK2"` v1 container into @p out_plain using @p threads workers. */
 FENC_API fenc_error fenc_seekable_decrypt_buffer(fenc_ctx* ctx, const uint8_t* key32,
                                                  const uint8_t* cipher, size_t cipher_len,
-                                                 uint8_t* out_plain, size_t out_cap,
-                                                 size_t threads, size_t* out_written);
+                                                 uint8_t* out_plain, size_t out_cap, size_t threads,
+                                                 size_t* out_written);
 
 /** @brief Decrypts a single chunk @p chunk_index of an `"FSK2"` v1 container in O(1). */
 FENC_API fenc_error fenc_seekable_decrypt_chunk(fenc_ctx* ctx, const uint8_t* key32,

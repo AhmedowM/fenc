@@ -22,6 +22,11 @@ struct PreparedHmacKey {
     std::array<std::uint8_t, Blake2bBlockBytes> ipad{};
     std::array<std::uint8_t, Blake2bBlockBytes> opad{};
 
+    PreparedHmacKey() noexcept = default;
+    PreparedHmacKey(const PreparedHmacKey&) = delete;
+    PreparedHmacKey& operator=(const PreparedHmacKey&) = delete;
+    PreparedHmacKey(PreparedHmacKey&&) = delete;
+    PreparedHmacKey& operator=(PreparedHmacKey&&) = delete;
     ~PreparedHmacKey() noexcept {
         if (crypto != nullptr) {
             crypto->secure_zero(ipad);
@@ -36,6 +41,11 @@ struct PreparedHmacKey {
         struct BlockWiper {
             CryptoPort& cp;
             std::span<std::uint8_t> b;
+            BlockWiper(CryptoPort& c_in, std::span<std::uint8_t> b_in) noexcept : cp(c_in), b(b_in) {}
+            BlockWiper(const BlockWiper&) = delete;
+            BlockWiper& operator=(const BlockWiper&) = delete;
+            BlockWiper(BlockWiper&&) = delete;
+            BlockWiper& operator=(BlockWiper&&) = delete;
             ~BlockWiper() noexcept { cp.secure_zero(b); }
         } bw{c, k_block};
 
@@ -48,8 +58,7 @@ struct PreparedHmacKey {
                 return st;
             }
             if (auto st = (*kh)->finalize(std::span<std::uint8_t, limits::DigestBytes>{
-                    k_block.data(), limits::DigestBytes
-                });
+                    k_block.data(), limits::DigestBytes});
                 !st.has_value()) {
                 return st;
             }
@@ -71,6 +80,11 @@ struct PreparedHmacKey {
         struct DigestWiper {
             CryptoPort& cp;
             std::span<std::uint8_t> d;
+            DigestWiper(CryptoPort& c_in, std::span<std::uint8_t> d_in) noexcept : cp(c_in), d(d_in) {}
+            DigestWiper(const DigestWiper&) = delete;
+            DigestWiper& operator=(const DigestWiper&) = delete;
+            DigestWiper(DigestWiper&&) = delete;
+            DigestWiper& operator=(DigestWiper&&) = delete;
             ~DigestWiper() noexcept { cp.secure_zero(d); }
         } dw{*crypto, inner_digest};
 
@@ -108,13 +122,10 @@ struct PreparedHmacKey {
 
 // RFC 2104 HMAC instantiated with BLAKE2b-256 (B = 128, L = 32).
 // Works with any CryptoPort implementing create_blake2b_256().
-[[nodiscard]] Status hmac_blake2b_256(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::span<const std::uint8_t> key,
-    std::span<const std::span<const std::uint8_t>> parts,
-    std::span<std::uint8_t, limits::DigestBytes> out_mac
-) noexcept {
+[[nodiscard]] Status
+hmac_blake2b_256(CryptoPort& crypto, AllocatorPort alloc, std::span<const std::uint8_t> key,
+                 std::span<const std::span<const std::uint8_t>> parts,
+                 std::span<std::uint8_t, limits::DigestBytes> out_mac) noexcept {
     PreparedHmacKey prepared{};
     if (auto st = prepared.init(crypto, alloc, key); !st.has_value()) {
         return st;
@@ -124,22 +135,16 @@ struct PreparedHmacKey {
 
 } // namespace
 
-Status derive_subkey(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::span<const std::uint8_t> ikm,
-    std::span<const std::uint8_t> context,
-    std::uint64_t id,
-    std::span<std::uint8_t, SubkeyBytes> out_key
-) noexcept {
+Status derive_subkey(CryptoPort& crypto, AllocatorPort alloc, std::span<const std::uint8_t> ikm,
+                     std::span<const std::uint8_t> context, std::uint64_t id,
+                     std::span<std::uint8_t, SubkeyBytes> out_key) noexcept {
     if (ikm.empty()) {
         return std::unexpected(Error::Usage);
     }
 
-    constexpr std::array<std::uint8_t, 19> DomainTag = {
-        'f', 'e', 'n', 'c', '-', 'k', 'd', 'f', '-', 's', 'u', 'b', 'k', 'e', 'y', '-', 'v', '1',
-        '\0'
-    };
+    constexpr std::array<std::uint8_t, 19> DomainTag = {'f', 'e', 'n', 'c', '-', 'k', 'd',
+                                                        'f', '-', 's', 'u', 'b', 'k', 'e',
+                                                        'y', '-', 'v', '1', '\0'};
     std::array<std::uint8_t, 8> ctx_len_le{};
     codec::write_u64_le(ctx_len_le, static_cast<std::uint64_t>(context.size()));
     std::array<std::uint8_t, 8> id_le{};
@@ -154,13 +159,8 @@ Status derive_subkey(
     return hmac_blake2b_256(crypto, alloc, ikm, parts, out_key);
 }
 
-Status expand(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::span<const std::uint8_t> prk,
-    std::span<const std::uint8_t> info,
-    std::span<std::uint8_t> out_bytes
-) noexcept {
+Status expand(CryptoPort& crypto, AllocatorPort alloc, std::span<const std::uint8_t> prk,
+              std::span<const std::uint8_t> info, std::span<std::uint8_t> out_bytes) noexcept {
     if (prk.empty() || out_bytes.size() > MaxExpandBytes) {
         return std::unexpected(Error::Usage);
     }
@@ -197,7 +197,8 @@ Status expand(
             return st;
         }
         const std::size_t copy_n = std::min(limits::DigestBytes, out_bytes.size() - written);
-        std::copy_n(prev_block.begin(), copy_n, out_bytes.begin() + static_cast<std::ptrdiff_t>(written));
+        std::copy_n(prev_block.begin(), copy_n,
+                    out_bytes.begin() + static_cast<std::ptrdiff_t>(written));
         written += copy_n;
         ++counter;
     }

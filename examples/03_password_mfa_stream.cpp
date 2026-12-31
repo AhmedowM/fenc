@@ -2,8 +2,8 @@
  * @file 03_password_mfa_stream.cpp
  * @brief Streaming Argon2id password + keyfile MFA with explicit memory-cap enforcement.
  */
-#include <fenc/backend.hpp>
 #include <fenc.hpp>
+#include <fenc/backend.hpp>
 
 #include <iostream>
 #include <string_view>
@@ -30,8 +30,8 @@ int main() {
     }
 
     constexpr std::string_view payload = "Password + keyfile MFA streaming payload";
-    const std::span<const std::uint8_t> plain{
-        reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size()};
+    const std::span<const std::uint8_t> plain{reinterpret_cast<const std::uint8_t*>(payload.data()),
+                                              payload.size()};
 
     // Use minimum KDF cost here solely to keep the example fast; use defaults in production.
     fenc::EncryptOptions enc_opts{};
@@ -42,8 +42,8 @@ int main() {
     enc_opts.secret = password->span();
     enc_opts.keyfile = keyfile->span();
 
-    const auto max_ct = fenc::Engine::max_encrypted_size(
-        plain.size(), enc_opts.chunk_size, enc_opts.key_mode);
+    const auto max_ct =
+        fenc::Engine::max_encrypted_size(plain.size(), enc_opts.chunk_size, enc_opts.key_mode);
     if (!max_ct) {
         return 1;
     }

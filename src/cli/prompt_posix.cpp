@@ -40,12 +40,8 @@ class EchoGuard {
 
 } // namespace
 
-Result<SecretBuffer> read_password(
-    std::string_view prompt,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::size_t& out_len
-) noexcept {
+Result<SecretBuffer> read_password(std::string_view prompt, CryptoPort& crypto, AllocatorPort alloc,
+                                   std::size_t& out_len) noexcept {
     out_len = 0;
     auto buf = SecretBuffer::create(MaxPasswordBytes, alloc);
     if (!buf.has_value()) {
@@ -95,13 +91,8 @@ Result<SecretBuffer> read_password(
     return buf;
 }
 
-Result<SecretBuffer> read_key_file(
-    std::string_view path,
-    std::size_t max_bytes,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::size_t& out_len
-) noexcept {
+Result<SecretBuffer> read_key_file(std::string_view path, std::size_t max_bytes, CryptoPort& crypto,
+                                   AllocatorPort alloc, std::size_t& out_len) noexcept {
     out_len = 0;
     const std::string path_str{path};
     const int fd = ::open(path_str.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);

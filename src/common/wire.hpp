@@ -42,8 +42,7 @@ inline void put_u64_le(std::span<std::uint8_t, 8> dst, std::uint64_t v) noexcept
 }
 
 [[nodiscard]] inline std::uint32_t get_u32_le(std::span<const std::uint8_t, 4> src) noexcept {
-    return static_cast<std::uint32_t>(src[0]) |
-           (static_cast<std::uint32_t>(src[1]) << 8U) |
+    return static_cast<std::uint32_t>(src[0]) | (static_cast<std::uint32_t>(src[1]) << 8U) |
            (static_cast<std::uint32_t>(src[2]) << 16U) |
            (static_cast<std::uint32_t>(src[3]) << 24U);
 }

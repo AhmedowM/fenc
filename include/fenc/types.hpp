@@ -60,10 +60,11 @@ enum class SignatureId : std::uint8_t {
  * @brief Argon2id key-derivation parameters stored in the authenticated metadata header.
  */
 struct KdfParams {
-    std::uint32_t mem_kib = limits::DefaultKdfMemKiB; ///< Memory cost in KiB (must be >=
-                                                       ///< `MinKdfMemKiB` in Password mode).
-    std::uint32_t iterations = limits::DefaultKdfIterations;   ///< Time cost (number of passes).
-    std::uint32_t parallelism = limits::DefaultKdfParallelism; ///< Degree of parallelism (`1` default).
+    std::uint32_t mem_kib = limits::DefaultKdfMemKiB;        ///< Memory cost in KiB (must be >=
+                                                             ///< `MinKdfMemKiB` in Password mode).
+    std::uint32_t iterations = limits::DefaultKdfIterations; ///< Time cost (number of passes).
+    std::uint32_t parallelism =
+        limits::DefaultKdfParallelism; ///< Degree of parallelism (`1` default).
 
     /** @brief Returns the desktop default Argon2id parameters. */
     [[nodiscard]] static constexpr KdfParams defaults() noexcept { return {}; }
@@ -87,12 +88,12 @@ struct KdfParams {
  * Inspecting this struct requires neither a secret nor large memory allocations.
  */
 struct HeaderInfo {
-    std::uint8_t version = limits::FormatVersion;      ///< Container format version.
-    PayloadMode payload_mode = PayloadMode::RawBlob;    ///< Payload framing mode.
-    KeyMode key_mode = KeyMode::Password;               ///< Key derivation or supply mode.
-    AeadId aead_id = AeadId::XChaCha20Poly1305;         ///< Streaming AEAD identifier.
-    CompressionId compression_id = CompressionId::None; ///< Pre-encryption compression identifier.
-    SignatureId signature_id = SignatureId::None;       ///< Signature algorithm identifier.
+    std::uint8_t version = limits::FormatVersion;        ///< Container format version.
+    PayloadMode payload_mode = PayloadMode::RawBlob;     ///< Payload framing mode.
+    KeyMode key_mode = KeyMode::Password;                ///< Key derivation or supply mode.
+    AeadId aead_id = AeadId::XChaCha20Poly1305;          ///< Streaming AEAD identifier.
+    CompressionId compression_id = CompressionId::None;  ///< Pre-encryption compression identifier.
+    SignatureId signature_id = SignatureId::None;        ///< Signature algorithm identifier.
     std::uint32_t chunk_size = limits::DefaultChunkSize; ///< Plaintext record size in bytes.
     KdfParams kdf{}; ///< Argon2id parameters (zero in RawKey256 mode).
 

@@ -35,7 +35,9 @@ namespace fenc::packet {
 }
 
 /** @brief Returns the authentication tag overhead in bytes (`16`). */
-[[nodiscard]] constexpr std::size_t tag_bytes() noexcept { return limits::PacketTagBytes; }
+[[nodiscard]] constexpr std::size_t tag_bytes() noexcept {
+    return limits::PacketTagBytes;
+}
 
 /**
  * @brief Encrypts and authenticates a single message with explicit @p nonce and @p aad.
@@ -53,22 +55,18 @@ namespace fenc::packet {
  * @param[out] out_ciphertext Output buffer (must hold `plaintext.size() + tag_bytes()`).
  * @return Exact number of ciphertext + tag bytes written on success.
  */
-[[nodiscard]] Result<std::size_t> seal(CryptoPort& crypto, AeadId aead,
-                                       std::span<const std::uint8_t, limits::KeyBytes> key,
-                                       std::span<const std::uint8_t> nonce,
-                                       std::span<const std::uint8_t> aad,
-                                       std::span<const std::uint8_t> plaintext,
-                                       std::span<std::uint8_t> out_ciphertext) noexcept;
+[[nodiscard]] Result<std::size_t>
+seal(CryptoPort& crypto, AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+     std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+     std::span<const std::uint8_t> plaintext, std::span<std::uint8_t> out_ciphertext) noexcept;
 
 /**
  * @brief Convenience overload of @ref seal using the backend bound to @p engine.
  */
-[[nodiscard]] inline Result<std::size_t> seal(const Engine& engine, AeadId aead,
-                                              std::span<const std::uint8_t, limits::KeyBytes> key,
-                                              std::span<const std::uint8_t> nonce,
-                                              std::span<const std::uint8_t> aad,
-                                              std::span<const std::uint8_t> plaintext,
-                                              std::span<std::uint8_t> out_ciphertext) noexcept {
+[[nodiscard]] inline Result<std::size_t>
+seal(const Engine& engine, AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+     std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+     std::span<const std::uint8_t> plaintext, std::span<std::uint8_t> out_ciphertext) noexcept {
     return seal(engine.crypto(), aead, key, nonce, aad, plaintext, out_ciphertext);
 }
 
@@ -85,22 +83,18 @@ namespace fenc::packet {
  * @return Exact number of plaintext bytes written on success, or @ref Error::Auth if
  *         authentication fails or @p ciphertext is shorter than @ref tag_bytes.
  */
-[[nodiscard]] Result<std::size_t> open(CryptoPort& crypto, AeadId aead,
-                                       std::span<const std::uint8_t, limits::KeyBytes> key,
-                                       std::span<const std::uint8_t> nonce,
-                                       std::span<const std::uint8_t> aad,
-                                       std::span<const std::uint8_t> ciphertext,
-                                       std::span<std::uint8_t> out_plaintext) noexcept;
+[[nodiscard]] Result<std::size_t>
+open(CryptoPort& crypto, AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+     std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+     std::span<const std::uint8_t> ciphertext, std::span<std::uint8_t> out_plaintext) noexcept;
 
 /**
  * @brief Convenience overload of @ref open using the backend bound to @p engine.
  */
-[[nodiscard]] inline Result<std::size_t> open(const Engine& engine, AeadId aead,
-                                              std::span<const std::uint8_t, limits::KeyBytes> key,
-                                              std::span<const std::uint8_t> nonce,
-                                              std::span<const std::uint8_t> aad,
-                                              std::span<const std::uint8_t> ciphertext,
-                                              std::span<std::uint8_t> out_plaintext) noexcept {
+[[nodiscard]] inline Result<std::size_t>
+open(const Engine& engine, AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+     std::span<const std::uint8_t> nonce, std::span<const std::uint8_t> aad,
+     std::span<const std::uint8_t> ciphertext, std::span<std::uint8_t> out_plaintext) noexcept {
     return open(engine.crypto(), aead, key, nonce, aad, ciphertext, out_plaintext);
 }
 

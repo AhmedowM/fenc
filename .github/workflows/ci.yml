@@ -365,7 +365,4 @@ jobs:
       - name: Check modified C/C++ formatting
         run: |
           files="$(git ls-files '*.hpp' '*.h' '*.cpp' '*.c')"
-          clang-format --dry-run --Werror --style=file $files || {
-            echo "::warning::Run clang-format -i on the files above to match .clang-format"
-            exit 0
-          }
+          clang-format --dry-run --Werror --style=file $files

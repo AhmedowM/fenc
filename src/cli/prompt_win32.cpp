@@ -17,21 +17,17 @@ namespace fenc::cli {
 namespace {
 
 [[nodiscard]] std::wstring to_wide(std::string_view utf8) noexcept {
-    if (utf8.empty() ||
-        utf8.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
+    if (utf8.empty() || utf8.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
         return {};
     }
-    const int needed = MultiByteToWideChar(
-        CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0
-    );
+    const int needed = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(),
+                                           static_cast<int>(utf8.size()), nullptr, 0);
     if (needed <= 0) {
         return {};
     }
     std::wstring out(static_cast<std::size_t>(needed), L'\0');
-    MultiByteToWideChar(
-        CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), static_cast<int>(utf8.size()),
-        out.data(), needed
-    );
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), static_cast<int>(utf8.size()),
+                        out.data(), needed);
     return out;
 }
 
@@ -64,12 +60,8 @@ class EchoGuard {
 
 } // namespace
 
-Result<SecretBuffer> read_password(
-    std::string_view prompt,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::size_t& out_len
-) noexcept {
+Result<SecretBuffer> read_password(std::string_view prompt, CryptoPort& crypto, AllocatorPort alloc,
+                                   std::size_t& out_len) noexcept {
     out_len = 0;
     auto buf = SecretBuffer::create(MaxPasswordBytes, alloc);
     if (!buf.has_value()) {
@@ -125,31 +117,22 @@ Result<SecretBuffer> read_password(
     return buf;
 }
 
-Result<SecretBuffer> read_key_file(
-    std::string_view path,
-    std::size_t max_bytes,
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    std::size_t& out_len
-) noexcept {
+Result<SecretBuffer> read_key_file(std::string_view path, std::size_t max_bytes, CryptoPort& crypto,
+                                   AllocatorPort alloc, std::size_t& out_len) noexcept {
     out_len = 0;
     const std::wstring wpath = to_wide(path);
     if (wpath.empty()) {
         return std::unexpected(Error::Usage);
     }
     HANDLE h = CreateFileW(
-        wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-        OPEN_EXISTING,
-        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT,
-        nullptr
-    );
+        wpath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
         return std::unexpected(Error::Io);
     }
 
     BY_HANDLE_FILE_INFORMATION fi{};
-    if (GetFileInformationByHandle(h, &fi) == 0 ||
-        GetFileType(h) != FILE_TYPE_DISK ||
+    if (GetFileInformationByHandle(h, &fi) == 0 || GetFileType(h) != FILE_TYPE_DISK ||
         (fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0U ||
         (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
         CloseHandle(h);
@@ -166,9 +149,8 @@ Result<SecretBuffer> read_key_file(
     const std::size_t cap = max_bytes + 1U;
     while (got < cap) {
         const std::size_t rem = cap - got;
-        const DWORD want = rem > static_cast<std::size_t>(MAXDWORD)
-                               ? MAXDWORD
-                               : static_cast<DWORD>(rem);
+        const DWORD want =
+            rem > static_cast<std::size_t>(MAXDWORD) ? MAXDWORD : static_cast<DWORD>(rem);
         DWORD n = 0U;
         if (ReadFile(h, buf->data() + got, want, &n, nullptr) == 0) {
             CloseHandle(h);

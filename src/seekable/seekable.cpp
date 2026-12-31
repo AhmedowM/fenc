@@ -30,8 +30,7 @@ constexpr std::size_t OffReservedTail = 20U;
 
 constexpr std::size_t ChunkAadBytes = HeaderBytes + 8U;
 
-void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr,
-                     std::uint64_t chunk_index,
+void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr, std::uint64_t chunk_index,
                      std::span<std::uint8_t, ChunkAadBytes> out_aad) noexcept {
     std::copy(hdr.begin(), hdr.end(), out_aad.begin());
     put_u64_le(std::span<std::uint8_t, 8>{out_aad.data() + HeaderBytes, 8U}, chunk_index);
@@ -72,16 +71,12 @@ void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr,
     return true;
 }
 
-[[nodiscard]] Status encrypt_one_chunk(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    AeadId aead,
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    std::span<const std::uint8_t, HeaderBytes> hdr,
-    std::uint64_t chunk_index,
-    std::span<const std::uint8_t> plain_chunk,
-    std::span<std::uint8_t> out_slot
-) noexcept {
+[[nodiscard]] Status encrypt_one_chunk(CryptoPort& crypto, AllocatorPort alloc, AeadId aead,
+                                       std::span<const std::uint8_t, limits::KeyBytes> key,
+                                       std::span<const std::uint8_t, HeaderBytes> hdr,
+                                       std::uint64_t chunk_index,
+                                       std::span<const std::uint8_t> plain_chunk,
+                                       std::span<std::uint8_t> out_slot) noexcept {
     std::array<std::uint8_t, limits::StreamHeaderBytes> shdr{};
     auto enc = crypto.create_stream_encryptor(aead, key, shdr, alloc);
     if (!enc.has_value()) {
@@ -91,8 +86,7 @@ void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr,
 
     std::array<std::uint8_t, ChunkAadBytes> aad{};
     build_chunk_aad(hdr, chunk_index, aad);
-    auto ct_len = (*enc)->push(
-        plain_chunk, aad, true, out_slot.subspan(limits::StreamHeaderBytes));
+    auto ct_len = (*enc)->push(plain_chunk, aad, true, out_slot.subspan(limits::StreamHeaderBytes));
     if (!ct_len.has_value()) {
         return std::unexpected(ct_len.error());
     }
@@ -102,16 +96,11 @@ void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr,
     return {};
 }
 
-[[nodiscard]] Result<std::size_t> decrypt_one_chunk(
-    CryptoPort& crypto,
-    AllocatorPort alloc,
-    AeadId aead,
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    std::span<const std::uint8_t, HeaderBytes> hdr,
-    std::uint64_t chunk_index,
-    std::span<const std::uint8_t> slot,
-    std::span<std::uint8_t> out_plain
-) noexcept {
+[[nodiscard]] Result<std::size_t>
+decrypt_one_chunk(CryptoPort& crypto, AllocatorPort alloc, AeadId aead,
+                  std::span<const std::uint8_t, limits::KeyBytes> key,
+                  std::span<const std::uint8_t, HeaderBytes> hdr, std::uint64_t chunk_index,
+                  std::span<const std::uint8_t> slot, std::span<std::uint8_t> out_plain) noexcept {
     if (slot.size() < ChunkOverheadBytes) {
         return std::unexpected(Error::Format);
     }
@@ -124,8 +113,7 @@ void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr,
     std::array<std::uint8_t, ChunkAadBytes> aad{};
     build_chunk_aad(hdr, chunk_index, aad);
     bool is_final = false;
-    auto pt_len = (*dec)->pull(
-        slot.subspan(limits::StreamHeaderBytes), aad, out_plain, is_final);
+    auto pt_len = (*dec)->pull(slot.subspan(limits::StreamHeaderBytes), aad, out_plain, is_final);
     if (!pt_len.has_value()) {
         return std::unexpected(pt_len.error());
     }
@@ -137,10 +125,8 @@ void build_chunk_aad(std::span<const std::uint8_t, HeaderBytes> hdr,
 
 } // namespace
 
-Result<std::size_t> SeekableContainer::encrypted_size(
-    std::size_t plain_len,
-    std::uint32_t chunk_size
-) noexcept {
+Result<std::size_t> SeekableContainer::encrypted_size(std::size_t plain_len,
+                                                      std::uint32_t chunk_size) noexcept {
     if (chunk_size < limits::MinChunkSize || chunk_size > limits::MaxChunkSize) {
         return std::unexpected(Error::Usage);
     }
@@ -148,16 +134,14 @@ Result<std::size_t> SeekableContainer::encrypted_size(
     std::size_t overhead = 0U;
     std::size_t total = 0U;
     if (!checked_mul(static_cast<std::size_t>(n), ChunkOverheadBytes, overhead) ||
-        !checked_add(HeaderBytes, plain_len, total) ||
-        !checked_add(total, overhead, total)) {
+        !checked_add(HeaderBytes, plain_len, total) || !checked_add(total, overhead, total)) {
         return std::unexpected(Error::Format);
     }
     return total;
 }
 
-Result<SeekableInfo> SeekableContainer::inspect_header(
-    std::span<const std::uint8_t> header_bytes
-) noexcept {
+Result<SeekableInfo>
+SeekableContainer::inspect_header(std::span<const std::uint8_t> header_bytes) noexcept {
     if (header_bytes.size() < HeaderBytes) {
         return std::unexpected(Error::Format);
     }
@@ -190,14 +174,11 @@ Result<SeekableInfo> SeekableContainer::inspect_header(
     };
 }
 
-Result<std::size_t> SeekableContainer::encrypt_buffer(
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    AeadId aead,
-    std::uint32_t chunk_size,
-    std::span<const std::uint8_t> plain,
-    std::span<std::uint8_t> out_cipher,
-    std::size_t threads
-) const noexcept {
+Result<std::size_t>
+SeekableContainer::encrypt_buffer(std::span<const std::uint8_t, limits::KeyBytes> key, AeadId aead,
+                                  std::uint32_t chunk_size, std::span<const std::uint8_t> plain,
+                                  std::span<std::uint8_t> out_cipher,
+                                  std::size_t threads) const noexcept {
     if (aead != AeadId::XChaCha20Poly1305 && aead != AeadId::Aes256Gcm) {
         return std::unexpected(Error::Unsupported);
     }
@@ -233,18 +214,16 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
         std::size_t c_off = 0U;
         if (!checked_chunk_offset(idx, chunk_size, c_off)) {
             int expected = 0;
-            first_err.compare_exchange_strong(
-                expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
+            first_err.compare_exchange_strong(expected, static_cast<int>(Error::Format),
+                                              std::memory_order_relaxed);
             return;
         }
-        auto st = encrypt_one_chunk(
-            crypto, alloc, aead, key, hdr, idx,
-            plain.subspan(p_off, p_len),
-            out_cipher.subspan(c_off, p_len + ChunkOverheadBytes));
+        auto st = encrypt_one_chunk(crypto, alloc, aead, key, hdr, idx, plain.subspan(p_off, p_len),
+                                    out_cipher.subspan(c_off, p_len + ChunkOverheadBytes));
         if (!st.has_value()) {
             int expected = 0;
-            first_err.compare_exchange_strong(
-                expected, static_cast<int>(st.error()), std::memory_order_relaxed);
+            first_err.compare_exchange_strong(expected, static_cast<int>(st.error()),
+                                              std::memory_order_relaxed);
         }
     };
 
@@ -297,12 +276,10 @@ Result<std::size_t> SeekableContainer::encrypt_buffer(
     return *expected_sz;
 }
 
-Result<std::size_t> SeekableContainer::decrypt_chunk(
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    std::span<const std::uint8_t> container,
-    std::uint64_t chunk_index,
-    std::span<std::uint8_t> out_plain
-) const noexcept {
+Result<std::size_t>
+SeekableContainer::decrypt_chunk(std::span<const std::uint8_t, limits::KeyBytes> key,
+                                 std::span<const std::uint8_t> container, std::uint64_t chunk_index,
+                                 std::span<std::uint8_t> out_plain) const noexcept {
     auto info = inspect_header(container);
     if (!info.has_value()) {
         return std::unexpected(info.error());
@@ -331,9 +308,9 @@ Result<std::size_t> SeekableContainer::decrypt_chunk(
         return std::unexpected(Error::NoMem);
     }
     const auto hdr = std::span<const std::uint8_t, HeaderBytes>{container.data(), HeaderBytes};
-    auto res = decrypt_one_chunk(
-        engine_.crypto(), engine_.allocator(), info->aead_id, key, hdr, chunk_index,
-        container.subspan(c_off, p_len + ChunkOverheadBytes), out_plain.first(p_len));
+    auto res = decrypt_one_chunk(engine_.crypto(), engine_.allocator(), info->aead_id, key, hdr,
+                                 chunk_index, container.subspan(c_off, p_len + ChunkOverheadBytes),
+                                 out_plain.first(p_len));
     if (!res.has_value() && p_len > 0U) {
         engine_.crypto().secure_zero(out_plain.first(p_len));
     }
@@ -341,11 +318,8 @@ Result<std::size_t> SeekableContainer::decrypt_chunk(
 }
 
 Result<std::size_t> SeekableContainer::decrypt_buffer(
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    std::span<const std::uint8_t> cipher,
-    std::span<std::uint8_t> out_plain,
-    std::size_t threads
-) const noexcept {
+    std::span<const std::uint8_t, limits::KeyBytes> key, std::span<const std::uint8_t> cipher,
+    std::span<std::uint8_t> out_plain, std::size_t threads) const noexcept {
     auto info = inspect_header(cipher);
     if (!info.has_value()) {
         return std::unexpected(info.error());
@@ -379,18 +353,17 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
         std::size_t c_off = 0U;
         if (!checked_chunk_offset(idx, info->chunk_size, c_off)) {
             int expected = 0;
-            first_err.compare_exchange_strong(
-                expected, static_cast<int>(Error::Format), std::memory_order_relaxed);
+            first_err.compare_exchange_strong(expected, static_cast<int>(Error::Format),
+                                              std::memory_order_relaxed);
             return;
         }
-        auto pt_len = decrypt_one_chunk(
-            crypto, alloc, info->aead_id, key, hdr, idx,
-            cipher.subspan(c_off, p_len + ChunkOverheadBytes),
-            out_plain.subspan(p_off, p_len));
+        auto pt_len = decrypt_one_chunk(crypto, alloc, info->aead_id, key, hdr, idx,
+                                        cipher.subspan(c_off, p_len + ChunkOverheadBytes),
+                                        out_plain.subspan(p_off, p_len));
         if (!pt_len.has_value()) {
             int expected = 0;
-            first_err.compare_exchange_strong(
-                expected, static_cast<int>(pt_len.error()), std::memory_order_relaxed);
+            first_err.compare_exchange_strong(expected, static_cast<int>(pt_len.error()),
+                                              std::memory_order_relaxed);
         }
     };
 
@@ -448,8 +421,7 @@ Result<std::size_t> SeekableContainer::decrypt_buffer(
 Result<std::size_t> SeekableContainer::decrypt_chunk_at(
     std::span<const std::uint8_t, limits::KeyBytes> key,
     Status (*read_at)(void* ctx, std::uint64_t offset, std::span<std::uint8_t> dst) noexcept,
-    void* ctx, std::uint64_t chunk_index, std::span<std::uint8_t> out_plain
-) const noexcept {
+    void* ctx, std::uint64_t chunk_index, std::span<std::uint8_t> out_plain) const noexcept {
     if (read_at == nullptr) {
         return std::unexpected(Error::Usage);
     }
@@ -471,8 +443,7 @@ Result<std::size_t> SeekableContainer::decrypt_chunk_at(
     if (out_plain.size() < p_len) {
         return std::unexpected(Error::NoMem);
     }
-    const std::uint64_t stride =
-        static_cast<std::uint64_t>(info->chunk_size) + ChunkOverheadBytes;
+    const std::uint64_t stride = static_cast<std::uint64_t>(info->chunk_size) + ChunkOverheadBytes;
     const std::uint64_t c_off = HeaderBytes + chunk_index * stride;
     const std::size_t slot_len = p_len + ChunkOverheadBytes;
 
@@ -488,14 +459,10 @@ Result<std::size_t> SeekableContainer::decrypt_chunk_at(
                              slot_buf->span(), out_plain.first(p_len));
 }
 
-Status SeekableContainer::encrypt_stream(
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    AeadId aead,
-    std::uint32_t chunk_size,
-    std::uint64_t total_plaintext_bytes,
-    Reader& reader,
-    Writer& writer
-) const noexcept {
+Status SeekableContainer::encrypt_stream(std::span<const std::uint8_t, limits::KeyBytes> key,
+                                         AeadId aead, std::uint32_t chunk_size,
+                                         std::uint64_t total_plaintext_bytes, Reader& reader,
+                                         Writer& writer) const noexcept {
     if (chunk_size < limits::MinChunkSize || chunk_size > limits::MaxChunkSize) {
         return std::unexpected(Error::Usage);
     }
@@ -514,8 +481,8 @@ Status SeekableContainer::encrypt_stream(
 
     const auto alloc = engine_.allocator();
     auto plain_buf = SecretBuffer::create(chunk_size, alloc);
-    auto slot_buf = SecretBuffer::create(static_cast<std::size_t>(chunk_size) + ChunkOverheadBytes,
-                                         alloc);
+    auto slot_buf =
+        SecretBuffer::create(static_cast<std::size_t>(chunk_size) + ChunkOverheadBytes, alloc);
     if (!plain_buf.has_value() || !slot_buf.has_value()) {
         return std::unexpected(Error::NoMem);
     }
@@ -523,8 +490,8 @@ Status SeekableContainer::encrypt_stream(
     const std::uint64_t n_chunks = chunk_count(total_plaintext_bytes, chunk_size);
     std::uint64_t remaining = total_plaintext_bytes;
     for (std::uint64_t idx = 0U; idx < n_chunks; ++idx) {
-        const std::size_t expect = static_cast<std::size_t>(
-            std::min<std::uint64_t>(chunk_size, remaining));
+        const std::size_t expect =
+            static_cast<std::size_t>(std::min<std::uint64_t>(chunk_size, remaining));
         if (expect > 0U) {
             if (auto st = wire::read_exact(reader, plain_buf->span().first(expect));
                 !st.has_value()) {
@@ -554,11 +521,8 @@ Status SeekableContainer::encrypt_stream(
     return {};
 }
 
-Status SeekableContainer::decrypt_stream(
-    std::span<const std::uint8_t, limits::KeyBytes> key,
-    Reader& reader,
-    Writer& writer
-) const noexcept {
+Status SeekableContainer::decrypt_stream(std::span<const std::uint8_t, limits::KeyBytes> key,
+                                         Reader& reader, Writer& writer) const noexcept {
     std::array<std::uint8_t, HeaderBytes> hdr{};
     if (auto st = wire::read_exact(reader, hdr); !st.has_value()) {
         return st;
@@ -579,16 +543,15 @@ Status SeekableContainer::decrypt_stream(
     const std::uint64_t n_chunks = chunk_count(info->total_plaintext_bytes, info->chunk_size);
     std::uint64_t remaining = info->total_plaintext_bytes;
     for (std::uint64_t idx = 0U; idx < n_chunks; ++idx) {
-        const std::size_t p_len = static_cast<std::size_t>(
-            std::min<std::uint64_t>(info->chunk_size, remaining));
+        const std::size_t p_len =
+            static_cast<std::size_t>(std::min<std::uint64_t>(info->chunk_size, remaining));
         const std::size_t slot_len = p_len + ChunkOverheadBytes;
-        if (auto st = wire::read_exact(reader, slot_buf->span().first(slot_len));
-            !st.has_value()) {
+        if (auto st = wire::read_exact(reader, slot_buf->span().first(slot_len)); !st.has_value()) {
             return st;
         }
-        auto got = decrypt_one_chunk(engine_.crypto(), alloc, info->aead_id, key, hdr, idx,
-                                     slot_buf->span().first(slot_len),
-                                     plain_buf->span().first(p_len));
+        auto got =
+            decrypt_one_chunk(engine_.crypto(), alloc, info->aead_id, key, hdr, idx,
+                              slot_buf->span().first(slot_len), plain_buf->span().first(p_len));
         if (!got.has_value()) {
             return std::unexpected(got.error());
         }

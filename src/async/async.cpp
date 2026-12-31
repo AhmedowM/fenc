@@ -168,9 +168,8 @@ void ThreadPoolExecutor::parallel_for(std::size_t count,
             }
             if (!try_run_one()) {
                 std::unique_lock<std::mutex> lk(job.done_mtx);
-                job.done_cv.wait_for(lk, std::chrono::microseconds(200), [&]() noexcept {
-                    return job.remaining_helpers == 0U;
-                });
+                job.done_cv.wait_for(lk, std::chrono::microseconds(200),
+                                     [&]() noexcept { return job.remaining_helpers == 0U; });
                 if (job.remaining_helpers == 0U) {
                     break;
                 }
@@ -265,8 +264,7 @@ void run_cb_worker(void* raw) noexcept {
     release_cb(cb);
 }
 
-template <typename Payload>
-struct PayloadBlock {
+template <typename Payload> struct PayloadBlock {
     AsyncHandle::ControlBlock base{};
     Payload payload{};
 };
@@ -274,8 +272,8 @@ struct PayloadBlock {
 template <typename Payload>
 [[nodiscard]] Result<AsyncHandle>
 submit_with_payload(ThreadPoolExecutor& pool, AllocatorPort alloc, Payload payload,
-                    Status (*run_payload)(void* raw_payload) noexcept,
-                    OnCompleteFn on_complete, void* on_complete_ctx) noexcept {
+                    Status (*run_payload)(void* raw_payload) noexcept, OnCompleteFn on_complete,
+                    void* on_complete_ctx) noexcept {
     if (!alloc.is_valid() || run_payload == nullptr) {
         return std::unexpected(Error::Usage);
     }
@@ -308,8 +306,7 @@ submit_with_payload(ThreadPoolExecutor& pool, AllocatorPort alloc, Payload paylo
 } // namespace async_detail
 } // namespace
 
-AsyncHandle::AsyncHandle(AsyncHandle&& other) noexcept
-    : cb_(std::exchange(other.cb_, nullptr)) {}
+AsyncHandle::AsyncHandle(AsyncHandle&& other) noexcept : cb_(std::exchange(other.cb_, nullptr)) {}
 
 AsyncHandle& AsyncHandle::operator=(AsyncHandle&& other) noexcept {
     if (this != &other) {
@@ -371,12 +368,10 @@ Result<AsyncHandle> submit_async(ThreadPoolExecutor& pool, AllocatorPort alloc,
     return AsyncHandle{cb};
 }
 
-Result<AsyncHandle>
-derive_key_argon2id_async(ThreadPoolExecutor& pool, const Engine& engine,
-                          std::span<const std::uint8_t> password,
-                          std::span<const std::uint8_t> salt, const KdfParams& params,
-                          std::uint32_t max_mem_kib, std::span<std::uint8_t> out_key,
-                          OnCompleteFn on_complete, void* on_complete_ctx) noexcept {
+Result<AsyncHandle> derive_key_argon2id_async(
+    ThreadPoolExecutor& pool, const Engine& engine, std::span<const std::uint8_t> password,
+    std::span<const std::uint8_t> salt, const KdfParams& params, std::uint32_t max_mem_kib,
+    std::span<std::uint8_t> out_key, OnCompleteFn on_complete, void* on_complete_ctx) noexcept {
     struct Payload {
         CryptoPort* crypto = nullptr;
         std::span<const std::uint8_t> password{};
@@ -396,11 +391,12 @@ derive_key_argon2id_async(ThreadPoolExecutor& pool, const Engine& engine,
         on_complete, on_complete_ctx);
 }
 
-Result<AsyncHandle>
-encrypt_buffer_async(ThreadPoolExecutor& pool, const Engine& engine, const EncryptOptions& opts,
-                     std::span<const std::uint8_t> plain, std::span<std::uint8_t> out_cipher,
-                     std::size_t* out_written, OnCompleteFn on_complete,
-                     void* on_complete_ctx) noexcept {
+Result<AsyncHandle> encrypt_buffer_async(ThreadPoolExecutor& pool, const Engine& engine,
+                                         const EncryptOptions& opts,
+                                         std::span<const std::uint8_t> plain,
+                                         std::span<std::uint8_t> out_cipher,
+                                         std::size_t* out_written, OnCompleteFn on_complete,
+                                         void* on_complete_ctx) noexcept {
     if (out_written == nullptr) {
         return std::unexpected(Error::Usage);
     }
@@ -427,11 +423,12 @@ encrypt_buffer_async(ThreadPoolExecutor& pool, const Engine& engine, const Encry
         on_complete, on_complete_ctx);
 }
 
-Result<AsyncHandle>
-decrypt_buffer_async(ThreadPoolExecutor& pool, const Engine& engine, const DecryptOptions& opts,
-                     std::span<const std::uint8_t> cipher, std::span<std::uint8_t> out_plain,
-                     std::size_t* out_written, OnCompleteFn on_complete,
-                     void* on_complete_ctx) noexcept {
+Result<AsyncHandle> decrypt_buffer_async(ThreadPoolExecutor& pool, const Engine& engine,
+                                         const DecryptOptions& opts,
+                                         std::span<const std::uint8_t> cipher,
+                                         std::span<std::uint8_t> out_plain,
+                                         std::size_t* out_written, OnCompleteFn on_complete,
+                                         void* on_complete_ctx) noexcept {
     if (out_written == nullptr) {
         return std::unexpected(Error::Usage);
     }

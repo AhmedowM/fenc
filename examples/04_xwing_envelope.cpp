@@ -2,9 +2,9 @@
  * @file 04_xwing_envelope.cpp
  * @brief Hybrid post-quantum X-Wing (X25519 + ML-KEM-768) multi-recipient envelope example.
  */
+#include <fenc.hpp>
 #include <fenc/backend.hpp>
 #include <fenc/envelope.hpp>
-#include <fenc.hpp>
 
 #include <array>
 #include <iostream>
@@ -33,8 +33,8 @@ int main() {
 
     const std::array<fenc::envelope::PublicKey, 2> recipients = {alice_pk, bob_pk};
     constexpr std::string_view message = "Shared secret for Alice and Bob (PQ hybrid X-Wing)";
-    const std::span<const std::uint8_t> plain{
-        reinterpret_cast<const std::uint8_t*>(message.data()), message.size()};
+    const std::span<const std::uint8_t> plain{reinterpret_cast<const std::uint8_t*>(message.data()),
+                                              message.size()};
 
     // Encrypt once for both recipients.
     const fenc::envelope::Envelope envelope{*engine};

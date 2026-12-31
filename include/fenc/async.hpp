@@ -76,8 +76,7 @@ class ThreadPoolExecutor {
      * @note Deadlock-free even if invoked recursively from inside a pool worker because the
      *       calling thread also participates in work stealing.
      */
-    void parallel_for(std::size_t count,
-                      void (*task)(void* task_ctx, std::size_t index) noexcept,
+    void parallel_for(std::size_t count, void (*task)(void* task_ctx, std::size_t index) noexcept,
                       void* task_ctx) noexcept;
 
     /**
@@ -155,23 +154,21 @@ class AsyncHandle {
  * @param on_complete Optional callback invoked on the worker thread immediately upon completion.
  * @param on_complete_ctx Context passed to @p on_complete.
  */
-[[nodiscard]] Result<AsyncHandle>
-submit_async(ThreadPoolExecutor& pool, AllocatorPort alloc,
-             Status (*work)(void* ctx) noexcept, void* work_ctx,
-             OnCompleteFn on_complete = nullptr, void* on_complete_ctx = nullptr) noexcept;
+[[nodiscard]] Result<AsyncHandle> submit_async(ThreadPoolExecutor& pool, AllocatorPort alloc,
+                                               Status (*work)(void* ctx) noexcept, void* work_ctx,
+                                               OnCompleteFn on_complete = nullptr,
+                                               void* on_complete_ctx = nullptr) noexcept;
 
 /**
  * @brief Offloads Argon2id key derivation onto @p pool without blocking the caller thread.
  * @warning All caller spans (`password`, `salt`, `out_key`) and @p engine must remain valid until
  *          the returned @ref AsyncHandle completes.
  */
-[[nodiscard]] Result<AsyncHandle>
-derive_key_argon2id_async(ThreadPoolExecutor& pool, const Engine& engine,
-                          std::span<const std::uint8_t> password,
-                          std::span<const std::uint8_t> salt, const KdfParams& params,
-                          std::uint32_t max_mem_kib, std::span<std::uint8_t> out_key,
-                          OnCompleteFn on_complete = nullptr,
-                          void* on_complete_ctx = nullptr) noexcept;
+[[nodiscard]] Result<AsyncHandle> derive_key_argon2id_async(
+    ThreadPoolExecutor& pool, const Engine& engine, std::span<const std::uint8_t> password,
+    std::span<const std::uint8_t> salt, const KdfParams& params, std::uint32_t max_mem_kib,
+    std::span<std::uint8_t> out_key, OnCompleteFn on_complete = nullptr,
+    void* on_complete_ctx = nullptr) noexcept;
 
 /**
  * @brief Offloads @ref Engine::encrypt_buffer onto @p pool without blocking the caller thread.

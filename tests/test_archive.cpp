@@ -1,7 +1,7 @@
+#include <fenc.hpp>
 #include <fenc/archive.hpp>
 #include <fenc/backend.hpp>
 #include <fenc/buffer.hpp>
-#include <fenc.hpp>
 
 #include <array>
 #include <cstddef>
@@ -91,10 +91,8 @@ void test_round_trip_and_encrypted_compose() noexcept {
     check(aw.add_directory("docs", 0755U).has_value());
 
     const std::string_view small = "hello archive";
-    VecReader r_small{
-        std::span<const std::uint8_t>{reinterpret_cast<const std::uint8_t*>(small.data()),
-                                      small.size()}
-    };
+    VecReader r_small{std::span<const std::uint8_t>{
+        reinterpret_cast<const std::uint8_t*>(small.data()), small.size()}};
     check(aw.add_file("docs/readme.txt", small.size(), r_small, 0644U).has_value());
 
     std::vector<std::uint8_t> big(40000U);
@@ -124,9 +122,8 @@ void test_round_trip_and_encrypted_compose() noexcept {
     fenc::DecryptOptions dopts{};
     dopts.key_mode = fenc::KeyMode::RawKey256;
     dopts.secret = key;
-    auto pt_len = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, pt
-    );
+    auto pt_len =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, pt);
     check(pt_len.has_value() && *pt_len == archive_buf.data.size());
 
     // Read entries back.
@@ -286,12 +283,12 @@ void test_limits_and_malformed() noexcept {
     // Directory entry with non-zero size fails Format.
     {
         std::vector<std::uint8_t> bad_dir = {
-            'F', 'A', 'R', 'C', 1, // Magic + Version
-            2,                     // EntryKind::Directory
-            1, 0,                  // path_len = 1 (LE u16)
-            'd',                   // path = "d"
-            0, 0, 0, 0,            // mode = 0 (LE u32)
-            1, 0, 0, 0, 0, 0, 0, 0 // size = 1 (INVALID for Directory)
+            'F', 'A', 'R', 'C', 1,         // Magic + Version
+            2,                             // EntryKind::Directory
+            1,   0,                        // path_len = 1 (LE u16)
+            'd',                           // path = "d"
+            0,   0,   0,   0,              // mode = 0 (LE u32)
+            1,   0,   0,   0,   0, 0, 0, 0 // size = 1 (INVALID for Directory)
         };
         VecReader r_dir{bad_dir};
         fenc::archive::ArchiveReader ar_dir{r_dir};

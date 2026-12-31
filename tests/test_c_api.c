@@ -140,14 +140,10 @@ static void test_metadata_and_null_guards(void) {
 }
 
 static void test_buffer_raw_key_and_errors(fenc_ctx* ctx) {
-    const uint8_t key[32] = {
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32
-    };
-    const uint8_t wrong_key[32] = {
-        99, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32
-    };
+    const uint8_t key[32] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16,
+                             17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
+    const uint8_t wrong_key[32] = {99, 2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16,
+                                   17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
     const uint8_t plain[] = "hello from pure C11 caller!";
     const size_t plain_len = sizeof(plain) - 1U;
 
@@ -224,10 +220,8 @@ static void test_buffer_raw_key_and_errors(fenc_ctx* ctx) {
 }
 
 static void test_stream_inspect_and_io_errors(fenc_ctx* ctx) {
-    const uint8_t key[32] = {
-        42, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31
-    };
+    const uint8_t key[32] = {42, 1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
+                             16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 
     /* Multi-chunk payload (> 2 chunks of 64 KiB) */
     const size_t plain_len = 65536U * 2U + 1234U;
@@ -484,8 +478,7 @@ static void test_xwing_hybrid_pq(fenc_ctx* ctx) {
 
     const uint8_t plain[] = "hybrid-pq-xwing-c-api";
     const size_t plain_len = sizeof(plain) - 1U;
-    const size_t ct_cap =
-        fenc_encrypt_max_size(plain_len, 65536U) + FENC_XWING_CIPHERTEXT_BYTES;
+    const size_t ct_cap = fenc_encrypt_max_size(plain_len, 65536U) + FENC_XWING_CIPHERTEXT_BYTES;
     uint8_t* cipher = (uint8_t*)malloc(ct_cap);
     uint8_t out[64];
     CHECK(cipher != NULL);
@@ -678,9 +671,8 @@ static void test_c_api_parity(fenc_ctx* ctx) {
         mem_writer_state we = {env_buf, sizeof(env_buf), 0U, FENC_OK};
         fenc_reader r = {mem_read, &ri};
         fenc_writer w = {mem_write, &we};
-        const fenc_error evrc =
-            fenc_envelope_encrypt(ctx, 65536U, FENC_AEAD_XCHACHA20_POLY1305,
-                                  FENC_COMPRESSION_NONE, pk, 1, r, w);
+        const fenc_error evrc = fenc_envelope_encrypt(ctx, 65536U, FENC_AEAD_XCHACHA20_POLY1305,
+                                                      FENC_COMPRESSION_NONE, pk, 1, r, w);
 #if defined(FENC_TEST_EXPECT_ENVELOPE)
         CHECK(evrc == FENC_OK);
 #endif
@@ -703,8 +695,8 @@ static void test_messaging_c_api(fenc_ctx* ctx) {
     uint8_t chain_key[32];
     CHECK(fenc_kdf_derive_subkey(ctx, ikm, sizeof(ikm), ctx_label, sizeof(ctx_label) - 1U, 0U,
                                  chain_key) == FENC_OK);
-    CHECK(fenc_kdf_derive_subkey(ctx, NULL, 0U, ctx_label, sizeof(ctx_label) - 1U, 0U,
-                                 chain_key) == FENC_E_USAGE);
+    CHECK(fenc_kdf_derive_subkey(ctx, NULL, 0U, ctx_label, sizeof(ctx_label) - 1U, 0U, chain_key) ==
+          FENC_E_USAGE);
 
     uint8_t okm[64];
     const uint8_t info[] = "expand";
@@ -1007,8 +999,8 @@ static void test_v025_c_api_parity(fenc_ctx* ctx) {
             mem_writer_state w_emb = {wrapped, sizeof(wrapped), 0U, FENC_OK};
             fenc_reader in_r = {mem_read, &r_in};
             fenc_writer emb_w = {mem_write, &w_emb};
-            CHECK(fenc_sign_embedded_stream(ctx, FENC_SIG_ML_DSA_44, sk, sk_len, sizeof(msg),
-                                            in_r, emb_w) == FENC_OK);
+            CHECK(fenc_sign_embedded_stream(ctx, FENC_SIG_ML_DSA_44, sk, sk_len, sizeof(msg), in_r,
+                                            emb_w) == FENC_OK);
             mem_reader_state r_ver = {wrapped, w_emb.len, 0U, 0U, FENC_OK};
             fenc_reader ver_r = {mem_read, &r_ver};
             CHECK(fenc_verify_embedded_stream(ctx, FENC_SIG_ML_DSA_44, pk, pk_len, ver_r) ==
@@ -1065,14 +1057,14 @@ static void test_v025_c_api_parity(fenc_ctx* ctx) {
             }
             size_t ct_len = 0U, dec_len = 0U, c1_len = 0U;
             CHECK(fenc_seekable_encrypt_buffer(ctx, key, FENC_AEAD_XCHACHA20_POLY1305, 65536U,
-                                               plain, plain_len, ct, ct_cap, 2U, &ct_len) ==
-                  FENC_OK);
+                                               plain, plain_len, ct, ct_cap, 2U,
+                                               &ct_len) == FENC_OK);
             CHECK(ct_len == ct_cap);
             CHECK(fenc_seekable_decrypt_buffer(ctx, key, ct, ct_len, dec, plain_len, 2U,
                                                &dec_len) == FENC_OK);
             CHECK(dec_len == plain_len && memcmp(dec, plain, plain_len) == 0);
-            CHECK(fenc_seekable_decrypt_chunk(ctx, key, ct, ct_len, 1U, chunk1, 65536U,
-                                              &c1_len) == FENC_OK);
+            CHECK(fenc_seekable_decrypt_chunk(ctx, key, ct, ct_len, 1U, chunk1, 65536U, &c1_len) ==
+                  FENC_OK);
             CHECK(c1_len == 65536U && memcmp(chunk1, plain + 65536U, 65536U) == 0);
         }
         free(plain);

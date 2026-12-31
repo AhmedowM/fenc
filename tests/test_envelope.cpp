@@ -1,6 +1,6 @@
+#include <fenc.hpp>
 #include <fenc/backend.hpp>
 #include <fenc/envelope.hpp>
-#include <fenc.hpp>
 
 #include <array>
 #include <cstddef>
@@ -183,7 +183,8 @@ void test_multi_recipient_round_trip() noexcept {
         aes_opts.aead_id = fenc::AeadId::Aes256Gcm;
         VecReader r_in{plain};
         VecWriter aes_env{};
-        auto enc_st = envelope.encrypt(aes_opts, std::span<const fenc::envelope::PublicKey>{pks.data(), 1U}, r_in, aes_env);
+        auto enc_st = envelope.encrypt(
+            aes_opts, std::span<const fenc::envelope::PublicKey>{pks.data(), 1U}, r_in, aes_env);
         if (enc_st.has_value()) {
             VecReader r_dec{aes_env.data};
             VecWriter out_aes{};

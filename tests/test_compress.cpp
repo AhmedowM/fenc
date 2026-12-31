@@ -1,6 +1,6 @@
+#include <fenc.hpp>
 #include <fenc/backend.hpp>
 #include <fenc/compress.hpp>
-#include <fenc.hpp>
 
 #include <array>
 #include <cstddef>
@@ -120,7 +120,8 @@ void test_compress_round_trip_and_caps() noexcept {
     {
         VecReader r_mt{plain};
         VecWriter c_mt{};
-        check(fenc::compress::compress_stream(r_mt, c_mt, fenc::compress::DefaultLevel, 2).has_value());
+        check(fenc::compress::compress_stream(r_mt, c_mt, fenc::compress::DefaultLevel, 2)
+                  .has_value());
         VecReader r_cmt{c_mt.data};
         VecWriter out_mt{};
         check(fenc::compress::decompress_stream(r_cmt, out_mt).has_value());
@@ -129,7 +130,8 @@ void test_compress_round_trip_and_caps() noexcept {
         // Negative worker count rejected with Error::Usage.
         VecReader r_neg{plain};
         VecWriter c_neg{};
-        auto neg_st = fenc::compress::compress_stream(r_neg, c_neg, fenc::compress::DefaultLevel, -1);
+        auto neg_st =
+            fenc::compress::compress_stream(r_neg, c_neg, fenc::compress::DefaultLevel, -1);
         check(!neg_st.has_value() && neg_st.error() == fenc::Error::Usage);
     }
 
@@ -171,9 +173,8 @@ void test_compress_then_encrypt_pipeline() noexcept {
     fenc::DecryptOptions dopts{};
     dopts.key_mode = fenc::KeyMode::RawKey256;
     dopts.secret = key;
-    auto pt_len = engine->decrypt_buffer(
-        dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, pt
-    );
+    auto pt_len =
+        engine->decrypt_buffer(dopts, std::span<const std::uint8_t>{ct.data(), *ct_len}, pt);
     check(pt_len.has_value());
 
     VecReader r_dec{std::span<const std::uint8_t>{pt.data(), *pt_len}};

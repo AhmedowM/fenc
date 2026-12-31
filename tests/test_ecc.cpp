@@ -128,9 +128,8 @@ void test_simd_boundary_lengths_and_reference() noexcept {
 
     // Exercises scalar (<16), SSSE3/NEON (16..31), AVX2 (32..63), unrolled AVX2 (64+),
     // plus unaligned tail bytes and all 256 byte values.
-    const std::array<std::size_t, 12> sizes = {
-        1U, 7U, 15U, 16U, 17U, 31U, 32U, 33U, 63U, 64U, 65U, 4097U
-    };
+    const std::array<std::size_t, 12> sizes = {1U,  7U,  15U, 16U, 17U, 31U,
+                                               32U, 33U, 63U, 64U, 65U, 4097U};
     for (const std::size_t sz : sizes) {
         // Add +1 leading padding byte so spans start at unaligned addresses.
         std::vector<std::uint8_t> backing(Total * sz + 1U, 0xAAU);
@@ -158,9 +157,11 @@ void test_simd_boundary_lengths_and_reference() noexcept {
         std::vector<std::uint8_t> expected(shards.begin(), shards.end());
         std::array<bool, Total> present{};
         present.fill(true);
-        for (const std::size_t drop : {std::size_t{0}, std::size_t{3}, std::size_t{9}, std::size_t{12}}) {
+        for (const std::size_t drop :
+             {std::size_t{0}, std::size_t{3}, std::size_t{9}, std::size_t{12}}) {
             present[drop] = false;
-            std::fill_n(shards.begin() + static_cast<std::ptrdiff_t>(drop * sz), sz, std::uint8_t{0xFFU});
+            std::fill_n(shards.begin() + static_cast<std::ptrdiff_t>(drop * sz), sz,
+                        std::uint8_t{0xFFU});
         }
         check(rs.reconstruct(sz, shards, present).has_value());
         check(std::equal(expected.begin(), expected.end(), shards.begin()));
@@ -181,8 +182,7 @@ void test_executor_port_parallel_stripes() noexcept {
     const fenc::ExecutorPort exec{
         .parallel_for =
             [](void* raw, std::size_t count,
-               void (*task)(void* task_ctx, std::size_t index) noexcept,
-               void* task_ctx) noexcept {
+               void (*task)(void* task_ctx, std::size_t index) noexcept, void* task_ctx) noexcept {
                 auto* c = static_cast<CountingExec*>(raw);
                 ++(*c->calls);
                 *c->tasks += count;
@@ -206,11 +206,13 @@ void test_executor_port_parallel_stripes() noexcept {
     }
     auto shards_par = shards_seq;
 
-    check(rs_seq.encode(ShardSize, std::span<const std::uint8_t>{shards_seq.data(), K * ShardSize},
-                        std::span<std::uint8_t>{shards_seq.data() + K * ShardSize, M * ShardSize})
+    check(rs_seq
+              .encode(ShardSize, std::span<const std::uint8_t>{shards_seq.data(), K * ShardSize},
+                      std::span<std::uint8_t>{shards_seq.data() + K * ShardSize, M * ShardSize})
               .has_value());
-    check(rs_par.encode(ShardSize, std::span<const std::uint8_t>{shards_par.data(), K * ShardSize},
-                        std::span<std::uint8_t>{shards_par.data() + K * ShardSize, M * ShardSize})
+    check(rs_par
+              .encode(ShardSize, std::span<const std::uint8_t>{shards_par.data(), K * ShardSize},
+                      std::span<std::uint8_t>{shards_par.data() + K * ShardSize, M * ShardSize})
               .has_value());
     check(shards_par == shards_seq);
     check(dispatch_calls == 1U && total_tasks == 3U);

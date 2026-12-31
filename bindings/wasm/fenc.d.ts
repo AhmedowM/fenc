@@ -49,6 +49,19 @@ export interface FencEmscriptenModule {
   _fenc_base64_decode(
     ctx: number, b64Ptr: number, b64Len: number, outPtr: number, outCap: number, outWrittenPtr: number
   ): number;
+  _fenc_armor_encoded_size(labelPtr: number, rawLen: number): number;
+  _fenc_armor_encode(
+    ctx: number, labelPtr: number, rawPtr: number, rawLen: number,
+    outPtr: number, outCap: number, outWrittenPtr: number
+  ): number;
+  _fenc_armor_decode(
+    ctx: number, labelPtr: number, armorPtr: number, armorLen: number,
+    outPtr: number, outCap: number, outWrittenPtr: number
+  ): number;
+  _fenc_kdf_derive_subkey(
+    ctx: number, ikmPtr: number, ikmLen: number, ctxPtr: number, ctxLen: number,
+    id: bigint, outKey32Ptr: number
+  ): number;
   UTF8ToString(ptr: number): string;
   HEAPU8: Uint8Array;
   HEAPU32: Uint32Array;
@@ -75,5 +88,8 @@ export declare class FencContext {
   ): Uint8Array;
   base64Encode(raw: Uint8Array): string;
   base64Decode(b64: string): Uint8Array;
+  armorEncode(label: string, raw: Uint8Array): string;
+  armorDecode(expectedLabel: string, armor: string): Uint8Array;
+  deriveSubkey(ikm: Uint8Array, context: Uint8Array | null, id: number | bigint): Uint8Array;
   dispose(): void;
 }

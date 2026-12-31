@@ -64,8 +64,7 @@ constexpr unsigned char EmptyByte = 0U;
     return s.empty() ? &EmptyByte : s.data();
 }
 
-template <typename T, typename Base>
-void destroy_with_alloc(void* ctx, Base* obj) noexcept {
+template <typename T, typename Base> void destroy_with_alloc(void* ctx, Base* obj) noexcept {
     auto* del_ctx = static_cast<HandleDeleterCtx*>(ctx);
     const AllocatorPort alloc = del_ctx->alloc;
     void* base_ptr = del_ctx->base_ptr;
@@ -114,7 +113,7 @@ template <typename T, typename Base, typename... Args>
 #pragma warning(disable : 4324) // crypto_generichash_blake2b_state is intentionally 64-byte aligned
 #endif
 class SodiumHashState final : public HashState {
-public:
+  public:
     SodiumHashState() noexcept {
         crypto_generichash_blake2b_init(&state_, nullptr, 0U, limits::DigestBytes);
     }
@@ -138,7 +137,7 @@ public:
         return {};
     }
 
-private:
+  private:
     crypto_generichash_blake2b_state state_{};
 };
 #ifdef _MSC_VER
@@ -146,28 +145,23 @@ private:
 #endif
 
 class SodiumStreamEncryptor final : public StreamEncryptor {
-public:
+  public:
     SodiumStreamEncryptor() noexcept = default;
     ~SodiumStreamEncryptor() noexcept override { sodium_memzero(&state_, sizeof(state_)); }
 
-    [[nodiscard]] Status init(
-        std::span<const std::uint8_t, limits::KeyBytes> key,
-        std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header
-    ) noexcept {
-        if (crypto_secretstream_xchacha20poly1305_init_push(
-                &state_, out_stream_header.data(), key.data()
-            ) != 0) {
+    [[nodiscard]] Status
+    init(std::span<const std::uint8_t, limits::KeyBytes> key,
+         std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header) noexcept {
+        if (crypto_secretstream_xchacha20poly1305_init_push(&state_, out_stream_header.data(),
+                                                            key.data()) != 0) {
             return std::unexpected(Error::Internal);
         }
         return {};
     }
 
-    Result<std::size_t> push(
-        std::span<const std::uint8_t> plaintext,
-        std::span<const std::uint8_t> aad,
-        bool is_final,
-        std::span<std::uint8_t> out_ciphertext
-    ) noexcept override {
+    Result<std::size_t> push(std::span<const std::uint8_t> plaintext,
+                             std::span<const std::uint8_t> aad, bool is_final,
+                             std::span<std::uint8_t> out_ciphertext) noexcept override {
         if (finalized_) {
             return std::unexpected(Error::Usage);
         }
@@ -178,14 +172,12 @@ public:
         if (out_ciphertext.size() < needed) {
             return std::unexpected(Error::NoMem);
         }
-        const unsigned char tag = is_final
-                                      ? crypto_secretstream_xchacha20poly1305_TAG_FINAL
-                                      : crypto_secretstream_xchacha20poly1305_TAG_MESSAGE;
+        const unsigned char tag = is_final ? crypto_secretstream_xchacha20poly1305_TAG_FINAL
+                                           : crypto_secretstream_xchacha20poly1305_TAG_MESSAGE;
         unsigned long long ct_len = 0;
         if (crypto_secretstream_xchacha20poly1305_push(
                 &state_, out_ciphertext.data(), &ct_len, nonnull_ro(plaintext), plaintext.size(),
-                aad.empty() ? nullptr : aad.data(), aad.size(), tag
-            ) != 0) {
+                aad.empty() ? nullptr : aad.data(), aad.size(), tag) != 0) {
             return std::unexpected(Error::Internal);
         }
         if (is_final) {
@@ -194,34 +186,30 @@ public:
         return static_cast<std::size_t>(ct_len);
     }
 
-private:
+  private:
     crypto_secretstream_xchacha20poly1305_state state_{};
     bool finalized_ = false;
 };
 
 class SodiumStreamDecryptor final : public StreamDecryptor {
-public:
+  public:
     SodiumStreamDecryptor() noexcept = default;
     ~SodiumStreamDecryptor() noexcept override { sodium_memzero(&state_, sizeof(state_)); }
 
-    [[nodiscard]] Status init(
-        std::span<const std::uint8_t, limits::KeyBytes> key,
-        std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header
-    ) noexcept {
-        if (crypto_secretstream_xchacha20poly1305_init_pull(
-                &state_, stream_header.data(), key.data()
-            ) != 0) {
+    [[nodiscard]] Status
+    init(std::span<const std::uint8_t, limits::KeyBytes> key,
+         std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header) noexcept {
+        if (crypto_secretstream_xchacha20poly1305_init_pull(&state_, stream_header.data(),
+                                                            key.data()) != 0) {
             return std::unexpected(Error::Format);
         }
         return {};
     }
 
-    Result<std::size_t> pull(
-        std::span<const std::uint8_t> ciphertext,
-        std::span<const std::uint8_t> aad,
-        std::span<std::uint8_t> out_plaintext,
-        bool& out_is_final
-    ) noexcept override {
+    Result<std::size_t> pull(std::span<const std::uint8_t> ciphertext,
+                             std::span<const std::uint8_t> aad,
+                             std::span<std::uint8_t> out_plaintext,
+                             bool& out_is_final) noexcept override {
         if (finalized_) {
             return std::unexpected(Error::Format);
         }
@@ -238,8 +226,7 @@ public:
         unsigned char tag = 0;
         if (crypto_secretstream_xchacha20poly1305_pull(
                 &state_, pt_ptr, &pt_len, &tag, ciphertext.data(), ciphertext.size(),
-                aad.empty() ? nullptr : aad.data(), aad.size()
-            ) != 0) {
+                aad.empty() ? nullptr : aad.data(), aad.size()) != 0) {
             if (max_pt > 0U) {
                 sodium_memzero(out_plaintext.data(), max_pt);
             }
@@ -259,13 +246,13 @@ public:
         return static_cast<std::size_t>(pt_len);
     }
 
-private:
+  private:
     crypto_secretstream_xchacha20poly1305_state state_{};
     bool finalized_ = false;
 };
 
 class SodiumCryptoPort final : public CryptoPort {
-public:
+  public:
     void secure_zero(std::span<std::uint8_t> buf) noexcept override {
         if (!buf.empty()) {
             sodium_memzero(buf.data(), buf.size());
@@ -279,13 +266,10 @@ public:
         return {};
     }
 
-    Status derive_key_argon2id(
-        std::span<const std::uint8_t> password,
-        std::span<const std::uint8_t> salt,
-        const KdfParams& params,
-        std::uint32_t max_mem_kib,
-        std::span<std::uint8_t> out_key
-    ) noexcept override {
+    Status derive_key_argon2id(std::span<const std::uint8_t> password,
+                               std::span<const std::uint8_t> salt, const KdfParams& params,
+                               std::uint32_t max_mem_kib,
+                               std::span<std::uint8_t> out_key) noexcept override {
         if (salt.size() != crypto_pwhash_SALTBYTES || out_key.empty()) {
             return std::unexpected(Error::Usage);
         }
@@ -304,8 +288,7 @@ public:
             return std::unexpected(Error::Unsupported);
 #endif
         }
-        if (params.mem_kib > limits::MaxKdfMemKiB ||
-            params.iterations > limits::MaxKdfIterations) {
+        if (params.mem_kib > limits::MaxKdfMemKiB || params.iterations > limits::MaxKdfIterations) {
             return std::unexpected(Error::Format);
         }
         if (max_mem_kib > 0U && params.mem_kib > max_mem_kib) {
@@ -318,29 +301,23 @@ public:
             }
         }
         const std::size_t mem_bytes = static_cast<std::size_t>(params.mem_kib) * 1024U;
-        if (mem_bytes < crypto_pwhash_MEMLIMIT_MIN || params.iterations < crypto_pwhash_OPSLIMIT_MIN) {
+        if (mem_bytes < crypto_pwhash_MEMLIMIT_MIN ||
+            params.iterations < crypto_pwhash_OPSLIMIT_MIN) {
             return std::unexpected(Error::Format);
         }
-        const char* pw_ptr =
-            password.empty() ? "" : reinterpret_cast<const char*>(password.data());
-        const int rc = crypto_pwhash(
-            out_key.data(), out_key.size(),
-            pw_ptr, password.size(),
-            salt.data(),
-            static_cast<unsigned long long>(params.iterations),
-            mem_bytes,
-            crypto_pwhash_ALG_ARGON2ID13
-        );
+        const char* pw_ptr = password.empty() ? "" : reinterpret_cast<const char*>(password.data());
+        const int rc =
+            crypto_pwhash(out_key.data(), out_key.size(), pw_ptr, password.size(), salt.data(),
+                          static_cast<unsigned long long>(params.iterations), mem_bytes,
+                          crypto_pwhash_ALG_ARGON2ID13);
         if (rc != 0) {
             return std::unexpected(Error::NoMem);
         }
         return {};
     }
 
-    bool constant_time_equal(
-        std::span<const std::uint8_t> a,
-        std::span<const std::uint8_t> b
-    ) noexcept override {
+    bool constant_time_equal(std::span<const std::uint8_t> a,
+                             std::span<const std::uint8_t> b) noexcept override {
         if (a.size() != b.size()) {
             return false;
         }
@@ -354,12 +331,10 @@ public:
         return make_handle<SodiumHashState, HashState>(alloc);
     }
 
-    Result<OwnedHandle<StreamEncryptor>> create_stream_encryptor(
-        AeadId aead,
-        std::span<const std::uint8_t, limits::KeyBytes> key,
-        std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header,
-        AllocatorPort alloc
-    ) noexcept override {
+    Result<OwnedHandle<StreamEncryptor>>
+    create_stream_encryptor(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+                            std::span<std::uint8_t, limits::StreamHeaderBytes> out_stream_header,
+                            AllocatorPort alloc) noexcept override {
         if (aead == AeadId::Aes256Gcm) {
 #if defined(FENC_WITH_OPENSSL)
             auto ossl = OpenSslBackend::get();
@@ -385,12 +360,10 @@ public:
         return handle;
     }
 
-    Result<OwnedHandle<StreamDecryptor>> create_stream_decryptor(
-        AeadId aead,
-        std::span<const std::uint8_t, limits::KeyBytes> key,
-        std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header,
-        AllocatorPort alloc
-    ) noexcept override {
+    Result<OwnedHandle<StreamDecryptor>>
+    create_stream_decryptor(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+                            std::span<const std::uint8_t, limits::StreamHeaderBytes> stream_header,
+                            AllocatorPort alloc) noexcept override {
         if (aead == AeadId::Aes256Gcm) {
 #if defined(FENC_WITH_OPENSSL)
             auto ossl = OpenSslBackend::get();
@@ -416,46 +389,40 @@ public:
         return handle;
     }
 
-    Status xwing_keypair(
-        std::span<std::uint8_t, limits::XWingPublicKeyBytes> out_pk,
-        std::span<std::uint8_t, limits::XWingSecretKeyBytes> out_sk
-    ) noexcept override {
+    Status
+    xwing_keypair(std::span<std::uint8_t, limits::XWingPublicKeyBytes> out_pk,
+                  std::span<std::uint8_t, limits::XWingSecretKeyBytes> out_sk) noexcept override {
         if (crypto_kem_xwing_keypair(out_pk.data(), out_sk.data()) != 0) {
             return std::unexpected(Error::Internal);
         }
         return {};
     }
 
-    Status xwing_enc(
-        std::span<std::uint8_t, limits::XWingCiphertextBytes> out_ct,
-        std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
-        std::span<const std::uint8_t, limits::XWingPublicKeyBytes> pk
-    ) noexcept override {
+    Status
+    xwing_enc(std::span<std::uint8_t, limits::XWingCiphertextBytes> out_ct,
+              std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
+              std::span<const std::uint8_t, limits::XWingPublicKeyBytes> pk) noexcept override {
         if (crypto_kem_xwing_enc(out_ct.data(), out_ss.data(), pk.data()) != 0) {
             return std::unexpected(Error::Internal);
         }
         return {};
     }
 
-    Status xwing_dec(
-        std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
-        std::span<const std::uint8_t, limits::XWingCiphertextBytes> ct,
-        std::span<const std::uint8_t, limits::XWingSecretKeyBytes> sk
-    ) noexcept override {
+    Status
+    xwing_dec(std::span<std::uint8_t, limits::XWingSharedSecretBytes> out_ss,
+              std::span<const std::uint8_t, limits::XWingCiphertextBytes> ct,
+              std::span<const std::uint8_t, limits::XWingSecretKeyBytes> sk) noexcept override {
         if (crypto_kem_xwing_dec(out_ss.data(), ct.data(), sk.data()) != 0) {
             return std::unexpected(Error::Auth);
         }
         return {};
     }
 
-    Result<std::size_t> aead_seal(
-        AeadId aead,
-        std::span<const std::uint8_t, limits::KeyBytes> key,
-        std::span<const std::uint8_t> nonce,
-        std::span<const std::uint8_t> aad,
-        std::span<const std::uint8_t> plaintext,
-        std::span<std::uint8_t> out_ciphertext
-    ) noexcept override {
+    Result<std::size_t> aead_seal(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+                                  std::span<const std::uint8_t> nonce,
+                                  std::span<const std::uint8_t> aad,
+                                  std::span<const std::uint8_t> plaintext,
+                                  std::span<std::uint8_t> out_ciphertext) noexcept override {
         if (aead == AeadId::Aes256Gcm) {
 #if defined(FENC_WITH_OPENSSL)
             auto ossl = OpenSslBackend::get();
@@ -481,24 +448,19 @@ public:
         }
         unsigned long long ct_len = 0ULL;
         if (crypto_aead_xchacha20poly1305_ietf_encrypt(
-                out_ciphertext.data(), &ct_len,
-                nonnull_ro(plaintext), plaintext.size(),
-                aad.empty() ? nullptr : aad.data(), aad.size(),
-                nullptr, nonce.data(), key.data()
-            ) != 0) {
+                out_ciphertext.data(), &ct_len, nonnull_ro(plaintext), plaintext.size(),
+                aad.empty() ? nullptr : aad.data(), aad.size(), nullptr, nonce.data(),
+                key.data()) != 0) {
             return std::unexpected(Error::Internal);
         }
         return static_cast<std::size_t>(ct_len);
     }
 
-    Result<std::size_t> aead_open(
-        AeadId aead,
-        std::span<const std::uint8_t, limits::KeyBytes> key,
-        std::span<const std::uint8_t> nonce,
-        std::span<const std::uint8_t> aad,
-        std::span<const std::uint8_t> ciphertext,
-        std::span<std::uint8_t> out_plaintext
-    ) noexcept override {
+    Result<std::size_t> aead_open(AeadId aead, std::span<const std::uint8_t, limits::KeyBytes> key,
+                                  std::span<const std::uint8_t> nonce,
+                                  std::span<const std::uint8_t> aad,
+                                  std::span<const std::uint8_t> ciphertext,
+                                  std::span<std::uint8_t> out_plaintext) noexcept override {
         if (aead == AeadId::Aes256Gcm) {
 #if defined(FENC_WITH_OPENSSL)
             auto ossl = OpenSslBackend::get();
@@ -527,12 +489,8 @@ public:
         unsigned char* pt_ptr = pt_len == 0U ? &dummy_out : out_plaintext.data();
         unsigned long long out_len = 0ULL;
         if (crypto_aead_xchacha20poly1305_ietf_decrypt(
-                pt_ptr, &out_len,
-                nullptr,
-                ciphertext.data(), ciphertext.size(),
-                aad.empty() ? nullptr : aad.data(), aad.size(),
-                nonce.data(), key.data()
-            ) != 0) {
+                pt_ptr, &out_len, nullptr, ciphertext.data(), ciphertext.size(),
+                aad.empty() ? nullptr : aad.data(), aad.size(), nonce.data(), key.data()) != 0) {
             if (pt_len > 0U) {
                 sodium_memzero(out_plaintext.data(), pt_len);
             }

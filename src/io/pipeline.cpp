@@ -191,7 +191,8 @@ class PipelinedWriter final : public Writer {
         std::size_t off = 0U;
         while (off < src.size()) {
             std::unique_lock<std::mutex> lk(mtx_);
-            cv_.wait(lk, [&]() noexcept { return !slots_[cur_].pending || write_err_ != Error::Ok; });
+            cv_.wait(lk,
+                     [&]() noexcept { return !slots_[cur_].pending || write_err_ != Error::Ok; });
             if (write_err_ != Error::Ok) {
                 return std::unexpected(write_err_);
             }
@@ -218,7 +219,8 @@ class PipelinedWriter final : public Writer {
         }
         {
             std::unique_lock<std::mutex> lk(mtx_);
-            cv_.wait(lk, [&]() noexcept { return !slots_[cur_].pending || write_err_ != Error::Ok; });
+            cv_.wait(lk,
+                     [&]() noexcept { return !slots_[cur_].pending || write_err_ != Error::Ok; });
             if (write_err_ == Error::Ok && slots_[cur_].len > 0U) {
                 slots_[cur_].pending = true;
                 cur_ ^= 1U;

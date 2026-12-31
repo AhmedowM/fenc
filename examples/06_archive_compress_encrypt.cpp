@@ -1,11 +1,12 @@
 /**
  * @file 06_archive_compress_encrypt.cpp
- * @brief Full pipeline: archive -> zstd compress -> raw-key encrypt -> decrypt -> decompress -> extract.
+ * @brief Full pipeline: archive -> zstd compress -> raw-key encrypt -> decrypt -> decompress ->
+ * extract.
  */
+#include <fenc.hpp>
 #include <fenc/archive.hpp>
 #include <fenc/backend.hpp>
 #include <fenc/compress.hpp>
-#include <fenc.hpp>
 
 #include <array>
 #include <iostream>
@@ -108,8 +109,8 @@ int main() {
         }
     }
 
-    std::cout << "pipeline OK: archive=" << archive_buf.size() << " B -> zstd="
-              << compressed.size() << " B -> encrypted=" << cipher.size()
-              << " B -> extracted " << entries << " entries\n";
+    std::cout << "pipeline OK: archive=" << archive_buf.size() << " B -> zstd=" << compressed.size()
+              << " B -> encrypted=" << cipher.size() << " B -> extracted " << entries
+              << " entries\n";
     return 0;
 }

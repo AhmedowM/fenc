@@ -1,5 +1,5 @@
-#include <fenc/backend.hpp>
 #include <fenc.hpp>
+#include <fenc/backend.hpp>
 
 #include <algorithm>
 #include <array>
@@ -23,10 +23,11 @@ void check_impl(bool cond, int line, const char* expr) noexcept {
 #define check(cond) check_impl((cond), __LINE__, #cond)
 
 // Drive EncryptSession with arbitrarily tiny input/output step sizes (including 1-byte drip-feed).
-fenc::Result<std::vector<std::uint8_t>>
-run_encrypt_session(const fenc::Engine& engine, const fenc::EncryptOptions& opts,
-                    std::span<const std::uint8_t> plain, std::size_t in_step,
-                    std::size_t out_step) noexcept {
+fenc::Result<std::vector<std::uint8_t>> run_encrypt_session(const fenc::Engine& engine,
+                                                            const fenc::EncryptOptions& opts,
+                                                            std::span<const std::uint8_t> plain,
+                                                            std::size_t in_step,
+                                                            std::size_t out_step) noexcept {
     auto sess = fenc::EncryptSession::create(engine, opts);
     if (!sess.has_value()) {
         return std::unexpected(sess.error());
@@ -69,8 +70,8 @@ run_encrypt_session(const fenc::Engine& engine, const fenc::EncryptOptions& opts
 
 fenc::Result<std::vector<std::uint8_t>>
 run_decrypt_session(const fenc::Engine& engine, const fenc::DecryptOptions& opts,
-                    std::span<const std::uint8_t> cipher, std::size_t in_step,
-                    std::size_t out_step, fenc::HeaderInfo* out_hdr = nullptr) noexcept {
+                    std::span<const std::uint8_t> cipher, std::size_t in_step, std::size_t out_step,
+                    fenc::HeaderInfo* out_hdr = nullptr) noexcept {
     auto sess = fenc::DecryptSession::create(engine, opts);
     if (!sess.has_value()) {
         return std::unexpected(sess.error());
@@ -169,8 +170,8 @@ void test_drip_feed_and_engine_interop(const fenc::Engine& engine) noexcept {
             auto eng_ct_len = engine.encrypt_buffer(eo, plain, eng_ct);
             check(eng_ct_len.has_value());
             auto pt2 = run_decrypt_session(
-                engine, dopts, std::span<const std::uint8_t>{eng_ct.data(), *eng_ct_len},
-                c.in_step, c.out_step);
+                engine, dopts, std::span<const std::uint8_t>{eng_ct.data(), *eng_ct_len}, c.in_step,
+                c.out_step);
             check(pt2.has_value() && *pt2 == plain);
         }
     }
@@ -181,7 +182,8 @@ void test_password_mfa_and_xwing_and_errors(const fenc::Engine& engine) noexcept
     {
         const std::array<std::uint8_t, 8> pw = {'s', 'e', 's', 's', '-', 'p', 'w', '!'};
         const std::array<std::uint8_t, 6> kf = {'k', 'f', '-', 'm', 'f', 'a'};
-        const std::vector<std::uint8_t> plain = {'h', 'e', 'l', 'l', 'o', ' ', 'a', 's', 'y', 'n', 'c'};
+        const std::vector<std::uint8_t> plain = {'h', 'e', 'l', 'l', 'o', ' ',
+                                                 'a', 's', 'y', 'n', 'c'};
 
         fenc::EncryptOptions eo{};
         eo.key_mode = fenc::KeyMode::Password;

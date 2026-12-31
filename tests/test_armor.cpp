@@ -21,9 +21,8 @@ void check(bool cond, const char* msg) {
 }
 
 void check_b64_kat(std::string_view raw, std::string_view expected, const char* name) {
-    const std::span<const std::uint8_t> in{
-        reinterpret_cast<const std::uint8_t*>(raw.data()), raw.size()
-    };
+    const std::span<const std::uint8_t> in{reinterpret_cast<const std::uint8_t*>(raw.data()),
+                                           raw.size()};
     const std::size_t enc_len = fenc::armor::base64_encoded_size(in.size());
     std::string enc(enc_len, '\0');
     auto r = fenc::armor::encode_base64(in, enc);
@@ -170,7 +169,8 @@ void test_simd_base64_exhaustive() {
               "SIMD decode_base64 round-trip matches raw");
     }
 
-    // 2. Exhaustive 256-byte validation matrix across SIMD lane positions (0..31 inside 96-char block).
+    // 2. Exhaustive 256-byte validation matrix across SIMD lane positions (0..31 inside 96-char
+    // block).
     const std::string valid96(96U, 'A');
     std::vector<std::uint8_t> out72(72U, 0xCCU);
     auto is_b64 = [](unsigned char c) -> bool {

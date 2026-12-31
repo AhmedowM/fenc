@@ -42,8 +42,8 @@ struct EncryptOptions {
     std::uint32_t chunk_size = limits::DefaultChunkSize; ///< Payload chunk size in bytes.
     AeadId aead_id = AeadId::XChaCha20Poly1305;          ///< Bulk payload streaming AEAD cipher.
     CompressionId compression_id = CompressionId::None;  ///< Pre-encryption compression tag.
-    std::span<std::uint8_t> scratch{}; ///< Optional caller-owned scratch buffer.
-    ExecutorPort executor{};           ///< Optional parallel dispatcher for multi-recipient wrapping.
+    std::span<std::uint8_t> scratch{};                   ///< Optional caller-owned scratch buffer.
+    ExecutorPort executor{}; ///< Optional parallel dispatcher for multi-recipient wrapping.
 };
 
 /** @brief Options for @ref Envelope::decrypt. */
@@ -62,23 +62,15 @@ class Envelope {
     /**
      * @brief Encrypts @p reader once for 1..@ref MaxRecipients `X-Wing` recipients into @p writer.
      */
-    [[nodiscard]] Status encrypt(
-        const EncryptOptions& opts,
-        std::span<const PublicKey> recipients,
-        Reader& reader,
-        Writer& writer
-    ) const noexcept;
+    [[nodiscard]] Status encrypt(const EncryptOptions& opts, std::span<const PublicKey> recipients,
+                                 Reader& reader, Writer& writer) const noexcept;
 
     /**
      * @brief Decrypts a multi-recipient envelope using a matching recipient secret key.
      * @return Empty @ref Status on success, or @ref Error::Auth if no slot matches.
      */
-    [[nodiscard]] Status decrypt(
-        const DecryptOptions& opts,
-        const SecretKey& recipient_sk,
-        Reader& reader,
-        Writer& writer
-    ) const noexcept;
+    [[nodiscard]] Status decrypt(const DecryptOptions& opts, const SecretKey& recipient_sk,
+                                 Reader& reader, Writer& writer) const noexcept;
 
   private:
     const Engine& engine_;
