@@ -1,9 +1,9 @@
 ---
 title: Concepts Overview
-description: Architectural boundaries and post-quantum security principles in fenc.
+description: How fenc separates its cryptographic core from OS I/O and why it enforces post-quantum public keys.
 ---
 
 # Concepts
 
-- [Architecture](/concepts/architecture) — Clean Architecture dependency rule, zero-I/O `src/core/`, ports & adapters, and optional layers.
-- [Post-Quantum Security](/concepts/security) — Why `fenc` bans standalone classical public-key algorithms, how `X-Wing` / `ML-DSA` / `SLH-DSA` work, and secret memory hygiene.
+- [Architecture](/concepts/architecture): how `fenc` keeps its C++23 cryptographic core independent of OS APIs and third-party headers.
+- [Post-Quantum Security](/concepts/security): the public-key policy, memory zeroization rules, and fail-closed file handling.

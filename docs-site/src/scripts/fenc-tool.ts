@@ -42,8 +42,6 @@ export async function loadWasmContext(): Promise<FencContext | null> {
       const base = getBasePath();
       const moduleUrl = `${base}/wasm/fenc_wasm.js`;
       try {
-        const head = await fetch(moduleUrl, { method: 'HEAD' });
-        if (!head.ok) return null;
         const imported = await import(/* @vite-ignore */ moduleUrl);
         const factory = imported.default || imported.createFencModule;
         if (typeof factory !== 'function') return null;
@@ -136,6 +134,15 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
+export function formatThroughput(bytes: number, elapsedMs: number): string {
+  if (bytes <= 0 || elapsedMs <= 0) return '—';
+  const bps = bytes / (elapsedMs / 1000);
+  if (bps >= 1024 * 1024 * 1024) return `${(bps / (1024 * 1024 * 1024)).toFixed(2)} GiB/s`;
+  if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)} MiB/s`;
+  if (bps >= 1024) return `${(bps / 1024).toFixed(1)} KiB/s`;
+  return `${Math.round(bps)} B/s`;
+}
+
 export function inspectPayload(bytes: Uint8Array): InspectInfo {
   if (bytes.length >= 4) {
     const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
@@ -190,7 +197,8 @@ export async function runEncrypt(params: {
   secretText: string;
   argon2MemKib?: number;
   armorText?: boolean;
-}): Promise<{ output: Uint8Array; armored?: string; elapsedMs: number; extension: string }> {
+  textEncoding?: 'armor' | 'base64';
+}): Promise<{ output: Uint8Array; textOutput?: string; elapsedMs: number; extension: string }> {
   const t0 = performance.now();
   let secretBytes: Uint8Array | null = null;
   try {
@@ -198,9 +206,14 @@ export async function runEncrypt(params: {
       secretBytes = parseKeyMaterial(params.secretText, 32, '256-bit key');
       const output = await fsk2EncryptBufferWebCrypto(secretBytes, params.plaintext, FSK2_DEFAULT_CHUNK_SIZE);
       const elapsedMs = performance.now() - t0;
+      const textOutput = params.armorText
+        ? params.textEncoding === 'base64'
+          ? bytesToBase64(output)
+          : wrapArmor('FENC FSK2 CONTAINER', output)
+        : undefined;
       return {
         output,
-        armored: params.armorText ? wrapArmor('FENC FSK2 CONTAINER', output) : undefined,
+        textOutput,
         elapsedMs,
         extension: '.fsk2',
       };
@@ -233,9 +246,14 @@ export async function runEncrypt(params: {
       parallelism: params.keyMode === 'password' ? 1 : 0,
     });
     const elapsedMs = performance.now() - t0;
+    const textOutput = params.armorText
+      ? params.textEncoding === 'base64'
+        ? ctx.base64Encode(output)
+        : ctx.armorEncode('FENC MESSAGE', output)
+      : undefined;
     return {
       output,
-      armored: params.armorText ? ctx.armorEncode('FENC MESSAGE', output) : undefined,
+      textOutput,
       elapsedMs,
       extension: '.fenc',
     };

@@ -1,19 +1,19 @@
 ---
 title: Architecture
-description: Clean Architecture dependency boundaries and zero-OS-dependency C++23 core.
+description: How fenc separates its portable C++23 core from cryptographic backends, optional formats, and OS adapters.
 ---
 
 # Architecture
 
-`fenc` follows strict Clean Architecture layering so the cryptographic core stays portable across desktop, mobile, embedded, and WebAssembly targets.
+`fenc` is split into distinct layers so the same streaming encryption engine runs on desktop systems, mobile apps, embedded targets, and WebAssembly without pulling in OS dependencies.
 
-## Dependency Rule
+## Layers
 
-1. **Core (`src/core/`):** Pure C++23 (`-fno-exceptions -fno-rtti`) with **zero OS, filesystem, console, or `<cstdio>` dependencies**. Enforced automatically by `tools/check_core.cmake` and the `core_no_io` test.
-2. **Crypto Ports (`src/crypto_sodium/`, `src/sign_openssl/`):** Implement internal `CryptoPort` / `SignPort` interfaces without ever leaking third-party headers into `include/fenc/*.hpp` or `src/core/`.
-3. **Optional Extensions (`src/ext/`):** Seekable containers (`FSK2`), multi-recipient envelopes (`FENV`), archives (`FARC`), Reed-Solomon ECC, `zstd` compression, and `ThreadPoolExecutor` async offload.
-4. **Outer Adapters (`src/io/`, `src/cli/`, `src/c_api/`):** Atomic filesystem I/O, interactive desktop CLI, and the secondary `extern "C"` C11 ABI.
+1. **Core (`fenc::core`):** Pure C++23 compiled without exceptions or RTTI. It handles framing, header serialization, AEAD state machines, and streaming sessions using only standard value types and caller-provided spans. It never touches the filesystem, console, or OS APIs.
+2. **Cryptographic backends (`fenc::sodium`, `fenc::openssl`):** Implement internal crypto interfaces using `libsodium` 1.0.23 and OpenSSL 3.5+ without exposing third-party headers in `include/fenc/`.
+3. **Optional container and utility layers:** Seekable containers (`FSK2`), multi-recipient `X-Wing` envelopes (`FENV`), encrypted archives (`FARC`), `zstd` streaming compression, SIMD Reed-Solomon erasure coding, and a multi-threaded worker pool.
+4. **Outer adapters (`fenc::io`, CLI, C11 ABI):** Atomic filesystem I/O, the `fenc` desktop CLI, and the `extern "C"` wrapper in `include/fenc.h`.
 
-## Sans-I/O Streaming Sessions
+## Sans-I/O sessions
 
-`EncryptSession` and `DecryptSession` operate on caller-supplied input/output byte spans with zero blocking I/O, making them directly usable in event loops, WebAssembly workers, and mobile runtimes.
+`EncryptSession` and `DecryptSession` process caller-supplied byte spans without performing reads or writes of their own. That makes them straightforward to integrate into async event loops, network protocols, mobile runtimes, and WebAssembly workers.

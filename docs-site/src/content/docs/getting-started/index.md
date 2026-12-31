@@ -1,21 +1,27 @@
 ---
 title: Introduction
-description: What fenc is, how its C++23 architecture works, and where to begin.
+description: What fenc does, which platforms it runs on, and where to start.
 ---
 
-# Introduction to fenc
+# Introduction
 
-`fenc` is a misuse-resistant, post-quantum-ready C++23 streaming encryption library with a stable C11 ABI, a desktop CLI, and browser-native WebAssembly + WebCrypto bindings.
+`fenc` is an encryption library written in C++23, paired with a C11 ABI, a desktop CLI, and browser bindings for WebAssembly and WebCrypto.
 
-## What makes fenc different
+You can use it in three ways:
 
-- **Authenticated streaming AEAD (`FENC`):** Every chunk authenticates the full 88-byte metadata header as AAD, and `TAG_FINAL` carries a 40-byte integrity trailer (`BLAKE2b-256 || u64 length`).
-- **Post-quantum-only public-key cryptography:** No standalone `Ed25519`, `X25519`, RSA, or ECDSA. Public-key encryption uses hybrid **X-Wing** (`ML-KEM-768 + X25519`), and signatures use **ML-DSA-65** (FIPS 204) and **SLH-DSA** (FIPS 205) via OpenSSL 3.5+.
-- **Zero-OS-dependency core:** `src/core/` compiles with `-fno-exceptions -fno-rtti`, `std::expected`, `std::span`, and RAII `SecretBuffer` wiping—enforced in CI by `check_core_boundary` and `core_no_io`.
-- **Runs everywhere:** Linux, Windows, macOS, Android NDK, Emscripten WebAssembly, and pure browser WebCrypto (`FSK2` AES-256-GCM).
+- Encrypt and decrypt files from the terminal with the `fenc` CLI.
+- Embed the C++23 library (`include/fenc.hpp`) or the C11 shared/static library (`include/fenc.h`) inside desktop, server, mobile, or embedded applications.
+- Run encryption directly in the browser or JavaScript runtimes using the WebAssembly or WebCrypto packages.
+
+## Cryptography and tech stack
+
+`fenc` uses `libsodium` (1.0.23) for `XChaCha20-Poly1305` authenticated encryption, `Argon2id` password key derivation, and `X-Wing` hybrid post-quantum key encapsulation (`ML-KEM-768` combined with `X25519`). When you enable the optional OpenSSL 3.5+ backend, it adds hardware-accelerated `AES-256-GCM`, `ML-KEM`, and post-quantum signatures (`ML-DSA-65` and `SLH-DSA`). Optional `zstd` support provides single-pass streaming compression before encryption.
+
+Public-key operations are restricted to post-quantum and hybrid post-quantum algorithms. Standalone `RSA`, `ECDSA`, `Ed25519`, and `X25519` are intentionally omitted.
 
 ## Where to go next
 
-- Try encryption right now with zero installation in the [Web Encrypt / Decrypt Tool](/tool/).
-- Follow [Installation](/getting-started/installation) or [Quick Start](/getting-started/quickstart) to build and run locally.
-- Browse the generated [API Reference](/reference/api/) or inspect the [Wire Formats](/reference/wire-formats).
+- Try client-side encryption right now in the [Web Encrypt / Decrypt Tool](/tool/).
+- Download prebuilt binaries or configure CMake in [Installation](/getting-started/installation).
+- Run your first encrypt, inspect, and decrypt commands in [Quick Start](/getting-started/quickstart).
+- Look up C++23 and C11 symbols in the [API Reference](/reference/api/).

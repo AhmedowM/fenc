@@ -119,7 +119,7 @@ export class FencContext {
         this.#ctx, optsPtr, inPtr, plaintext.length, outPtr, maxCap, writtenPtr
       );
       if (rc !== FENC_OK) throw this.#err("fenc_encrypt_buffer", rc);
-      const written = u32[writtenPtr >> 2];
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
       return this.#mod.HEAPU8.slice(outPtr, outPtr + written);
     } finally {
       this.#mod._fenc_memzero(secretPtr, secret.length);
@@ -170,7 +170,7 @@ export class FencContext {
         this.#ctx, optsPtr, inPtr, ciphertext.length, outPtr, ciphertext.length, writtenPtr
       );
       if (rc !== FENC_OK) throw this.#err("fenc_decrypt_buffer", rc);
-      const written = u32[writtenPtr >> 2];
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
       return this.#mod.HEAPU8.slice(outPtr, outPtr + written);
     } finally {
       this.#mod._fenc_memzero(secretPtr, secret.length);
@@ -410,7 +410,7 @@ export class FencContext {
       u32[base + 9] = 32;
       const rc = this.#mod._fenc_encrypt_session_create(this.#ctx, optsPtr, outPtr);
       if (rc !== FENC_OK) throw this.#err("fenc_encrypt_session_create", rc);
-      return new EncryptSession(this.#mod, this.#ctx, u32[outPtr >> 2]);
+      return new EncryptSession(this.#mod, this.#ctx, this.#mod.HEAPU32[outPtr >> 2]);
     } finally {
       this.#mod._fenc_memzero(keyPtr, 32);
       this.#mod._free(optsPtr);
@@ -437,7 +437,7 @@ export class FencContext {
       u32[base + 3] = 32;
       const rc = this.#mod._fenc_decrypt_session_create(this.#ctx, optsPtr, outPtr);
       if (rc !== FENC_OK) throw this.#err("fenc_decrypt_session_create", rc);
-      return new DecryptSession(this.#mod, this.#ctx, u32[outPtr >> 2]);
+      return new DecryptSession(this.#mod, this.#ctx, this.#mod.HEAPU32[outPtr >> 2]);
     } finally {
       this.#mod._fenc_memzero(keyPtr, 32);
       this.#mod._free(optsPtr);

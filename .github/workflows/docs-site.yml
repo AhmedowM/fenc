@@ -89,7 +89,7 @@ jobs:
           cmake --preset wasm -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix"
           cmake --build --preset wasm
           mkdir -p docs-site/public/wasm
-          emcc -O3 \
+          em++ -O3 \
             -Wl,--whole-archive build/wasm/libfenc.a -Wl,--no-whole-archive \
             build/wasm/libfenc_core.a \
             build/wasm/libfenc_sodium.a \

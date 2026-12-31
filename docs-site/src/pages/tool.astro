@@ -16,7 +16,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
       <div>
         <h1>Local Encrypt / Decrypt Workbench</h1>
         <p class="tool-lead">
-          Encrypt and decrypt files or text directly in your browser. Nothing is uploaded, logged, or stored remotely—every operation executes locally in WebAssembly or WebCrypto and wipes temporary key buffers on completion.
+          Encrypt and decrypt files or text directly in your browser. Nothing is uploaded, logged, or stored remotely. Every operation runs locally in WebAssembly or WebCrypto and wipes temporary key buffers when finished.
         </p>
       </div>
       <div class="tool-status-badges" aria-live="polite">
@@ -105,7 +105,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
             spellcheck="false"
           />
           <p class="field-hint" id="secret-hint">
-            Keep this key safe—without it, encrypted files cannot be recovered.
+            Keep this key safe. Without it, encrypted files cannot be recovered.
           </p>
         </div>
 
@@ -155,6 +155,13 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
             rows="6"
             placeholder="Enter text to encrypt, or paste ASCII-armored / Base64 ciphertext to decrypt..."
           ></textarea>
+          <div class="field-group" id="text-encoding-group">
+            <label for="text-encoding-select">Text Output Format</label>
+            <select id="text-encoding-select" class="tool-select">
+              <option value="armor" selected>ASCII Armor (BEGIN/END PEM header, safe for email and chat)</option>
+              <option value="base64">Plain Base64 (compact, no BEGIN/END wrapper)</option>
+            </select>
+          </div>
         </div>
 
         <!-- Detected Header Inspector -->
@@ -500,6 +507,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
   import {
     bytesToHex,
     formatBytes,
+    formatThroughput,
     generateRandomKey32,
     generateXWingKeys,
     inspectPayload,
@@ -537,6 +545,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
   const fileInputGroup = document.getElementById('file-input-group') as HTMLElement;
   const textInputGroup = document.getElementById('text-input-group') as HTMLElement;
   const textInputLabel = document.getElementById('text-input-label') as HTMLElement;
+  const textEncodingGroup = document.getElementById('text-encoding-group') as HTMLElement;
+  const textEncodingSelect = document.getElementById('text-encoding-select') as HTMLSelectElement;
   const fileDropzone = document.getElementById('file-dropzone') as HTMLElement;
   const fileInput = document.getElementById('file-input') as HTMLInputElement;
   const dropzoneTitle = document.getElementById('dropzone-title') as HTMLElement;
@@ -591,6 +601,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 
     fileInputGroup.hidden = inputType !== 'file';
     textInputGroup.hidden = inputType !== 'text';
+    textEncodingGroup.hidden = !(inputType === 'text' && action === 'encrypt');
     textInputLabel.textContent = action === 'encrypt' ? 'Plaintext' : 'Armored or Base64 Ciphertext';
 
     keyModeGroup.hidden = engine !== 'wasm-fenc';
@@ -795,6 +806,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
       }
 
       if (action === 'encrypt') {
+        const textEncoding = (textEncodingSelect.value === 'base64' ? 'base64' : 'armor') as 'armor' | 'base64';
         const res = await runEncrypt({
           engine,
           keyMode,
@@ -802,6 +814,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
           secretText: secretInput.value,
           argon2MemKib: Number(argon2MemSelect.value),
           armorText: inputType === 'text',
+          textEncoding,
         });
 
         const outName = `${baseName}${res.extension}`;
@@ -810,8 +823,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
           outBytes: res.output,
           elapsedMs: res.elapsedMs,
           downloadName: outName,
-          textValue: res.armored,
-          textLabel: 'ASCII-Armored Ciphertext',
+          textValue: res.textOutput,
+          textLabel: textEncoding === 'base64' ? 'Base64 Ciphertext' : 'ASCII-Armored Ciphertext',
         });
       } else {
         const res = await runDecrypt({
@@ -858,13 +871,13 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
     downloadLink.download = opts.downloadName;
     downloadLink.textContent = `Download ${opts.downloadName} (${formatBytes(opts.outBytes.length)})`;
 
-    const mbps = opts.elapsedMs > 0 ? ((opts.inSize / (1024 * 1024)) / (opts.elapsedMs / 1000)).toFixed(1) : '—';
+    const throughput = formatThroughput(opts.inSize, opts.elapsedMs);
     resultTiming.textContent = `${opts.elapsedMs.toFixed(1)} ms`;
     resultStats.innerHTML = `
       <div class="stat-box"><span class="stat-label">Input</span><span class="stat-val tabular-nums">${formatBytes(opts.inSize)}</span></div>
       <div class="stat-box"><span class="stat-label">Output</span><span class="stat-val tabular-nums">${formatBytes(opts.outBytes.length)}</span></div>
       <div class="stat-box"><span class="stat-label">Elapsed</span><span class="stat-val tabular-nums">${opts.elapsedMs.toFixed(1)} ms</span></div>
-      <div class="stat-box"><span class="stat-label">Throughput</span><span class="stat-val tabular-nums">${mbps} MiB/s</span></div>
+      <div class="stat-box"><span class="stat-label">Throughput</span><span class="stat-val tabular-nums">${throughput}</span></div>
     `;
 
     if (opts.textValue !== undefined) {

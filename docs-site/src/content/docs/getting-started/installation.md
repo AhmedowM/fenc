@@ -1,40 +1,44 @@
 ---
 title: Installation
-description: Prerequisites, prebuilt archives, and CMake integration for fenc.
+description: Prebuilt archives, system dependencies, and CMake integration for fenc.
 ---
 
 # Installation
 
-## Prebuilt Packages
+## Prebuilt archives
 
-Download prebuilt SDK + CLI archives (with SHA-256 checksums) from the [Download](/download/) page for:
+Prebuilt SDK and CLI archives with SHA-256 checksums are published on the [Download](/download/) page for:
 
-- **Linux** (`x86_64`, `arm64`)
-- **Windows** (`x64`, `arm64` — ships with trimmed `libcrypto-3-*.dll`, `libsodium.dll`, `zstd.dll`)
-- **macOS** (`arm64`)
-- **Android NDK** (API 26+, all 4 ABIs)
-- **WebAssembly** (`wasm32` static libraries)
-- **Single-file amalgamation** (`fenc_amalgamated.hpp` + `fenc_amalgamated.cpp`)
+- Linux (`x86_64`, `arm64`)
+- Windows (`x64`, `arm64`, bundled with `libsodium.dll`, trimmed `libcrypto-3-*.dll`, and `zstd.dll`)
+- macOS (`arm64`)
+- Android NDK (API 26+, `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`)
+- WebAssembly (`wasm32` static archives for Emscripten)
+- Single-file amalgamation (`fenc_amalgamated.hpp` and `fenc_amalgamated.cpp`)
 
-## Prerequisites (Building from Source)
+## Building from source
 
-- CMake 3.25+ and Ninja (or Visual Studio on Windows)
+To compile `fenc` yourself, install:
+
+- CMake 3.25 or newer and Ninja (or Visual Studio on Windows)
 - A C++23 compiler (GCC 13+, Clang 17+, or MSVC 19.38+)
-- `libsodium` 1.0.23 (only when `FENC_WITH_SODIUM=ON`):
-  - Debian / Ubuntu: `sudo apt-get install -y ninja-build pkg-config libsodium-dev`
+- `libsodium` 1.0.23 when building with `FENC_WITH_SODIUM=ON`:
+  - Debian and Ubuntu: `sudo apt-get install -y ninja-build pkg-config libsodium-dev`
   - macOS: `brew install ninja pkg-config libsodium`
-  - Windows: vcpkg manifest (`vcpkg.json`) or MSYS2 `libsodium`
-- Optional: OpenSSL 3.5+ (`FENC_WITH_OPENSSL=ON`) for `ML-DSA`, `SLH-DSA`, `ML-KEM`, and `AES-256-GCM`
-- Optional: `zstd` (`FENC_WITH_ZSTD=ON`) for streaming compression
+  - Windows: vcpkg (`vcpkg.json` manifest) or MSYS2 `libsodium`
+- OpenSSL 3.5 or newer (optional, for `FENC_WITH_OPENSSL=ON`)
+- `zstd` (optional, for `FENC_WITH_ZSTD=ON`)
 
-## CMake Consumer
+## Linking from CMake
+
+After installing a prebuilt package or running `cmake --install`, find `fenc` in your `CMakeLists.txt`:
 
 ```cmake
 find_package(fenc CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE fenc::core fenc::sodium)
 ```
 
-For C11 ABI consumers:
+If you are consuming the C11 ABI from C, Rust, Swift, or another FFI layer, link `fenc::fenc` instead:
 
 ```cmake
 find_package(fenc CONFIG REQUIRED)

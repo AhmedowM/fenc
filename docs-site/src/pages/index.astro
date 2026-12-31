@@ -9,32 +9,32 @@ const capabilities = [
   {
     name: 'Authenticated Streaming AEAD',
     tag: 'FENC · core',
-    detail: 'Every record authenticates the full 88-byte header as AAD, with a 40-byte BLAKE2b-256 + length trailer on TAG_FINAL. Zero unauthenticated plaintext ever escapes.',
+    detail: 'Every record authenticates the full 88-byte header as AAD, with a 40-byte BLAKE2b-256 and length trailer on TAG_FINAL. Unauthenticated plaintext never reaches the output.',
   },
   {
-    name: 'Post-Quantum-Only Public Keys',
+    name: 'Post-Quantum Public Keys',
     tag: 'X-Wing · ML-DSA · SLH-DSA',
-    detail: 'Hybrid X-Wing (ML-KEM-768 + X25519) multi-recipient envelopes, FIPS 204 ML-DSA-65, and FIPS 205 SLH-DSA via native OpenSSL 3.5+—never standalone classical public keys.',
+    detail: 'Hybrid X-Wing (ML-KEM-768 + X25519) multi-recipient envelopes, FIPS 204 ML-DSA-65, and FIPS 205 SLH-DSA via native OpenSSL 3.5+. Standalone classical public keys are omitted.',
   },
   {
-    name: 'Zero-OS-Dependency C++23 Core',
+    name: 'Portable C++23 Core',
     tag: '-fno-exceptions -fno-rtti',
-    detail: 'Pure src/core/ with std::expected, std::span, and RAII SecretBuffer wiping. Enforced in CI by check_core_boundary and core_no_io gates.',
+    detail: 'The core library compiles without exceptions, RTTI, or OS I/O dependencies, using std::expected, std::span, and RAII zeroizing buffers.',
   },
   {
-    name: 'Seekable & Multi-Core Throughput',
+    name: 'Seekable Multi-Core Containers',
     tag: 'FSK2 · 5.81 GiB/s',
-    detail: 'O(1) random-access chunked containers scaling across ThreadPoolExecutor workers (up to 5.81 GiB/s AES-256-GCM and 2.37 GiB/s XChaCha20-Poly1305 in memory).',
+    detail: 'O(1) random-access chunked containers scale across worker threads, reaching 5.81 GiB/s with AES-256-GCM and 2.37 GiB/s with XChaCha20-Poly1305 in memory.',
   },
   {
-    name: 'C11 ABI, Mobile & WebAssembly',
+    name: 'C11 ABI, Mobile, and Browser',
     tag: 'fenc.h · WASM · WebCrypto',
-    detail: 'Stable extern "C" wrapper for shared libraries, Android NDK, iOS Swift, Emscripten WASM, plus a zero-dependency WebCrypto backend for FSK2 AES-256-GCM.',
+    detail: 'Ships a stable C11 wrapper for shared libraries, Android NDK, iOS Swift, and Emscripten WebAssembly, plus a zero-dependency WebCrypto backend for FSK2.',
   },
   {
-    name: 'Erasure Coding & Indexed Archives',
+    name: 'Indexed Archives and Erasure Coding',
     tag: 'FARC v2 · RS GF(2⁸)',
-    detail: 'Single-entry random-access encrypted archives, streaming zstd compression, and SIMD GF(2⁸) Reed-Solomon parity shards at 8.13 GiB/s.',
+    detail: 'Extract single files from encrypted archives in O(1), compress streams with zstd, and protect backups with SIMD Reed-Solomon parity shards at 8.13 GiB/s.',
   },
 ];
 
@@ -52,7 +52,7 @@ const platforms = [
   currentSection=""
   currentPage="index"
   title="fenc"
-  description="Misuse-resistant, post-quantum-ready C++23 streaming encryption library with a C11 ABI, CLI, and client-side WebAssembly tool."
+  description="Post-quantum-ready C++23 streaming encryption library with a C11 ABI, CLI, and client-side WebAssembly tool."
   fullBleed={true}
 >
   <div class="landing-shell" id="landing-shell">
@@ -61,12 +61,12 @@ const platforms = [
     <section class="hero-section">
       <div class="landing-container hero-grid">
         <div class="hero-copy">
-          <h1 class="hero-title">Post-quantum streaming encryption, built for C++23 and the browser.</h1>
+          <h1 class="hero-title">Post-quantum streaming encryption for C++23 and the browser.</h1>
           <p class="hero-subtitle">
-            <strong>fenc</strong> is a misuse-resistant encryption library, C11 ABI, and CLI.
-            It pairs <code>XChaCha20-Poly1305</code>, <code>AES-256-GCM</code>, and <code>Argon2id</code>
-            with post-quantum <code>X-Wing</code>, <code>ML-DSA</code>, and <code>SLH-DSA</code>—and runs
-            client-side via WebAssembly and WebCrypto with zero data leaving your machine.
+            <strong>fenc</strong> is an encryption library, C11 ABI, and CLI built on
+            <code>XChaCha20-Poly1305</code>, <code>AES-256-GCM</code>, <code>Argon2id</code>, and
+            post-quantum <code>X-Wing</code>, <code>ML-DSA</code>, and <code>SLH-DSA</code>.
+            It also runs locally in your browser through WebAssembly and WebCrypto without uploading data.
           </p>
 
           <div class="hero-meta">
@@ -99,13 +99,13 @@ const platforms = [
 
     <section class="landing-section">
       <div class="landing-container">
-        <div class="tool-banner">
+        <div class="tool-banner glow-card">
           <div class="tool-banner-copy">
-            <h2>Encrypt files locally right now — zero uploads, zero servers.</h2>
+            <h2>Encrypt files locally in your browser.</h2>
             <p>
-              Open the built-in Web Tool to encrypt or decrypt text and binary files directly in your browser
-              using <code>fenc</code> WebAssembly (<code>FENC</code> stream: Password/Argon2id, Raw 256-bit key,
-              Post-Quantum <code>X-Wing</code>, Armor) or hardware-accelerated WebCrypto (<code>FSK2</code> AES-256-GCM).
+              Open the Web Tool to encrypt or decrypt files and text on your own machine using
+              <code>fenc</code> WebAssembly (<code>FENC</code> stream: Password/Argon2id, Raw 256-bit key,
+              and Post-Quantum <code>X-Wing</code>) or native WebCrypto (<code>FSK2</code> AES-256-GCM).
             </p>
           </div>
           <a href={`${BASE}/tool/`} class="btn-primary">
@@ -118,14 +118,14 @@ const platforms = [
 
     <section class="landing-section">
       <div class="landing-container">
-        <h2 class="section-heading">Security invariants enforced by design</h2>
+        <h2 class="section-heading">Built around strict cryptographic defaults</h2>
         <p class="section-lead">
           No silent KDF downgrades, no unauthenticated chunks, no passwords on argv, and no exceptions or RTTI in library code.
         </p>
 
         <div class="ledger-list">
           {capabilities.map((cap) => (
-            <div class="ledger-row">
+            <div class="ledger-row glow-row">
               <div class="ledger-left">
                 <h3 class="ledger-title">{cap.name}</h3>
                 <span class="ledger-tag">{cap.tag}</span>
@@ -139,7 +139,7 @@ const platforms = [
 
     <section class="landing-section landing-section-last">
       <div class="landing-container matrix-grid">
-        <div class="matrix-panel">
+        <div class="matrix-panel glow-card">
           <h2 class="matrix-title">Tested Release Targets</h2>
           <div class="matrix-rows">
             {platforms.map((p) => (
@@ -151,20 +151,20 @@ const platforms = [
           </div>
           <div class="matrix-links">
             <a href={`${BASE}/download/`}>Download prebuilt archives →</a>
-            <a href={`${BASE}/reference/benchmarks`}>Real benchmark numbers →</a>
+            <a href={`${BASE}/reference/benchmarks`}>Benchmark numbers →</a>
           </div>
         </div>
 
-        <div class="matrix-panel">
-          <h2 class="matrix-title">Build &amp; Verify in 60 Seconds</h2>
+        <div class="matrix-panel glow-card">
+          <h2 class="matrix-title">Build and Test Locally</h2>
           <pre class="landing-pre"><code>git clone https://github.com/AhmedowM/fenc.git
 cd fenc
 cmake --preset dev
 cmake --build --preset dev
 ctest --preset dev --output-on-failure</code></pre>
           <div class="matrix-links">
-            <a href={`${BASE}/getting-started/installation`}>Installation &amp; CMake targets →</a>
-            <a href={`${BASE}/guides/wasm`}>WASM &amp; WebCrypto bindings →</a>
+            <a href={`${BASE}/getting-started/installation`}>Installation and CMake targets →</a>
+            <a href={`${BASE}/guides/wasm`}>WASM and WebCrypto bindings →</a>
           </div>
         </div>
       </div>
@@ -180,7 +180,7 @@ ctest --preset dev --output-on-failure</code></pre>
     width: 100%;
     height: 100%;
     pointer-events: none;
-    opacity: 0.45;
+    opacity: 0.5;
   }
   .landing-container {
     position: relative;
@@ -278,11 +278,35 @@ ctest --preset dev --output-on-failure</code></pre>
   .btn-ghost { color: var(--fenc-text-secondary); }
   .btn-ghost:hover { color: var(--fenc-accent); text-decoration: none; }
 
-  .landing-section {
-    padding: clamp(2rem, 4.5vw, 3.5rem) 0;
+  .landing-section { padding: clamp(2rem, 4.5vw, 3.5rem) 0; }
+  .landing-section-last { padding-bottom: clamp(3.5rem, 6vw, 5rem); }
+
+  /* Pointer-tracked border glow (matches kanariv's masked border-ring technique) */
+  .glow-card {
+    position: relative;
   }
-  .landing-section-last {
-    padding-bottom: clamp(3.5rem, 6vw, 5rem);
+  .glow-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(
+      320px circle at var(--gx, -999px) var(--gy, -999px),
+      var(--fenc-accent),
+      transparent 65%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 200ms ease;
+    pointer-events: none;
+  }
+  .glow-card:hover::before {
+    opacity: 0.92;
   }
 
   .tool-banner {
@@ -292,7 +316,7 @@ ctest --preset dev --output-on-failure</code></pre>
     justify-content: space-between;
     gap: 1.5rem;
     padding: 1.5rem 1.75rem;
-    border: 1px solid var(--fenc-accent-border);
+    border: 1px solid var(--fenc-border-strong);
     border-radius: var(--radius-lg);
     background: var(--fenc-surface);
   }
@@ -317,16 +341,23 @@ ctest --preset dev --output-on-failure</code></pre>
     max-width: 62ch;
   }
 
-  .ledger-list {
-    border-top: 1px solid var(--fenc-border);
-  }
+  .ledger-list { border-top: 1px solid var(--fenc-border); }
   .ledger-row {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
     gap: 1.5rem;
-    padding: 1.25rem 0;
+    padding: 1.25rem 0.75rem;
     border-bottom: 1px solid var(--fenc-border);
     align-items: start;
+    transition: background-color var(--duration-fast) ease;
+  }
+  .ledger-row:hover {
+    background: radial-gradient(
+      420px circle at var(--gx, 50%) var(--gy, 50%),
+      var(--fenc-accent-soft),
+      transparent 70%
+    );
   }
   .ledger-title { margin: 0 0 0.3rem; font-size: 1.02rem; color: var(--fenc-text); }
   .ledger-tag {
@@ -342,6 +373,7 @@ ctest --preset dev --output-on-failure</code></pre>
     gap: 1.5rem;
   }
   .matrix-panel {
+    min-width: 0;
     padding: 1.5rem;
     border: 1px solid var(--fenc-border);
     border-radius: var(--radius-lg);
@@ -391,8 +423,29 @@ ctest --preset dev --output-on-failure</code></pre>
 </style>
 
 <script>
+  const shell = document.getElementById('landing-shell');
   const canvas = document.getElementById('landing-grid-canvas') as HTMLCanvasElement | null;
-  if (canvas && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const glowTargets = Array.from(
+    document.querySelectorAll<HTMLElement>('.glow-card, .glow-row, .wire-inspector')
+  );
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  if (shell && finePointer.matches && !reducedMotion.matches) {
+    shell.addEventListener(
+      'pointermove',
+      (e) => {
+        for (const el of glowTargets) {
+          const r = el.getBoundingClientRect();
+          el.style.setProperty('--gx', `${e.clientX - r.left}px`);
+          el.style.setProperty('--gy', `${e.clientY - r.top}px`);
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  if (canvas && !reducedMotion.matches) {
     const ctx = canvas.getContext('2d');
     const draw = () => {
       if (!ctx) return;

@@ -1,24 +1,23 @@
 ---
 title: Post-Quantum Security
-description: Non-negotiable cryptographic rules and threat model in fenc.
+description: Post-quantum public-key rules, secret memory wiping, and atomic file handling in fenc.
 ---
 
 # Post-Quantum Security
 
-## Post-Quantum-Only Public-Key Policy
+## Post-quantum public-key policy
 
-`fenc` refuses to ship standalone non-PQ-resistant public-key algorithms (no standalone `Ed25519`, `X25519`, RSA, ECDSA, or ECDH). Classical curves only appear inside standardized hybrid PQ constructions:
+`fenc` omits standalone classical public-key algorithms (no standalone `Ed25519`, `X25519`, `RSA`, `ECDSA`, or `ECDH`). Classical curves only appear inside standardized hybrid constructions:
 
-- **Key Encapsulation & Envelopes:** **X-Wing** (`X25519 + ML-KEM-768`) and **ML-KEM-768 / ML-KEM-1024** (FIPS 203).
-- **Digital Signatures:** **ML-DSA-65** (FIPS 204) and **SLH-DSA** (FIPS 205), backed by production **OpenSSL 3.5+** (never `liboqs`).
+- Key encapsulation and multi-recipient envelopes use **X-Wing** (`X25519 + ML-KEM-768`) and **ML-KEM-768 / ML-KEM-1024** (FIPS 203).
+- Digital signatures use **ML-DSA-65** (FIPS 204) and **SLH-DSA** (FIPS 205), backed by OpenSSL 3.5+ rather than experimental wrappers.
 
-## Secret Memory Hygiene
+## Secret memory handling
 
-- Passwords and keys are never stored in `std::string`.
-- Every secret buffer (`SecretBuffer`, `SecretArray`) is wiped on drop via `fenc_memzero` / `sodium_memzero`.
-- In the browser Web Tool, temporary WASM heap buffers are wiped with `_fenc_memzero` in `finally` blocks, and typed array keys are zeroed after operations.
+- Passwords and keys are kept in dedicated zeroizing buffers instead of `std::string`, and wiped automatically when dropped.
+- In the browser [Web Tool](/tool/), temporary WebAssembly heap allocations are wiped in `finally` blocks and typed-array keys are zeroed after each run.
 
-## Atomic, Fail-Closed File I/O
+## Fail-closed file I/O
 
-- Writes target a sibling temporary file, flush durably (`fsync` / `F_FULLFSYNC` / `FlushFileBuffers`), and atomically link/rename without overwriting existing files (`Error::Exists`).
-- Symlinks are refused (`O_NOFOLLOW`), and any authentication failure deletes the temporary file so unauthenticated plaintext is never left on disk.
+- File writes go to a sibling temporary file, flush to disk (unless `--no-fsync` is requested), and rename into place without overwriting existing files.
+- Symlinks are rejected, and failed decryptions delete the temporary file so unauthenticated plaintext is never left behind.

@@ -1,18 +1,20 @@
 ---
 title: WebAssembly & WebCrypto
-description: Using fenc in browsers, Node.js, Deno, Bun, and edge workers via Emscripten WASM or zero-dependency WebCrypto.
+description: Running fenc in browsers, Node.js, Deno, Bun, and edge workers via Emscripten WASM or native WebCrypto.
 ---
 
 # WebAssembly & WebCrypto
 
-`fenc` ships two JavaScript/TypeScript bindings under `bindings/wasm/`:
+`fenc` provides two JavaScript and TypeScript options under `bindings/wasm/`, depending on whether you need the full `fenc` feature set or zero bundle weight. Both run entirely on the client and produce outputs that interoperate with the native C++ library and CLI.
 
-1. **Emscripten WASM (`bindings/wasm/index.mjs`):** Thin ESM/TS wrapper over the `fenc` C11 ABI (`XChaCha20-Poly1305` `FENC` streams, `Argon2id` password derivation, `Raw-256` keys, post-quantum hybrid `X-Wing` keygen/encryption, Base64/Armor, and sans-I/O `EncryptSession`/`DecryptSession`).
-2. **Zero-Dependency WebCrypto (`bindings/wasm/webcrypto.mjs`):** Pure `crypto.subtle` (`AES-256-GCM`) implementation of the `FSK2` v1 seekable container format—byte-for-byte interoperable with C++ `fenc::seekable::SeekableContainer` and `fenc seekable`.
+Try both engines in the [Web Encrypt / Decrypt Tool](/tool/).
 
-Try both engines live in the [Web Encrypt / Decrypt Tool](/tool/).
+## Choosing a browser backend
 
-## Emscripten WASM Usage
+- **Emscripten WebAssembly (`bindings/wasm/index.mjs`):** Compiles the `fenc` C++23 core, C11 ABI, and `libsodium` to WebAssembly. Use this when you need `FENC` streams (`XChaCha20-Poly1305`), `Argon2id` password derivation, `X-Wing` hybrid post-quantum encryption, ASCII armor, or incremental streaming sessions.
+- **Native WebCrypto (`bindings/wasm/webcrypto.mjs`):** Uses the browser's built-in `crypto.subtle` (`AES-256-GCM`) with zero WASM downloads or external dependencies. It reads and writes `FSK2` containers that are byte-for-byte compatible with `fenc seekable` and C++ `SeekableContainer`, including `O(1)` single-chunk decryption.
+
+## Emscripten WebAssembly example
 
 ```js
 import createFencModule from './fenc_wasm.js';
@@ -29,7 +31,9 @@ const recovered = ctx.decrypt(ciphertext, key);
 ctx.dispose();
 ```
 
-## Zero-Dependency WebCrypto (`FSK2`)
+For password or `X-Wing` modes, call `ctx.encryptWithMode(...)` and `ctx.decryptWithMode(...)`.
+
+## Native WebCrypto example (`FSK2`)
 
 ```js
 import {
