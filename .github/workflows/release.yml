@@ -133,11 +133,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Compute vcpkg dependency cache key
+        id: vcpkg-key
+        shell: pwsh
+        run: |
+          $j = Get-Content vcpkg.json -Raw | ConvertFrom-Json
+          $depsObj = [ordered]@{
+            'builtin-baseline' = $j.'builtin-baseline'
+            dependencies       = $j.dependencies
+            features           = $j.features
+          } | ConvertTo-Json -Depth 10 -Compress
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($depsObj)
+          $sha = [System.Security.Cryptography.SHA256]::HashData($bytes)
+          $hex = ([System.BitConverter]::ToString($sha) -replace '-', '').ToLowerInvariant()
+          "hash=$hex" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Cache vcpkg binary archives
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vcpkg-archives
-          key: vcpkg-${{ matrix.arch }}-windows-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ matrix.arch }}-windows-${{ steps.vcpkg-key.outputs.hash }}
+          restore-keys: |
+            vcpkg-${{ matrix.arch }}-windows-
       - name: Ensure vcpkg registry matches pinned baseline
         shell: pwsh
         run: |

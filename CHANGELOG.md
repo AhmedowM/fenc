@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Mobile bindings parity (`bindings/android/`, `bindings/ios/`):** Added `encryptWithPassword`/`decryptWithPassword` (Argon2id + optional MFA), `armorEncode`/`armorDecode`, and `seekableEncrypt`/`seekableDecrypt`/`seekableDecryptChunk` wrappers to Android JNI (`fenc_jni.c`, `Fenc.kt`) and iOS Swift (`Fenc.swift`).
+- **Windows trimmed OpenSSL script (`tools/build_openssl_trimmed.ps1`):** Added opt-in PowerShell script to build trimmed OpenSSL 3.5 `libcrypto` (`no-ssl/no-tls/no-deprecated/no-legacy`) on Windows x64/arm64 for smaller DLLs.
+- **CI formatting gate (`.github/workflows/ci.yml`):** Added a lightweight `clang-format` check job (warning mode) on pushes and PRs.
+
+### Changed
+- **Windows `vcpkg` cache key (`.github/workflows/ci.yml`, `release.yml`, `release-dry-run.yml`):** Keyed the `vcpkg` binary cache on a SHA-256 of `builtin-baseline`, `dependencies`, and `features` (excluding `version`) with `restore-keys` fallback so version bumps no longer trigger 10–13 min rebuilds.
+
 ## [0.26.0] - 2026-12-31
 
 ### Changed

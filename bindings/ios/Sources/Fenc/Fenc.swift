@@ -374,6 +374,234 @@ public final class FencContext {
         guard let raw else { throw FencError.usage }
         return raw
     }
+
+    /// Encrypts `plaintext` with a password (Argon2id) and optional MFA secret.
+    public func encryptWithPassword(
+        plaintext: Data,
+        password: Data,
+        mfaSecret: Data? = nil,
+        aead: FencAead = .xchacha20Poly1305,
+        chunkSize: UInt32 = 1_048_576,
+        memKiB: UInt32 = 0,
+        iterations: UInt32 = 0,
+        parallelism: UInt32 = 0
+    ) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        let maxCap = fenc_encrypt_max_size_for_mode(plaintext.count, chunkSize, FENC_KEY_PASSWORD)
+        guard maxCap > 0 else { throw FencError.format }
+
+        var out = Data(count: maxCap)
+        var written = 0
+        let mfaData = mfaSecret ?? Data()
+        let rc = password.withUnsafeBytes { pwBuf in
+            mfaData.withUnsafeBytes { mfaBuf in
+                plaintext.withUnsafeBytes { pBuf in
+                    out.withUnsafeMutableBytes { oBuf in
+                        var opts = fenc_encrypt_opts()
+                        opts.key_mode = FENC_KEY_PASSWORD
+                        opts.aead_id = fenc_aead_id(rawValue: aead.rawValue)
+                        opts.chunk_size = chunkSize
+                        opts.secret = pwBuf.bindMemory(to: UInt8.self).baseAddress
+                        opts.secret_len = password.count
+                        opts.mfa_secret = mfaSecret != nil
+                            ? mfaBuf.bindMemory(to: UInt8.self).baseAddress : nil
+                        opts.mfa_secret_len = mfaData.count
+                        opts.kdf.mem_kib = memKiB
+                        opts.kdf.iterations = iterations
+                        opts.kdf.parallelism = parallelism
+                        return fenc_encrypt_buffer(
+                            raw, &opts,
+                            pBuf.bindMemory(to: UInt8.self).baseAddress, plaintext.count,
+                            oBuf.bindMemory(to: UInt8.self).baseAddress, maxCap, &written
+                        )
+                    }
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// Decrypts `ciphertext` with a password (Argon2id) and optional MFA secret.
+    public func decryptWithPassword(
+        ciphertext: Data,
+        password: Data,
+        mfaSecret: Data? = nil,
+        maxMemKiB: UInt32 = 0
+    ) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        var out = Data(count: ciphertext.count)
+        var written = 0
+        let mfaData = mfaSecret ?? Data()
+        let rc = password.withUnsafeBytes { pwBuf in
+            mfaData.withUnsafeBytes { mfaBuf in
+                ciphertext.withUnsafeBytes { cBuf in
+                    out.withUnsafeMutableBytes { oBuf in
+                        var opts = fenc_decrypt_opts()
+                        opts.key_mode = FENC_KEY_PASSWORD
+                        opts.secret = pwBuf.bindMemory(to: UInt8.self).baseAddress
+                        opts.secret_len = password.count
+                        opts.mfa_secret = mfaSecret != nil
+                            ? mfaBuf.bindMemory(to: UInt8.self).baseAddress : nil
+                        opts.mfa_secret_len = mfaData.count
+                        opts.max_mem_kib = maxMemKiB
+                        return fenc_decrypt_buffer(
+                            raw, &opts,
+                            cBuf.bindMemory(to: UInt8.self).baseAddress, ciphertext.count,
+                            oBuf.bindMemory(to: UInt8.self).baseAddress, ciphertext.count, &written
+                        )
+                    }
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// Wraps `data` in PEM-style 64-column ASCII armor with `label`.
+    public func armorEncode(label: String, data: Data) throws -> String {
+        guard let raw else { throw FencError.usage }
+        let cap = label.withCString { fenc_armor_encoded_size($0, data.count) }
+        guard cap > 0 else { throw FencError.format }
+        var out = Data(count: cap)
+        var written = 0
+        let rc = label.withCString { cLabel in
+            data.withUnsafeBytes { inBuf in
+                out.withUnsafeMutableBytes { outBuf in
+                    fenc_armor_encode(
+                        raw, cLabel,
+                        inBuf.bindMemory(to: UInt8.self).baseAddress, data.count,
+                        outBuf.bindMemory(to: CChar.self).baseAddress, cap, &written
+                    )
+                }
+            }
+        }
+        guard rc == FENC_OK else { throw FencError(rc) }
+        out.count = written
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    /// Strictly parses and decodes a PEM-style ASCII armor block with `expectedLabel`.
+    public func armorDecode(expectedLabel: String, armor: String) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        let utf8 = Data(armor.utf8)
+        var out = Data(count: utf8.count)
+        var written = 0
+        let rc = expectedLabel.withCString { cLabel in
+            utf8.withUnsafeBytes { inBuf in
+                out.withUnsafeMutableBytes { outBuf in
+                    fenc_armor_decode(
+                        raw, cLabel,
+                        inBuf.bindMemory(to: CChar.self).baseAddress, utf8.count,
+                        outBuf.bindMemory(to: UInt8.self).baseAddress, utf8.count, &written
+                    )
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// Encrypts `plaintext` into a seekable `"FSK2"` v1 container.
+    public func seekableEncrypt(
+        key: Data,
+        plaintext: Data,
+        aead: FencAead = .xchacha20Poly1305,
+        chunkSize: UInt32 = 1_048_576,
+        threads: Int = 1
+    ) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        guard key.count == 32, threads >= 0 else { throw FencError.usage }
+        let cap = fenc_seekable_encrypted_size(plaintext.count, chunkSize)
+        guard cap > 0 else { throw FencError.unsupported }
+        var out = Data(count: cap)
+        var written = 0
+        let rc = key.withUnsafeBytes { kBuf in
+            plaintext.withUnsafeBytes { pBuf in
+                out.withUnsafeMutableBytes { oBuf in
+                    fenc_seekable_encrypt_buffer(
+                        raw, kBuf.bindMemory(to: UInt8.self).baseAddress,
+                        fenc_aead_id(rawValue: aead.rawValue), chunkSize,
+                        pBuf.bindMemory(to: UInt8.self).baseAddress, plaintext.count,
+                        oBuf.bindMemory(to: UInt8.self).baseAddress, cap, threads, &written
+                    )
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// Decrypts a full seekable `"FSK2"` v1 container.
+    public func seekableDecrypt(key: Data, ciphertext: Data, threads: Int = 1) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        guard key.count == 32, threads >= 0 else { throw FencError.usage }
+        var out = Data(count: ciphertext.count)
+        var written = 0
+        let rc = key.withUnsafeBytes { kBuf in
+            ciphertext.withUnsafeBytes { cBuf in
+                out.withUnsafeMutableBytes { oBuf in
+                    fenc_seekable_decrypt_buffer(
+                        raw, kBuf.bindMemory(to: UInt8.self).baseAddress,
+                        cBuf.bindMemory(to: UInt8.self).baseAddress, ciphertext.count,
+                        oBuf.bindMemory(to: UInt8.self).baseAddress, ciphertext.count, threads, &written
+                    )
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
+
+    /// Decrypts a single chunk `chunkIndex` of a seekable `"FSK2"` v1 container in O(1).
+    public func seekableDecryptChunk(
+        key: Data,
+        ciphertext: Data,
+        chunkIndex: UInt64
+    ) throws -> Data {
+        guard let raw else { throw FencError.usage }
+        guard key.count == 32 else { throw FencError.usage }
+        var out = Data(count: ciphertext.count)
+        var written = 0
+        let rc = key.withUnsafeBytes { kBuf in
+            ciphertext.withUnsafeBytes { cBuf in
+                out.withUnsafeMutableBytes { oBuf in
+                    fenc_seekable_decrypt_chunk(
+                        raw, kBuf.bindMemory(to: UInt8.self).baseAddress,
+                        cBuf.bindMemory(to: UInt8.self).baseAddress, ciphertext.count,
+                        chunkIndex, oBuf.bindMemory(to: UInt8.self).baseAddress,
+                        ciphertext.count, &written
+                    )
+                }
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = written
+        return out
+    }
 }
 
 /// Forward-secret symmetric hash ratchet bound to a `FencContext`.

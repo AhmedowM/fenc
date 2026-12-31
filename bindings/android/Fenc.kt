@@ -102,6 +102,77 @@ class Fenc : AutoCloseable {
             ?: error("fenc_base64_decode failed")
     }
 
+    /** Encrypts `plaintext` with a password (Argon2id) and optional MFA secret. */
+    fun encryptWithPassword(
+        plaintext: ByteArray,
+        password: ByteArray,
+        mfaSecret: ByteArray? = null,
+        aeadId: Int = AEAD_XCHACHA20_POLY1305,
+        chunkSize: Int = 0,
+        memKiB: Int = 0,
+        iterations: Int = 0,
+        parallelism: Int = 0
+    ): ByteArray {
+        checkOpen()
+        return nativeEncryptWithPassword(
+            ctxHandle, plaintext, password, mfaSecret, aeadId, chunkSize,
+            memKiB, iterations, parallelism
+        ) ?: error("fenc_encrypt_buffer (password) failed")
+    }
+
+    /** Decrypts `ciphertext` with a password (Argon2id) and optional MFA secret. */
+    fun decryptWithPassword(
+        ciphertext: ByteArray,
+        password: ByteArray,
+        mfaSecret: ByteArray? = null,
+        maxMemKiB: Int = 0
+    ): ByteArray {
+        checkOpen()
+        return nativeDecryptWithPassword(ctxHandle, ciphertext, password, mfaSecret, maxMemKiB)
+            ?: error("fenc_decrypt_buffer (password) failed")
+    }
+
+    /** Wraps `raw` in PEM-style 64-column ASCII armor with `label`. */
+    fun armorEncode(label: String, raw: ByteArray): String {
+        checkOpen()
+        val bytes = nativeArmorEncode(ctxHandle, label, raw) ?: error("fenc_armor_encode failed")
+        return bytes.decodeToString()
+    }
+
+    /** Strictly parses and decodes a PEM-style ASCII armor block with `expectedLabel`. */
+    fun armorDecode(expectedLabel: String, armor: String): ByteArray {
+        checkOpen()
+        return nativeArmorDecode(ctxHandle, expectedLabel, armor.encodeToByteArray())
+            ?: error("fenc_armor_decode failed")
+    }
+
+    /** Encrypts `plaintext` into a seekable `"FSK2"` v1 container. */
+    fun seekableEncrypt(
+        key32: ByteArray,
+        plaintext: ByteArray,
+        aeadId: Int = AEAD_XCHACHA20_POLY1305,
+        chunkSize: Int = 1_048_576,
+        threads: Int = 1
+    ): ByteArray {
+        checkOpen()
+        return nativeSeekableEncrypt(ctxHandle, key32, aeadId, chunkSize, plaintext, threads)
+            ?: error("fenc_seekable_encrypt_buffer failed")
+    }
+
+    /** Decrypts an entire seekable `"FSK2"` v1 container. */
+    fun seekableDecrypt(key32: ByteArray, ciphertext: ByteArray, threads: Int = 1): ByteArray {
+        checkOpen()
+        return nativeSeekableDecrypt(ctxHandle, key32, ciphertext, threads)
+            ?: error("fenc_seekable_decrypt_buffer failed")
+    }
+
+    /** Decrypts a single chunk `chunkIndex` of a seekable `"FSK2"` v1 container in O(1). */
+    fun seekableDecryptChunk(key32: ByteArray, ciphertext: ByteArray, chunkIndex: Long): ByteArray {
+        checkOpen()
+        return nativeSeekableDecryptChunk(ctxHandle, key32, ciphertext, chunkIndex)
+            ?: error("fenc_seekable_decrypt_chunk failed")
+    }
+
     /** Creates a forward-secret symmetric hash ratchet bound to this context. */
     fun createRatchet(initialChainKey32: ByteArray): Ratchet {
         checkOpen()
@@ -175,5 +246,12 @@ class Fenc : AutoCloseable {
         @JvmStatic private external fun nativeRatchetNextKey(ctx: Long, ratchet: Long): ByteArray?
         @JvmStatic private external fun nativeRatchetStep(ratchet: Long): Long
         @JvmStatic private external fun nativeRatchetDestroy(ratchet: Long)
+        @JvmStatic private external fun nativeEncryptWithPassword(ctx: Long, plain: ByteArray, pw: ByteArray, mfa: ByteArray?, aeadId: Int, chunkSize: Int, memKiB: Int, iterations: Int, parallelism: Int): ByteArray?
+        @JvmStatic private external fun nativeDecryptWithPassword(ctx: Long, cipher: ByteArray, pw: ByteArray, mfa: ByteArray?, maxMemKiB: Int): ByteArray?
+        @JvmStatic private external fun nativeArmorEncode(ctx: Long, label: String, raw: ByteArray): ByteArray?
+        @JvmStatic private external fun nativeArmorDecode(ctx: Long, label: String, armor: ByteArray): ByteArray?
+        @JvmStatic private external fun nativeSeekableEncrypt(ctx: Long, key: ByteArray, aeadId: Int, chunkSize: Int, plain: ByteArray, threads: Int): ByteArray?
+        @JvmStatic private external fun nativeSeekableDecrypt(ctx: Long, key: ByteArray, cipher: ByteArray, threads: Int): ByteArray?
+        @JvmStatic private external fun nativeSeekableDecryptChunk(ctx: Long, key: ByteArray, cipher: ByteArray, chunkIndex: Long): ByteArray?
     }
 }
