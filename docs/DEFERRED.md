@@ -27,7 +27,7 @@ This document tracks every feature and design choice intentionally deferred out 
 | **Symmetric hash ratchet helper (`fenc::ratchet`)** | v0.20.0 (implemented) | `include/fenc/ratchet.hpp` (`SymmetricRatchet`) | Minimal forward-secrecy chain ratchet (`chain_key -> (next_chain_key, msg_key)`) with auto-wiping `SecretArray<32>`, composable with `fenc::mlkem` + `fenc::packet` for PQ P2P messaging. |
 | **Text armor / Base64 encoding (`fenc::armor`)** | v0.21.0 (implemented) | `include/fenc/armor.hpp` (`encode_base64`, `decode_base64`, `encode_armor`, `decode_armor`) | Strict RFC 4648 Base64 and 64-col PEM-style ASCII armor for public keys, detached signatures, and small encrypted blobs. |
 | **Atomic file helpers for `Envelope` / `Seekable` / `Signer`** | v0.21.0 (implemented) | `include/fenc/io.hpp` (`FileEngine::transform`, `with_reader`) | Zero-coupling temp-then-fsync-then-noreplace wrappers usable with envelopes, `"FSK2"` seekable files, `"FSIG"` signed containers, archives, and streams. |
-| **Per-entry encrypted archive metadata / random access** | Post-v1 (`v2+`) | New `fenc::archive` mode / index trailer | Allows listing/extracting individual archive entries without sequential decryption from byte 0. |
+| **Per-entry encrypted archive metadata / random access** | v0.27.0 (implemented) | `IndexedArchiveWriter` / `IndexedArchiveReader` (`"FARC"` v2) | Encrypted central directory + 20-byte `"FRCI"` trailer + per-entry derived subkeys + `read_at` O(1) extraction. |
 | **GUI, Explorer integration, persistent config, legacy 0.5.x reader** | Non-goal | — | Explicitly out of scope unless spec changes. |
 
 ## Suggested Next Backends (Post-v1)

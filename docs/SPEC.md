@@ -50,6 +50,12 @@ All post-quantum signature algorithms (`ML-DSA-{44,65,87}`, `SLH-DSA-SHA2-{128f,
 
 Total wire-format magics across `fenc`: **`"FENC"`** (streaming AEAD), **`"FSK2"`** (seekable/parallel AEAD), **`"FENV"`** (multi-recipient `X-Wing` envelope), **`"FARC"`** (Entry-Stream archive), and **`"FSIG"`** (unified PQ signatures).
 
+### 2.4 Indexed Encrypted Archive Format (`"FARC"` v2)
+- Header (6 bytes): `"FARC"` | `0x02` | `aead_id(1)`.
+- Entry payloads: independently AEAD-sealed with `subkey = KDF(archive_key, "fenc-farc-entry-v2", entry_id)` and AAD binding header, `entry_id`, `kind`, `mode`, and validated path.
+- Encrypted central directory index: sealed with `subkey = KDF(archive_key, "fenc-farc-index-v2", 0)` and AAD binding header + `index_offset`.
+- Fixed 20-byte EOF trailer: `index_offset(u64 LE) | index_ct_len(u32 LE) | "FRCI"(4) | reserved(4)`.
+
 ## 3. Platform Tiers
 - **Tier 1 (first-class):** Linux, macOS 12+, Windows 10+ x64 (MSVC), FreeBSD 15+.
 - **Tier 2 (first-class):** Android API 26+, iOS 13+ (library only).

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -298,11 +299,125 @@ void test_limits_and_malformed() noexcept {
     }
 }
 
+void test_indexed_archive(fenc::AeadId aead) noexcept {
+    auto engine = fenc::Engine::make_default();
+    check(engine.has_value());
+    if (!engine.has_value()) {
+        return;
+    }
+
+    std::array<std::uint8_t, fenc::limits::KeyBytes> key{};
+    std::array<std::uint8_t, fenc::limits::KeyBytes> wrong_key{};
+    key.fill(0x3AU);
+    wrong_key.fill(0x7BU);
+
+    VecWriter buf{};
+    fenc::archive::IndexedArchiveWriter iw{*engine, key, aead, buf};
+    check(iw.begin().has_value());
+    check(iw.add_directory("assets", 0755U).has_value());
+
+    const std::string_view empty_sv = "";
+    VecReader r_empty{
+        std::span<const std::uint8_t>{reinterpret_cast<const std::uint8_t*>(empty_sv.data()), 0U}};
+    check(iw.add_file("assets/empty.txt", 0U, r_empty, 0644U).has_value());
+
+    const std::string_view msg = "indexed-farc-v2-entry";
+    VecReader r_msg{std::span<const std::uint8_t>{reinterpret_cast<const std::uint8_t*>(msg.data()),
+                                                  msg.size()}};
+    check(iw.add_file("assets/note.txt", msg.size(), r_msg, 0600U).has_value());
+
+    std::vector<std::uint8_t> big(128U * 1024U);
+    for (std::size_t i = 0U; i < big.size(); ++i) {
+        big[i] = static_cast<std::uint8_t>((i * 41U + 7U) & 0xFFU);
+    }
+    VecReader r_big{big};
+    check(iw.add_file("big.bin", big.size(), r_big, 0644U).has_value());
+    check(iw.finish().has_value());
+
+    auto read_at = [](void* raw, std::uint64_t offset,
+                      std::span<std::uint8_t> dst) noexcept -> fenc::Status {
+        const auto* v = static_cast<const std::vector<std::uint8_t>*>(raw);
+        if (offset > v->size() || dst.size() > v->size() - static_cast<std::size_t>(offset)) {
+            return std::unexpected(fenc::Error::Format);
+        }
+        if (!dst.empty()) {
+            std::memcpy(dst.data(), v->data() + static_cast<std::size_t>(offset), dst.size());
+        }
+        return {};
+    };
+
+    // Open and extract individual entries out-of-order (O(1) seek).
+    fenc::archive::IndexedArchiveReader ir{*engine, key, read_at, &buf.data, buf.data.size()};
+    check(ir.open().has_value());
+    check(ir.entry_count() == 4U);
+
+    std::array<char, 256> pbuf{};
+    fenc::archive::IndexedEntry e{};
+    check(ir.get_entry(0U, pbuf, e).has_value());
+    check(e.kind == fenc::archive::EntryKind::Directory && e.path == "assets" && e.mode == 0755U);
+
+    check(ir.get_entry(2U, pbuf, e).has_value());
+    check(e.kind == fenc::archive::EntryKind::File && e.path == "assets/note.txt" &&
+          e.plain_size == msg.size());
+    VecWriter out_note{};
+    check(ir.extract_entry(2U, out_note).has_value());
+    const std::string_view got_note{reinterpret_cast<const char*>(out_note.data.data()),
+                                    out_note.data.size()};
+    check(got_note == msg);
+
+    VecWriter out_big{};
+    check(ir.extract_entry(3U, out_big).has_value());
+    check(out_big.data == big);
+
+    VecWriter out_empty{};
+    check(ir.extract_entry(1U, out_empty).has_value());
+    check(out_empty.data.empty());
+
+    // Wrong key fails index authentication.
+    {
+        fenc::archive::IndexedArchiveReader bad{*engine, wrong_key, read_at, &buf.data,
+                                                buf.data.size()};
+        auto st = bad.open();
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Flipped byte in encrypted index fails open() with Auth.
+    {
+        auto tampered = buf.data;
+        tampered[tampered.size() - fenc::archive::IndexedTrailerBytes - 1U] ^= 0x01U;
+        fenc::archive::IndexedArchiveReader bad{*engine, key, read_at, &tampered, tampered.size()};
+        auto st = bad.open();
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Flipped byte in entry payload fails extract_entry() with Auth.
+    {
+        auto tampered = buf.data;
+        tampered[static_cast<std::size_t>(e.data_offset)] ^= 0x80U;
+        fenc::archive::IndexedArchiveReader bad{*engine, key, read_at, &tampered, tampered.size()};
+        check(bad.open().has_value());
+        VecWriter out{};
+        auto st = bad.extract_entry(2U, out);
+        check(!st.has_value() && st.error() == fenc::Error::Auth);
+    }
+
+    // Corrupted trailer magic fails Format.
+    {
+        auto tampered = buf.data;
+        tampered[tampered.size() - 5U] ^= 0xFFU;
+        fenc::archive::IndexedArchiveReader bad{*engine, key, read_at, &tampered, tampered.size()};
+        auto st = bad.open();
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
+}
+
 } // namespace
 
 int main() {
     test_path_validation();
     test_round_trip_and_encrypted_compose();
     test_limits_and_malformed();
+    test_indexed_archive(fenc::AeadId::XChaCha20Poly1305);
+    test_indexed_archive(fenc::AeadId::Aes256Gcm);
     return g_failures == 0 ? 0 : 1;
 }

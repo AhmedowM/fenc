@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-31
+
 ### Added
+- **Indexed, per-entry encrypted `"FARC"` v2 archives (`include/fenc/archive.hpp`, `src/archive/indexed_archive.cpp`, `cmake/ext.cmake`):** Added `IndexedArchiveWriter` and `IndexedArchiveReader` with zero OS/filesystem dependencies (`read_at` callback), per-entry derived subkeys, encrypted central directory index, 20-byte `"FRCI"` trailer, and O(1) single-file extraction. Added comprehensive round-trip and tamper tests in `tests/test_archive.cpp` (both `XChaCha20-Poly1305` and `AES-256-GCM`).
 - **Optional `--no-fsync` CLI flag & `FileEngine(..., bool fsync = true)` (`include/fenc/io.hpp`, `src/io/platform_{win32,posix}.cpp`, `src/cli/main.cpp`):** Lets callers skip `FlushFileBuffers` / `fsync` + `MOVEFILE_WRITE_THROUGH` (while keeping crash-safe atomic temp + no-replace rename and all crypto/integrity checks intact). Default remains `fsync = true`.
 - **Benchmarks (`docs/BENCHMARKS.md`):** Added end-to-end 256 MiB & 64 MiB CLI comparisons (`fsync` vs `--no-fsync` vs `--pipelined`, vs `age 1.4.0` & `rage 0.13.0`) plus zero-disk-noise in-memory CPU/SIMD/multi-core benchmarks (`FSK2` 1T–8T, CT SIMD `Base64`, SIMD `GF(2^8)` Reed-Solomon).
 - **Full `EncryptSession` / `DecryptSession` bindings parity (`bindings/android/`, `bindings/ios/`, `bindings/wasm/`):** Added sans-I/O incremental session wrappers across Android JNI/Kotlin, iOS Swift (`FencEncryptSession`/`FencDecryptSession`), and WASM JS/TS (`EncryptSession`/`DecryptSession` with `test.mjs` coverage).

@@ -21,7 +21,10 @@ if(FENC_BUILD_FS)
 endif()
 
 if(FENC_BUILD_ARCHIVE)
-    list(APPEND _fenc_ext_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/archive/archive.cpp")
+    list(APPEND _fenc_ext_sources
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/archive/archive.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/archive/indexed_archive.cpp"
+    )
 endif()
 
 if(FENC_BUILD_ENVELOPE)
