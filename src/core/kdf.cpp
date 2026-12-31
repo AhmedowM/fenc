@@ -41,7 +41,8 @@ struct PreparedHmacKey {
         struct BlockWiper {
             CryptoPort& cp;
             std::span<std::uint8_t> b;
-            BlockWiper(CryptoPort& c_in, std::span<std::uint8_t> b_in) noexcept : cp(c_in), b(b_in) {}
+            BlockWiper(CryptoPort& c_in, std::span<std::uint8_t> b_in) noexcept
+                : cp(c_in), b(b_in) {}
             BlockWiper(const BlockWiper&) = delete;
             BlockWiper& operator=(const BlockWiper&) = delete;
             BlockWiper(BlockWiper&&) = delete;
@@ -80,7 +81,8 @@ struct PreparedHmacKey {
         struct DigestWiper {
             CryptoPort& cp;
             std::span<std::uint8_t> d;
-            DigestWiper(CryptoPort& c_in, std::span<std::uint8_t> d_in) noexcept : cp(c_in), d(d_in) {}
+            DigestWiper(CryptoPort& c_in, std::span<std::uint8_t> d_in) noexcept
+                : cp(c_in), d(d_in) {}
             DigestWiper(const DigestWiper&) = delete;
             DigestWiper& operator=(const DigestWiper&) = delete;
             DigestWiper(DigestWiper&&) = delete;
