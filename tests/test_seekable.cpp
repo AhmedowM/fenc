@@ -2,6 +2,7 @@
 #include <fenc/buffer.hpp>
 #include <fenc/seekable.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
