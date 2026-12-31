@@ -135,11 +135,11 @@ class PosixAtomicFileWriter final : public Writer {
         return {};
     }
 
-    [[nodiscard]] Status commit() noexcept {
+    [[nodiscard]] Status commit(bool fsync) noexcept {
         if (fd_ < 0) {
             return std::unexpected(Error::Io);
         }
-        if (sync_fd(fd_) != 0) {
+        if (fsync && sync_fd(fd_) != 0) {
             abort();
             return std::unexpected(Error::Io);
         }
@@ -155,7 +155,9 @@ class PosixAtomicFileWriter final : public Writer {
         }
         ::unlink(tmp_.c_str());
         tmp_.clear();
-        sync_parent_dir(dst_);
+        if (fsync) {
+            sync_parent_dir(dst_);
+        }
         return {};
     }
 
@@ -192,7 +194,7 @@ Status FileEngine::encrypt(const EncryptOptions& opts, std::string_view src_path
         writer.abort();
         return st;
     }
-    return writer.commit();
+    return writer.commit(fsync_);
 }
 
 Status FileEngine::decrypt(const DecryptOptions& opts, std::string_view src_path,
@@ -209,7 +211,7 @@ Status FileEngine::decrypt(const DecryptOptions& opts, std::string_view src_path
         writer.abort();
         return st;
     }
-    return writer.commit();
+    return writer.commit(fsync_);
 }
 
 Result<HeaderInfo> FileEngine::inspect(std::string_view path) noexcept {
@@ -246,7 +248,7 @@ Status FileEngine::transform(std::string_view src_path, std::string_view dst_pat
         writer.abort();
         return st;
     }
-    return writer.commit();
+    return writer.commit(fsync_);
 }
 
 Status FileEngine::with_reader(std::string_view src_path,

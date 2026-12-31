@@ -72,11 +72,11 @@ void print_usage(std::FILE* out) noexcept {
         "  fenc verify <archive> [--key-file <path>] [--mfa] [--max-mem-kib <n>] [--json]\n"
         "  fenc encrypt <input> <output> [--key-file <path>] [--mfa] [--chunk-size <bytes>]\n"
         "                                [--aead xchacha20|aes256gcm] [--compress none|zstd]\n"
-        "                                [--workers <n>] [--pipelined]\n"
+        "                                [--workers <n>] [--pipelined] [--no-fsync]\n"
         "                                [--kdf-mem-kib <n>] [--kdf-iterations <n>]\n"
         "                                [--kdf-parallelism <n>]\n"
         "  fenc decrypt <input> <output> [--key-file <path>] [--mfa] [--max-mem-kib <n>] "
-        "[--pipelined]\n"
+        "[--pipelined] [--no-fsync]\n"
         "  fenc keygen "
         "<xwing|mlkem512|mlkem768|mlkem1024|mldsa44|mldsa65|mldsa87|slhdsa128f|slhdsa128s> <pub> "
         "<sec>\n"
@@ -185,6 +185,7 @@ struct ParsedFlags {
     std::string_view key_file;
     bool mfa = false;
     bool pipelined = false;
+    bool no_fsync = false;
     bool json = false;
     std::uint32_t workers = 0U;
     std::uint32_t max_mem_kib = 0U;
@@ -325,6 +326,8 @@ bool parse_flags(int argc, char** argv, int start_idx, bool allow_encrypt_flags,
             out.mfa = true;
         } else if (flag == "--pipelined") {
             out.pipelined = true;
+        } else if (flag == "--no-fsync") {
+            out.no_fsync = true;
         } else if (flag == "--json") {
             out.json = true;
         } else if (allow_encrypt_flags && flag == "--workers" && i + 1 < argc) {
@@ -1556,7 +1559,7 @@ int main(int argc, char** argv) {
             opts.secret = secret->buf.span().first(secret->len);
             opts.keyfile = keyfile_span;
             const fenc::Engine engine{**crypto, alloc};
-            const fenc::io::FileEngine files{engine};
+            const fenc::io::FileEngine files{engine, !flags.no_fsync};
             if (flags.compression_id == fenc::CompressionId::Zstd) {
 #if defined(FENC_CLI_HAS_COMPRESS)
                 struct ZEncCtx {
@@ -1606,7 +1609,7 @@ int main(int argc, char** argv) {
         opts.keyfile = keyfile_span;
 
         const fenc::Engine engine{**crypto, alloc};
-        const fenc::io::FileEngine files{engine};
+        const fenc::io::FileEngine files{engine, !flags.no_fsync};
 
         if (is_verify) {
             auto st = files.verify(opts, src_path);

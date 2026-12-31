@@ -149,11 +149,11 @@ class WinAtomicFileWriter final : public Writer {
         return {};
     }
 
-    [[nodiscard]] Status commit() noexcept {
+    [[nodiscard]] Status commit(bool fsync) noexcept {
         if (handle_ == INVALID_HANDLE_VALUE) {
             return std::unexpected(Error::Io);
         }
-        if (FlushFileBuffers(handle_) == 0) {
+        if (fsync && FlushFileBuffers(handle_) == 0) {
             abort();
             return std::unexpected(Error::Io);
         }
@@ -161,7 +161,8 @@ class WinAtomicFileWriter final : public Writer {
         handle_ = INVALID_HANDLE_VALUE;
 
         // No MOVEFILE_REPLACE_EXISTING: never overwrite an existing file.
-        if (MoveFileExW(tmp_w_.c_str(), dst_w_.c_str(), MOVEFILE_WRITE_THROUGH) == 0) {
+        const DWORD move_flags = fsync ? MOVEFILE_WRITE_THROUGH : 0U;
+        if (MoveFileExW(tmp_w_.c_str(), dst_w_.c_str(), move_flags) == 0) {
             const DWORD err = GetLastError();
             DeleteFileW(tmp_w_.c_str());
             tmp_w_.clear();
@@ -207,7 +208,7 @@ Status FileEngine::encrypt(const EncryptOptions& opts, std::string_view src_path
         writer.abort();
         return st;
     }
-    return writer.commit();
+    return writer.commit(fsync_);
 }
 
 Status FileEngine::decrypt(const DecryptOptions& opts, std::string_view src_path,
@@ -224,7 +225,7 @@ Status FileEngine::decrypt(const DecryptOptions& opts, std::string_view src_path
         writer.abort();
         return st;
     }
-    return writer.commit();
+    return writer.commit(fsync_);
 }
 
 Result<HeaderInfo> FileEngine::inspect(std::string_view path) noexcept {
@@ -261,7 +262,7 @@ Status FileEngine::transform(std::string_view src_path, std::string_view dst_pat
         writer.abort();
         return st;
     }
-    return writer.commit();
+    return writer.commit(fsync_);
 }
 
 Status FileEngine::with_reader(std::string_view src_path,

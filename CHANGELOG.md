@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Benchmarks (`docs/BENCHMARKS.md`):** Added end-to-end 64 MiB Release CLI benchmark report comparing `fenc` (`stream` and `"FSK2"` 1T/4T, both `XChaCha20-Poly1305` and `AES-256-GCM`) against `openssl`, `7z`, `gpg`, and `zstd`.
+- **Optional `--no-fsync` CLI flag & `FileEngine(..., bool fsync = true)` (`include/fenc/io.hpp`, `src/io/platform_{win32,posix}.cpp`, `src/cli/main.cpp`):** Lets callers skip `FlushFileBuffers` / `fsync` + `MOVEFILE_WRITE_THROUGH` (while keeping crash-safe atomic temp + no-replace rename and all crypto/integrity checks intact). Default remains `fsync = true`.
+- **Benchmarks (`docs/BENCHMARKS.md`):** Added end-to-end 256 MiB & 64 MiB CLI comparisons (`fsync` vs `--no-fsync` vs `--pipelined`, vs `age 1.4.0` & `rage 0.13.0`) plus zero-disk-noise in-memory CPU/SIMD/multi-core benchmarks (`FSK2` 1T–8T, CT SIMD `Base64`, SIMD `GF(2^8)` Reed-Solomon).
 - **WASM parity (`bindings/wasm/`):** Added `armorEncode`/`armorDecode` and `deriveSubkey` wrappers + TypeScript types and runtime tests in `bindings/wasm/test.mjs`.
 - **Suggested next backends (`docs/DEFERRED.md`):** Documented post-v1 backend candidates (Windows CNG/CommonCrypto, BoringSSL/AWS-LC, RustCrypto/`libcrux`, HSM/PKCS#11/TPM, WebCrypto) and updated stale `libsodium 1.0.22` references to `1.0.23`.
 - **Mobile bindings parity (`bindings/android/`, `bindings/ios/`):** Added `encryptWithPassword`/`decryptWithPassword` (Argon2id + optional MFA), `armorEncode`/`armorDecode`, and `seekableEncrypt`/`seekableDecrypt`/`seekableDecryptChunk` wrappers to Android JNI (`fenc_jni.c`, `Fenc.kt`) and iOS Swift (`Fenc.swift`).

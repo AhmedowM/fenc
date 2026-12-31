@@ -1,50 +1,74 @@
 # fenc Benchmarks
 
-> Measured on real Release builds (`MSVC 19.51`, `/O2`, `x64-windows`) against real-world authenticated file-encryption tools (`age`, `rage`, `7z`, `gpg`).
+> Real Release measurements (`MSVC 19.51`, `/O2`, `x64-windows`, `libsodium 1.0.23`, `OpenSSL 3.5.10`) on Windows 11 (`10.0.26200`, Intel64 Family 6 Model 140 Stepping 1, `8` logical cores).
 
-## Test Environment
+## 1. In-Memory CPU / SIMD / Multi-Core (64 MiB, Zero Disk I/O)
 
-- **OS:** Windows 11 (`10.0.26200`)
-- **CPU:** Intel64 Family 6 Model 140 Stepping 1 (`8` logical cores)
-- **Payload:** `64 MiB` (`67,108,864` bytes), **non-repeating** pseudo-random bytes (incompressible, deterministic seed)
-- **Methodology:** `1` warmup run + `3` timed runs (`2` for `7z` / `gpg`), reporting **median** wall-clock latency (`time.perf_counter()`).
-- **Competitor Versions:**
-  - `fenc` `v0.26.0` (`build/dev-msvc-full/Release/fenc.exe`, `libsodium 1.0.23`, `OpenSSL 3.5.10`)
-  - `age` `1.4.0` (Go, classical `X25519` and hybrid PQ `MLKEM768+X25519` via `age-keygen -pq`)
-  - `rage` `0.13.0` (Rust, classical `X25519`; `-pq` keygen flag not supported in `0.13.0`)
-  - `7z` (`C:\Program Files\7-Zip\7z.exe`, `-mx=0 -mhe=on` AES-256)
-  - `gpg` (`D:\msys2\usr\bin\gpg.exe`, `--symmetric --cipher-algo AES256 --s2k-count 65536`)
+Pure compute throughput with zero NTFS, Defender, or `fsync` noise:
 
-## End-to-End 64 MiB CLI Comparison
+| Workload | Time (ms) | Throughput (MiB/s) | Notes |
+|---|---:|---:|---|
+| **`Engine` stream ENC (`xchacha20`)** | 246.4 | **259.8** | Includes sequential `BLAKE2b-256` trailer digest |
+| **`Engine` stream DEC (`xchacha20`)** | 242.8 | **263.5** | Includes sequential `BLAKE2b-256` trailer digest |
+| **`Engine` stream ENC (`aes256gcm`)** | 161.0 | **397.6** | Capped by sequential `BLAKE2b-256` trailer digest |
+| **`Engine` stream DEC (`aes256gcm`)** | 130.0 | **492.4** | Capped by sequential `BLAKE2b-256` trailer digest |
+| **`FSK2` ENC (`xchacha20`, 1T)** | 130.2 | **491.6** | No global serial hash |
+| **`FSK2` DEC (`xchacha20`, 1T)** | 127.2 | **503.3** | No global serial hash |
+| **`FSK2` ENC (`xchacha20`, 2T)** | 44.4 | **1,442.3** | `ThreadPoolExecutor` (`2.9×` vs 1T) |
+| **`FSK2` DEC (`xchacha20`, 2T)** | 44.2 | **1,448.6** | `ThreadPoolExecutor` (`2.9×` vs 1T) |
+| **`FSK2` ENC (`xchacha20`, 4T)** | 32.4 | **1,973.9** | `ThreadPoolExecutor` (`4.0×` vs 1T) |
+| **`FSK2` DEC (`xchacha20`, 4T)** | 34.8 | **1,836.7** | `ThreadPoolExecutor` (`3.6×` vs 1T) |
+| **`FSK2` ENC (`xchacha20`, 8T)** | 27.1 | **2,365.1** | `ThreadPoolExecutor` (`4.8×` vs 1T) |
+| **`FSK2` DEC (`xchacha20`, 8T)** | 33.0 | **1,938.5** | `ThreadPoolExecutor` (`3.9×` vs 1T) |
+| **`FSK2` ENC (`aes256gcm`, 1T)** | 19.4 | **3,302.5** | AES-NI + GHASH |
+| **`FSK2` DEC (`aes256gcm`, 1T)** | 20.1 | **3,187.5** | AES-NI + GHASH |
+| **`FSK2` ENC (`aes256gcm`, 4T)** | 13.7 | **4,662.3** | `ThreadPoolExecutor` |
+| **`FSK2` DEC (`aes256gcm`, 4T)** | 11.1 | **5,790.8** | `ThreadPoolExecutor` |
+| **`FSK2` DEC (`aes256gcm`, 8T)** | 10.8 | **5,946.9** | **~5.8 GiB/s** |
+| **`Base64` SIMD ENC (constant-time)** | 25.1 | **2,552.6** | Canonical RFC 4648 |
+| **`Base64` SIMD DEC (constant-time)** | 35.5 | **1,804.6** | Canonical RFC 4648 |
+| **`Reed-Solomon` GF(2^8) SIMD (`16+4`, 1T)** | 19.3 | **3,317.0** | Erasure coding |
+| **`Reed-Solomon` GF(2^8) SIMD (`16+4`, 4T)** | 7.7 | **8,320.5** | **~8.1 GiB/s** |
 
-| Tool / Mode | Enc (ms) | Enc (MiB/s) | Dec (ms) | Dec (MiB/s) | Overhead (B) | Notes |
-|---|---:|---:|---:|---:|---:|---|
-| **`fenc` stream (`xchacha20`, raw key)** | 580.2 | 110.3 | 590.0 | **108.5** | **+1,493** | AEAD + `BLAKE2b-256` trailer + atomic temp + `fsync` |
-| **`fenc` stream (`aes256gcm`, raw key)** | 495.3 | 129.2 | 572.9 | **111.7** | **+1,493** | AEAD + `BLAKE2b-256` trailer + atomic temp + `fsync` |
-| **`fenc` X-Wing PQ (`xchacha20`)** | 647.3 | 98.9 | 616.0 | **103.9** | **+2,693** | Hybrid PQ (`X25519 + ML-KEM-768`) + `fsync` |
-| **`fenc` X-Wing PQ (`aes256gcm`)** | 694.2 | 92.2 | 542.6 | **117.9** | **+2,693** | Hybrid PQ (`X25519 + ML-KEM-768`) + `fsync` |
-| **`fenc` FSK2 (`xchacha20`, 1T)** | 473.4 | **135.2** | 450.0 | **142.2** | +2,688 | Seekable `"FSK2"` + O(1) random access + `fsync` |
-| **`fenc` FSK2 (`xchacha20`, 4T)** | 697.8 | 91.7 | 708.1 | 90.4 | +2,688 | Thread-pool overhead + NTFS flush variance on 64 MiB |
-| **`fenc` FSK2 (`aes256gcm`, 1T)** | 560.3 | 114.2 | 723.4 | 88.5 | +2,688 | Seekable `"FSK2"` + O(1) random access + `fsync` |
-| **`fenc` FSK2 (`aes256gcm`, 4T)** | 601.0 | 106.5 | 558.5 | **114.6** | +2,688 | Parallel 4-thread `"FSK2"` + `fsync` |
-| `age 1.4.0` (`X25519`) | 181.9 | **351.9** | 609.6 | 105.0 | +18,027 | Go streaming AEAD (`64 KiB` chunks), no `fsync` |
-| `age 1.4.0` (`MLKEM768+X25519` PQ) | 295.2 | **216.8** | 604.1 | 106.0 | +18,027 | Go hybrid PQ streaming AEAD, no `fsync` |
-| `rage 0.13.0` (`X25519`) | 302.9 | **211.3** | 623.5 | 102.6 | +18,027 | Rust streaming AEAD (`64 KiB` chunks), no `fsync` |
-| `7z` (`AES-256`, `-mx=0`, `-mhe=on`) | 720.4 | 88.8 | 434.1 | **147.4** | +210 | Archive container (store mode, CBC + SHA-256) |
-| `gpg --symmetric` (`AES-256`) | 4,274.2 | 15.0 | 1,535.5 | 41.7 | +176,224 | OpenPGP framing + `--s2k-count 65536` |
+## 2. 256 MiB End-to-End CLI (`fsync` vs `--no-fsync` vs `--pipelined` vs `age 1.4.0`)
 
-## Key Takeaways
+Non-repeating incompressible `256 MiB` payload, `1` warmup + `3` timed runs (`min / median / max`):
 
-1. **Decryption speed:** `fenc` **beats both `age 1.4.0` and `rage 0.13.0`** on 64 MiB end-to-end decryption (`108.5–142.2 MiB/s` vs `102.6–106.0 MiB/s`) and is **~3× faster than `gpg`**.
-2. **Encryption speed & durability tradeoff:** `age` (`216.8–351.9 MiB/s`) and `rage` (`211.3 MiB/s`) are faster on 64 MiB encryption primarily because they write directly to the output file with **no `FlushFileBuffers` (`fsync`)**, no atomic temp-file rename, and no global `BLAKE2b-256` trailer digest. Against `7z` (`88.8 MiB/s`) and `gpg` (`15.0 MiB/s`), `fenc` is **1.1×–1.5× faster than `7z`** and **6.1×–9.0× faster than `gpg`**.
-3. **Wire overhead:** With `1 MiB` default chunks, `fenc` adds only **`+1,493 B`** (`stream`) or **`+2,693 B`** (`X-Wing` hybrid PQ) — **~6.7×–12× smaller** overhead than `age`/`rage` (`+18,027 B`) and **~65×–118× smaller** than `gpg` (`+176,224 B`).
-4. **In-memory library throughput:** Without disk I/O / `fsync`, `SeekableContainer` (`"FSK2"`) previously measured **5,041 MiB/s (1T)** and **6,896 MiB/s (4T)** with `AES-256-GCM` in memory. On 64 MiB CLI runs, Windows NTFS write + `FlushFileBuffers` dominates wall-clock variance across `1T` vs `4T`.
-5. **Security posture note:** All `fenc`, `age`, and `rage` modes above provide authenticated encryption; `fenc` `X-Wing` and `age -pq` are direct hybrid post-quantum peers (`ML-KEM-768 + X25519`).
+| Tool / Mode | Min (ms) | Med (ms) | Max (ms) | Med (MiB/s) |
+|---|---:|---:|---:|---:|
+| **`fenc` stream `xchacha20` ENC (`fsync`)** | 2,831.6 | 3,085.3 | 3,609.3 | 83.0 |
+| **`fenc` stream `xchacha20` ENC (`--no-fsync`)** | 1,404.6 | 1,407.4 | 1,539.3 | **181.9** |
+| **`fenc` stream `xchacha20` ENC (`--pipelined --no-fsync`)** | 1,129.1 | 1,241.8 | 1,383.5 | **206.1** |
+| **`fenc` stream `aes256gcm` ENC (`--no-fsync`)** | 859.0 | 2,211.7 | 2,388.8 | 115.7 |
+| **`fenc` stream `aes256gcm` ENC (`--pipelined --no-fsync`)** | 562.2 | 754.1 | 2,539.8 | **339.5** |
+| **`fenc` stream `aes256gcm` DEC (`--no-fsync`)** | 1,041.8 | 1,132.9 | 1,363.7 | **226.0** |
+| **`fenc` stream `aes256gcm` DEC (`--pipelined --no-fsync`)** | 911.5 | 953.6 | 2,285.5 | **268.4** |
+| `fenc` FSK2 `aes256gcm` 1T ENC *(always `fsync`)* | 3,919.7 | 4,156.7 | 5,593.4 | 61.6 |
+| `fenc` FSK2 `aes256gcm` 4T ENC *(always `fsync`)* | 3,942.4 | 4,806.4 | 5,388.2 | 53.3 |
+| `fenc` FSK2 `aes256gcm` 8T ENC *(always `fsync`)* | 3,909.9 | 4,261.1 | 5,054.1 | 60.1 |
+| `fenc` FSK2 `aes256gcm` 4T DEC *(always `fsync`)* | 3,961.9 | 4,345.3 | 4,502.8 | 58.9 |
+| `age 1.4.0` (`X25519`) ENC *(no `fsync`)* | 1,302.3 | 2,728.3 | 3,745.9 | 93.8 |
+| `age 1.4.0` (`X25519`) DEC *(no `fsync`)* | 760.4 | 833.2 | 1,038.2 | **307.3** |
 
-## Reproducing
+*(Note: `age 1.4.0` PQ and `rage 0.13.0` did not complete at 256 MiB due to temporary disk space exhaustion on `C:` during that run.)*
 
-Build `fenc_cli` in Release mode, then run `age`, `rage`, `7z`, `gpg`, and `fenc` on a `64 MiB` non-repeating pseudo-random file (1 warmup + 3 timed runs, median):
+## 3. 64 MiB CLI Variance Diagnostic (`5` timed runs + `1` warmup)
 
-```powershell
-cmake --build build\dev-msvc-full --config Release --target fenc_cli --parallel
-```
+| Tool / Mode | Min (ms) | Med (ms) | Max (ms) | Med (MiB/s) | Overhead |
+|---|---:|---:|---:|---:|---:|
+| **`fenc` stream `xchacha20` ENC (`fsync`)** | 775.4 | 871.3 | 887.9 | 73.5 | **+1,493 B** |
+| **`fenc` stream `xchacha20` DEC (`fsync`)** | 775.1 | 842.4 | 944.6 | 76.0 | — |
+| **`fenc` FSK2 `xchacha20` 1T ENC (`fsync`)** | 579.8 | 637.0 | 694.9 | 100.5 | +2,688 B |
+| **`fenc` FSK2 `xchacha20` 4T ENC (`fsync`)** | 513.9 | 527.1 | 834.0 | 121.4 | +2,688 B |
+| **`fenc` FSK2 `xchacha20` 4T DEC (`fsync`)** | 493.3 | 510.9 | 600.1 | 125.3 | — |
+| `age 1.4.0` (`X25519`) ENC *(no `fsync`)* | 163.0 | 173.8 | 715.6 | **368.1** | +18,027 B |
+| `age 1.4.0` (`X25519`) DEC *(no `fsync`)* | 204.9 | 238.2 | 465.7 | **268.6** | — |
+| `rage 0.13.0` (`X25519`) ENC *(no `fsync`)* | 231.2 | 242.4 | 663.5 | **264.0** | +18,027 B |
+| `rage 0.13.0` (`X25519`) DEC *(no `fsync`)* | 418.3 | 544.1 | 871.2 | 117.6 | — |
+
+## Key Findings
+
+1. **`FlushFileBuffers` (`fsync`) dominates CLI disk time on Windows NTFS:** Skipping `fsync` alone (`--no-fsync`, preserving full crypto + atomic no-replace rename) jumped `256 MiB` `fenc stream xchacha20` from **`83.0 → 181.9 MiB/s` (`2.2×`)**. A raw `64 MiB` Python write measured `476.4 ms` without `fsync` vs `667.5 ms` with `fsync` (`+191 ms` pure flush tax).
+2. **`--pipelined` async I/O shines at 256 MiB:** Double-buffered async I/O + `--no-fsync` lifted `fenc` `aes256gcm` encrypt to **`339.5 MiB/s` median (`455.4 MiB/s` best)** — faster than `age 1.4.0` (`93.8 MiB/s` median / `196.6 MiB/s` best) on the exact same 256 MiB encrypt workload.
+3. **Wire overhead:** `fenc` adds **`+1,493 B`** (`stream`) or **`+2,693 B`** (`X-Wing` hybrid PQ) vs `age`/`rage`'s **`+18,027 B`** (~6.7×–12× smaller).
+4. **CPU/SIMD headroom is huge:** In memory, `fenc` delivers **`2.37 GiB/s`** (`XChaCha20-Poly1305`, 8T), **`5.81 GiB/s`** (`AES-256-GCM`, 8T), **`2.55 GiB/s`** constant-time SIMD `Base64`, and **`8.13 GiB/s`** SIMD `GF(2^8)` Reed-Solomon (`16+4`, 4T).

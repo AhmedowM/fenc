@@ -22,8 +22,14 @@ namespace fenc::io {
  */
 class FileEngine {
   public:
-    /** @brief Constructs a file engine referencing @p engine (must outlive this object). */
-    explicit FileEngine(const Engine& engine) noexcept : engine_(engine) {}
+    /**
+     * @brief Constructs a file engine referencing @p engine (must outlive this object).
+     * @param fsync When `true` (default), durably flushes temporary files (`FlushFileBuffers` /
+     *              `fsync` + parent dir sync) before atomic publication. Setting `false` skips
+     *              the flush syscall only; atomic no-replace publication and crypto are unchanged.
+     */
+    explicit FileEngine(const Engine& engine, bool fsync = true) noexcept
+        : engine_(engine), fsync_(fsync) {}
 
     /**
      * @brief Encrypts @p src_path to @p dst_path atomically without overwriting.
@@ -92,6 +98,7 @@ class FileEngine {
 
   private:
     const Engine& engine_;
+    bool fsync_ = true;
 };
 
 } // namespace fenc::io
