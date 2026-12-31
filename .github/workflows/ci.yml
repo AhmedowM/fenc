@@ -40,7 +40,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /opt/openssl-3.5
-          key: openssl-${{ env.OPENSSL_VERSION }}-minimal-linux-${{ matrix.arch }}
+          key: openssl-${{ env.OPENSSL_VERSION }}-minimal2-linux-${{ matrix.arch }}
       - name: Build OpenSSL ${{ env.OPENSSL_VERSION }} (trimmed libcrypto for PQ / AES-GCM / Argon2id)
         if: steps.cache-openssl.outputs.cache-hit != 'true'
         run: |
@@ -54,7 +54,9 @@ jobs:
             no-deprecated no-legacy no-comp no-zlib no-dso no-engine \
             no-bf no-camellia no-cast no-des no-idea no-md2 no-md4 no-mdc2 \
             no-rc2 no-rc4 no-rc5 no-rmd160 no-seed no-sm2 no-sm3 no-sm4 \
-            no-whirlpool no-aria no-gost no-dsa no-dh no-scrypt no-siphash
+            no-whirlpool no-aria no-gost no-dsa no-dh no-scrypt no-siphash \
+            no-ec no-rsa no-chacha no-poly1305 no-cmac no-ocb no-siv \
+            no-ui-console no-srtp no-rfc3779
           make -j"$(nproc)"
           sudo make install_sw
           rm -rf "openssl-${OPENSSL_VERSION}" openssl.tar.gz
@@ -178,7 +180,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/openssl-3.5-trimmed
-          key: openssl-${{ env.OPENSSL_VERSION }}-minimal-windows-${{ matrix.arch }}
+          key: openssl-${{ env.OPENSSL_VERSION }}-minimal2-windows-${{ matrix.arch }}
       - uses: ilammy/msvc-dev-cmd@v1
         if: steps.cache-openssl-win.outputs.cache-hit != 'true'
         with:
