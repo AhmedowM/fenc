@@ -121,7 +121,7 @@ int main() {
                 plain.size(), fenc::limits::MinChunkSize);
             if (!sk_ct_size)
                 return fail("seekable encrypted_size");
-            fenc::seekable::SeekableContainer sc(eng->crypto());
+            fenc::seekable::SeekableContainer sc(*eng);
             std::vector<std::uint8_t> sk_ct(*sk_ct_size);
             auto written = sc.encrypt_buffer(key, fenc::AeadId::XChaCha20Poly1305,
                                              fenc::limits::MinChunkSize, plain, sk_ct);
@@ -176,22 +176,22 @@ int main() {
 
 #ifdef FENC_WITH_OPENSSL
         {
-            auto signer = fenc::sign::Signer::make_default();
-            if (!signer)
-                return fail("Signer::make_default");
+            fenc::sign::Signer signer(fenc::SignatureId::MlDsa65, *eng);
             std::vector<std::uint8_t> pk(fenc::sign::public_key_bytes(fenc::SignatureId::MlDsa65));
             std::vector<std::uint8_t> sk(fenc::sign::secret_key_bytes(fenc::SignatureId::MlDsa65));
-            if (!signer->keypair(fenc::SignatureId::MlDsa65, pk, sk))
-                return fail("ML-DSA-65 keypair");
+            if (!signer.generate_keypair(pk, sk))
+                return fail("ML-DSA-65 generate_keypair");
             std::vector<std::uint8_t> sig(
                 fenc::sign::detached_sig_bytes(fenc::SignatureId::MlDsa65));
-            auto sig_len = signer->sign_detached(fenc::SignatureId::MlDsa65, sk, plain, sig);
-            if (!sig_len)
-                return fail("ML-DSA-65 sign_detached");
-            if (!signer->verify_detached(fenc::SignatureId::MlDsa65, pk, plain,
-                                         std::span<const std::uint8_t>(sig.data(), *sig_len))) {
-                return fail("ML-DSA-65 verify_detached");
-            }
+            fenc::SpanReader data_r(plain);
+            fenc::SpanWriter sig_w(sig);
+            if (!signer.sign(sk, data_r, sig_w))
+                return fail("ML-DSA-65 sign");
+            fenc::SpanReader data_r2(plain);
+            fenc::SpanReader sig_r(
+                std::span<const std::uint8_t>(sig.data(), sig_w.bytes_written()));
+            if (!signer.verify(pk, data_r2, sig_r))
+                return fail("ML-DSA-65 verify");
         }
 #endif
 
@@ -203,9 +203,10 @@ int main() {
             if (!fenc::compress::compress_stream(sr, sw))
                 return fail("zstd compress_stream");
             std::vector<std::uint8_t> zout(256);
-            fenc::SpanReader dsr(std::span<const std::uint8_t>(zbuf.data(), sw.written()));
+            fenc::SpanReader dsr(std::span<const std::uint8_t>(zbuf.data(), sw.bytes_written()));
             fenc::SpanWriter dsw(zout);
-            if (!fenc::compress::decompress_stream(dsr, dsw) || dsw.written() != plain.size() ||
+            if (!fenc::compress::decompress_stream(dsr, dsw) ||
+                dsw.bytes_written() != plain.size() ||
                 std::memcmp(zout.data(), plain.data(), plain.size()) != 0) {
                 return fail("zstd decompress_stream round-trip");
             }
