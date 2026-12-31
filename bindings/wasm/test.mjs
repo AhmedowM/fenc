@@ -27,7 +27,7 @@ function makeMockModule() {
     HEAPU8.set(b, p);
     return p;
   };
-  const verPtr = putStr("0.26.0");
+  const verPtr = putStr("0.28.0");
   const commitPtr = putStr("test1234");
   const okPtr = putStr("ok");
 
@@ -165,7 +165,7 @@ function makeMockModule() {
 
 const mod = makeMockModule();
 const ctx = new FencContext(mod);
-assert.equal(ctx.version, "0.26.0");
+assert.equal(ctx.version, "0.28.0");
 assert.equal(ctx.commit, "test1234");
 assert.equal(ctx.maxEncryptedSize(10, 0, 3), 1275);
 

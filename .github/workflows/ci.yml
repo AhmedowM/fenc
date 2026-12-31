@@ -340,6 +340,8 @@ jobs:
         run: |
           node --check bindings/wasm/index.mjs
           node bindings/wasm/test.mjs
+          node --check bindings/wasm/webcrypto.mjs
+          node bindings/wasm/test_webcrypto.mjs
 
   amalgamation:
     name: Amalgamation (lite + full syntax check)

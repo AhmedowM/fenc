@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-31
+
+### Added
+- **WebCrypto / SubtleCrypto backend (`bindings/wasm/webcrypto.mjs`, `webcrypto.d.ts`, `test_webcrypto.mjs`):** Zero-dependency async ESM backend using native `globalThis.crypto.subtle` (`AES-256-GCM`) for browsers, Node.js 20+, Deno, Bun, and Cloudflare Workers. Byte-for-byte interoperable with C++ `fenc::seekable::SeekableContainer` (`"FSK2"` v1 `AES-256-GCM`) and `fenc seekable` CLI, including O(1) `fsk2DecryptChunkWebCrypto()`. Wired into CI.
+
 ## [0.27.0] - 2026-12-31
 
 ### Added
