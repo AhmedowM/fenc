@@ -18,8 +18,8 @@ fenc::SodiumCrypto crypto;
 fenc::Engine engine(crypto);
 
 fenc::EncryptOptions opts;
-opts.key_mode = fenc::KeyMode::Raw256;
-opts.aead = fenc::AeadId::XChaCha20Poly1305;
+opts.key_mode = fenc::KeyMode::RawKey256;
+opts.aead_id = fenc::AeadId::XChaCha20Poly1305;
 opts.secret = key_span; // 32 bytes
 
 auto ct = engine.encrypt_buffer(plaintext_span, opts);

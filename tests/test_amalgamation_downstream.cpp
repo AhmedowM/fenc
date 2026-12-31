@@ -40,9 +40,10 @@ int main() {
             data[i] = static_cast<std::uint8_t>(i * 7U + 3U);
         }
         std::array<std::uint8_t, 2 * 64> parity{};
-        auto st = fenc::ecc::encode(4U, 2U, 64U, data, parity);
+        fenc::ecc::ReedSolomon rs(4U, 2U, fenc::default_allocator());
+        auto st = rs.encode(64U, data, parity);
         if (!st)
-            return fail("ecc::encode");
+            return fail("ReedSolomon::encode");
     }
 #endif
 
@@ -62,8 +63,8 @@ int main() {
 
         // Stream FENC encrypt/decrypt round-trip
         fenc::EncryptOptions eopts{};
-        eopts.key_mode = fenc::KeyMode::Raw256;
-        eopts.aead = fenc::AeadId::XChaCha20Poly1305;
+        eopts.key_mode = fenc::KeyMode::RawKey256;
+        eopts.aead_id = fenc::AeadId::XChaCha20Poly1305;
         eopts.secret = key;
 
         auto max_ct =
@@ -77,7 +78,7 @@ int main() {
         ct.resize(*ct_len);
 
         fenc::DecryptOptions dopts{};
-        dopts.key_mode = fenc::KeyMode::Raw256;
+        dopts.key_mode = fenc::KeyMode::RawKey256;
         dopts.secret = key;
         std::vector<std::uint8_t> pt(ct.size());
         auto pt_len = eng->decrypt_buffer(dopts, ct, pt);
