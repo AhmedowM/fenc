@@ -167,7 +167,9 @@ void test_aead(const fenc::Engine& engine, fenc::AeadId aead) noexcept {
             if (offset > v->size() || dst.size() > v->size() - static_cast<std::size_t>(offset)) {
                 return std::unexpected(fenc::Error::Format);
             }
-            std::copy_n(v->begin() + static_cast<std::ptrdiff_t>(offset), dst.size(), dst.begin());
+            if (!dst.empty()) {
+                std::memcpy(dst.data(), v->data() + static_cast<std::size_t>(offset), dst.size());
+            }
             return {};
         };
         const std::uint64_t last_idx = n - 1U;
