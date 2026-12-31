@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-31
+
+### Changed
+- **Windows trimmed OpenSSL 3.5.10 (`tools/build_openssl_trimmed.ps1`, `.github/workflows/{ci,release,release-dry-run}.yml`):** Switched Windows x64 and arm64 CI/release builds from vcpkg `openssl` to the custom-trimmed OpenSSL 3.5.10 `libcrypto` build (`-minimal2-`), removing `no-ec no-chacha no-poly1305 no-cmac no-ocb no-siv no-ui-console no-srtp no-rfc3779` in addition to the existing minimal profile (`no-rsa` omitted as unsupported in OpenSSL 3.5.10). Reduces `libcrypto-3-x64.dll` from `5,694,976 B` (`5.43 MiB`) to `4,703,744 B` (`4.49 MiB`, **-17.4%**) and `libcrypto-3-arm64.dll` from `5,341,184 B` (`5.09 MiB`) to `4,451,840 B` (`4.25 MiB`, **-16.7%**).
+
+### Fixed
+- **Windows CMake install path handling (`cmake/install.cmake`):** Normalized `OPENSSL_ROOT_DIR` with `file(TO_CMAKE_PATH ...)` so `cmake --install` handles Windows backslashes from `${{ runner.temp }}` cleanly.
+
 ## [0.28.0] - 2026-12-31
 
 ### Added
