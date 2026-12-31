@@ -68,46 +68,64 @@ export class FencContext {
   }
 
   encrypt(plaintext, key32, aeadId = FENC_AEAD_XCHACHA20_POLY1305, chunkSize = 0) {
-    this.#assertOpen();
     if (!(key32 instanceof Uint8Array) || key32.length !== 32) {
       throw new Error("encrypt: key32 must be a 32-byte Uint8Array");
     }
-    const maxCap = this.maxEncryptedSize(plaintext.length, chunkSize, FENC_KEY_RAW_256);
-    if (!maxCap) throw new Error("encrypt: invalid chunkSize or size overflow");
+    return this.encryptWithMode(plaintext, FENC_KEY_RAW_256, key32, { aeadId, chunkSize });
+  }
+
+  encryptWithMode(plaintext, keyMode, secret, options = {}) {
+    this.#assertOpen();
+    if (!(secret instanceof Uint8Array) || secret.length === 0) {
+      throw new Error("encryptWithMode: secret must be a non-empty Uint8Array");
+    }
+    const aeadId = options.aeadId ?? FENC_AEAD_XCHACHA20_POLY1305;
+    const chunkSize = options.chunkSize ?? 0;
+    const memKib = options.memKib ?? 0;
+    const iterations = options.iterations ?? 0;
+    const parallelism = options.parallelism ?? 0;
+    const maxMemKib = options.maxMemKib ?? 0;
+
+    const maxCap = this.maxEncryptedSize(plaintext.length, chunkSize, keyMode);
+    if (!maxCap) throw new Error("encryptWithMode: invalid chunkSize or size overflow");
 
     const optsPtr = this.#mod._malloc(ENCRYPT_OPTS_BYTES);
-    const keyPtr = this.#mod._malloc(32);
+    const secretPtr = this.#mod._malloc(secret.length);
     const inPtr = plaintext.length > 0 ? this.#mod._malloc(plaintext.length) : 0;
     const outPtr = this.#mod._malloc(maxCap);
     const writtenPtr = this.#mod._malloc(4);
-    if (!optsPtr || !keyPtr || (plaintext.length > 0 && !inPtr) || !outPtr || !writtenPtr) {
-      for (const p of [optsPtr, keyPtr, inPtr, outPtr, writtenPtr]) if (p) this.#mod._free(p);
-      throw new Error("encrypt: out of memory");
+    if (!optsPtr || !secretPtr || (plaintext.length > 0 && !inPtr) || !outPtr || !writtenPtr) {
+      for (const p of [optsPtr, secretPtr, inPtr, outPtr, writtenPtr]) if (p) this.#mod._free(p);
+      throw new Error("encryptWithMode: out of memory");
     }
     try {
       this.#mod.HEAPU8.fill(0, optsPtr, optsPtr + ENCRYPT_OPTS_BYTES);
-      this.#mod.HEAPU8.set(key32, keyPtr);
+      this.#mod.HEAPU8.set(secret, secretPtr);
       if (plaintext.length > 0) this.#mod.HEAPU8.set(plaintext, inPtr);
       const u32 = this.#mod.HEAPU32;
       const base = optsPtr >> 2;
-      u32[base + 0] = FENC_KEY_RAW_256;
+      u32[base + 0] = keyMode;
       u32[base + 1] = aeadId;
       u32[base + 3] = chunkSize;
-      u32[base + 8] = keyPtr;
-      u32[base + 9] = 32;
+      u32[base + 4] = memKib;
+      u32[base + 5] = iterations;
+      u32[base + 6] = parallelism;
+      u32[base + 7] = maxMemKib;
+      u32[base + 8] = secretPtr;
+      u32[base + 9] = secret.length;
       u32[writtenPtr >> 2] = 0;
 
       const rc = this.#mod._fenc_encrypt_buffer(
         this.#ctx, optsPtr, inPtr, plaintext.length, outPtr, maxCap, writtenPtr
       );
       if (rc !== FENC_OK) throw this.#err("fenc_encrypt_buffer", rc);
-      const written = u32[writtenPtr >> 2];
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
       return this.#mod.HEAPU8.slice(outPtr, outPtr + written);
     } finally {
-      this.#mod._fenc_memzero(keyPtr, 32);
+      this.#mod._fenc_memzero(secretPtr, secret.length);
       if (inPtr) this.#mod._fenc_memzero(inPtr, plaintext.length);
       this.#mod._free(optsPtr);
-      this.#mod._free(keyPtr);
+      this.#mod._free(secretPtr);
       if (inPtr) this.#mod._free(inPtr);
       this.#mod._free(outPtr);
       this.#mod._free(writtenPtr);
@@ -115,41 +133,50 @@ export class FencContext {
   }
 
   decrypt(ciphertext, key32) {
-    this.#assertOpen();
     if (!(key32 instanceof Uint8Array) || key32.length !== 32) {
       throw new Error("decrypt: key32 must be a 32-byte Uint8Array");
     }
+    return this.decryptWithMode(ciphertext, FENC_KEY_RAW_256, key32);
+  }
+
+  decryptWithMode(ciphertext, keyMode, secret, options = {}) {
+    this.#assertOpen();
+    if (!(secret instanceof Uint8Array) || secret.length === 0) {
+      throw new Error("decryptWithMode: secret must be a non-empty Uint8Array");
+    }
+    const maxMemKib = options.maxMemKib ?? 0;
     const optsPtr = this.#mod._malloc(DECRYPT_OPTS_BYTES);
-    const keyPtr = this.#mod._malloc(32);
+    const secretPtr = this.#mod._malloc(secret.length);
     const inPtr = ciphertext.length > 0 ? this.#mod._malloc(ciphertext.length) : 0;
     const outPtr = ciphertext.length > 0 ? this.#mod._malloc(ciphertext.length) : 0;
     const writtenPtr = this.#mod._malloc(4);
-    if (!optsPtr || !keyPtr || (ciphertext.length > 0 && (!inPtr || !outPtr)) || !writtenPtr) {
-      for (const p of [optsPtr, keyPtr, inPtr, outPtr, writtenPtr]) if (p) this.#mod._free(p);
-      throw new Error("decrypt: out of memory");
+    if (!optsPtr || !secretPtr || (ciphertext.length > 0 && (!inPtr || !outPtr)) || !writtenPtr) {
+      for (const p of [optsPtr, secretPtr, inPtr, outPtr, writtenPtr]) if (p) this.#mod._free(p);
+      throw new Error("decryptWithMode: out of memory");
     }
     try {
       this.#mod.HEAPU8.fill(0, optsPtr, optsPtr + DECRYPT_OPTS_BYTES);
-      this.#mod.HEAPU8.set(key32, keyPtr);
+      this.#mod.HEAPU8.set(secret, secretPtr);
       if (ciphertext.length > 0) this.#mod.HEAPU8.set(ciphertext, inPtr);
       const u32 = this.#mod.HEAPU32;
       const base = optsPtr >> 2;
-      u32[base + 0] = FENC_KEY_RAW_256;
-      u32[base + 2] = keyPtr;
-      u32[base + 3] = 32;
+      u32[base + 0] = keyMode;
+      u32[base + 1] = maxMemKib;
+      u32[base + 2] = secretPtr;
+      u32[base + 3] = secret.length;
       u32[writtenPtr >> 2] = 0;
 
       const rc = this.#mod._fenc_decrypt_buffer(
         this.#ctx, optsPtr, inPtr, ciphertext.length, outPtr, ciphertext.length, writtenPtr
       );
       if (rc !== FENC_OK) throw this.#err("fenc_decrypt_buffer", rc);
-      const written = u32[writtenPtr >> 2];
+      const written = this.#mod.HEAPU32[writtenPtr >> 2];
       return this.#mod.HEAPU8.slice(outPtr, outPtr + written);
     } finally {
-      this.#mod._fenc_memzero(keyPtr, 32);
+      this.#mod._fenc_memzero(secretPtr, secret.length);
       if (outPtr) this.#mod._fenc_memzero(outPtr, ciphertext.length);
       this.#mod._free(optsPtr);
-      this.#mod._free(keyPtr);
+      this.#mod._free(secretPtr);
       if (inPtr) this.#mod._free(inPtr);
       if (outPtr) this.#mod._free(outPtr);
       this.#mod._free(writtenPtr);
@@ -383,7 +410,7 @@ export class FencContext {
       u32[base + 9] = 32;
       const rc = this.#mod._fenc_encrypt_session_create(this.#ctx, optsPtr, outPtr);
       if (rc !== FENC_OK) throw this.#err("fenc_encrypt_session_create", rc);
-      return new EncryptSession(this.#mod, this.#ctx, u32[outPtr >> 2]);
+      return new EncryptSession(this.#mod, this.#ctx, this.#mod.HEAPU32[outPtr >> 2]);
     } finally {
       this.#mod._fenc_memzero(keyPtr, 32);
       this.#mod._free(optsPtr);
@@ -410,7 +437,7 @@ export class FencContext {
       u32[base + 3] = 32;
       const rc = this.#mod._fenc_decrypt_session_create(this.#ctx, optsPtr, outPtr);
       if (rc !== FENC_OK) throw this.#err("fenc_decrypt_session_create", rc);
-      return new DecryptSession(this.#mod, this.#ctx, u32[outPtr >> 2]);
+      return new DecryptSession(this.#mod, this.#ctx, this.#mod.HEAPU32[outPtr >> 2]);
     } finally {
       this.#mod._fenc_memzero(keyPtr, 32);
       this.#mod._free(optsPtr);

@@ -1,0 +1,627 @@
+---
+import Layout from '../layouts/Layout.astro';
+import WireInspector from '../components/WireInspector.astro';
+import projectMeta from '../data/project-meta.json';
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const capabilities = [
+  {
+    name: 'Authenticated Streaming AEAD',
+    tag: 'FENC · core',
+    detail: 'Every record authenticates the full 88-byte header as AAD, with a 40-byte BLAKE2b-256 and length trailer on TAG_FINAL. Unauthenticated plaintext never reaches the output.',
+  },
+  {
+    name: 'Post-Quantum Public Keys',
+    tag: 'X-Wing · ML-DSA · SLH-DSA',
+    detail: 'Hybrid X-Wing (ML-KEM-768 + X25519) multi-recipient envelopes, FIPS 204 ML-DSA-65, and FIPS 205 SLH-DSA via native OpenSSL 3.5+. Standalone classical public keys are omitted.',
+  },
+  {
+    name: 'Portable C++23 Core',
+    tag: '-fno-exceptions -fno-rtti',
+    detail: 'The core library compiles without exceptions, RTTI, or OS I/O dependencies, using std::expected, std::span, and RAII zeroizing buffers.',
+  },
+  {
+    name: 'Seekable Multi-Core Containers',
+    tag: 'FSK2 · 5.81 GiB/s',
+    detail: 'O(1) random-access chunked containers scale across worker threads, reaching 5.81 GiB/s with AES-256-GCM and 2.37 GiB/s with XChaCha20-Poly1305 in memory.',
+  },
+  {
+    name: 'C11 ABI, Mobile, and Browser',
+    tag: 'fenc.h · WASM · WebCrypto',
+    detail: 'Ships a stable C11 wrapper for shared libraries, Android NDK, iOS Swift, and Emscripten WebAssembly, plus a zero-dependency WebCrypto backend for FSK2.',
+  },
+  {
+    name: 'Indexed Archives and Erasure Coding',
+    tag: 'FARC v2 · RS GF(2⁸)',
+    detail: 'Extract single files from encrypted archives in O(1), compress streams with zstd, and protect backups with SIMD Reed-Solomon parity shards at 8.13 GiB/s.',
+  },
+];
+
+const platforms = [
+  { name: 'Linux', detail: 'x86_64 & arm64 · GCC 13+ / Clang · libfenc.so + fenc CLI' },
+  { name: 'Windows', detail: 'x64 & arm64 · MSVC 2022 · fenc.dll + trimmed libcrypto' },
+  { name: 'macOS', detail: 'arm64 · AppleClang / Homebrew LLVM · libfenc.dylib + CLI' },
+  { name: 'Android', detail: 'API 26+ · arm64-v8a, armeabi-v7a, x86, x86_64 · libfenc.so' },
+  { name: 'WebAssembly', detail: 'Emscripten wasm32 static libs + ESM/TS wrapper + WebCrypto' },
+  { name: 'Amalgamation', detail: 'Single header + single source archive for vendored builds' },
+];
+---
+
+<Layout
+  currentSection=""
+  currentPage="index"
+  title="fenc"
+  description="Post-quantum-ready C++23 streaming encryption library with a C11 ABI, CLI, and client-side WebAssembly tool."
+  fullBleed={true}
+>
+  <div class="landing-shell" id="landing-shell">
+    <canvas class="landing-grid-canvas" id="landing-grid-canvas" aria-hidden="true"></canvas>
+
+    <section class="hero-section">
+      <div class="landing-container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title">Post-quantum streaming encryption for C++23 and the browser.</h1>
+          <p class="hero-subtitle">
+            <strong>fenc</strong> is an encryption library, C11 ABI, and CLI built on
+            <code>XChaCha20-Poly1305</code>, <code>AES-256-GCM</code>, <code>Argon2id</code>, and
+            post-quantum <code>X-Wing</code>, <code>ML-DSA</code>, and <code>SLH-DSA</code>.
+            It also runs locally in your browser through WebAssembly and WebCrypto without uploading data.
+          </p>
+
+          <div class="hero-meta">
+            <span class="status-pill">
+              <span class="status-pulse" aria-hidden="true"></span>
+              {projectMeta.tag} · MIT License
+            </span>
+            <span class="tabular-nums">5 wire formats · 0 OS deps in core</span>
+          </div>
+
+          <div class="hero-cta-row">
+            <a href={`${BASE}/tool/`} class="btn-primary">
+              <span>Encrypt / Decrypt in Browser</span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a href={`${BASE}/getting-started/quickstart`} class="btn-secondary">
+              <span>Quick Start</span>
+            </a>
+            <a href={`${BASE}/reference/api/`} class="btn-ghost">
+              API Reference
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-widget">
+          <WireInspector />
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section">
+      <div class="landing-container">
+        <div class="tool-banner glow-card">
+          <div class="tool-banner-copy">
+            <h2>Encrypt files locally in your browser.</h2>
+            <p>
+              Open the Web Tool to encrypt or decrypt files and text on your own machine using
+              <code>fenc</code> WebAssembly (<code>FENC</code> stream: Password/Argon2id, Raw 256-bit key,
+              and Post-Quantum <code>X-Wing</code>) or native WebCrypto (<code>FSK2</code> AES-256-GCM).
+            </p>
+          </div>
+          <a href={`${BASE}/tool/`} class="btn-primary">
+            <span>Launch Web Tool</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section">
+      <div class="landing-container">
+        <h2 class="section-heading">Built around strict cryptographic defaults</h2>
+        <p class="section-lead">
+          No silent KDF downgrades, no unauthenticated chunks, no passwords on argv, and no exceptions or RTTI in library code.
+        </p>
+
+        <div class="ledger-list">
+          {capabilities.map((cap) => (
+            <div class="ledger-row glow-row">
+              <div class="ledger-left">
+                <h3 class="ledger-title">{cap.name}</h3>
+                <span class="ledger-tag">{cap.tag}</span>
+              </div>
+              <p class="ledger-detail">{cap.detail}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section landing-section-last">
+      <div class="landing-container matrix-grid">
+        <div class="matrix-panel glow-card">
+          <h2 class="matrix-title">Tested Release Targets</h2>
+          <div class="matrix-rows">
+            {platforms.map((p) => (
+              <div class="matrix-item">
+                <span class="matrix-name">{p.name}</span>
+                <span class="matrix-detail">{p.detail}</span>
+              </div>
+            ))}
+          </div>
+          <div class="matrix-links">
+            <a href={`${BASE}/download/`}>Download prebuilt archives →</a>
+            <a href={`${BASE}/reference/benchmarks`}>Benchmark numbers →</a>
+          </div>
+        </div>
+
+        <div class="matrix-panel glow-card">
+          <h2 class="matrix-title">Build and Test Locally</h2>
+          <pre class="landing-pre"><code>git clone https://github.com/AhmedowM/fenc.git
+cd fenc
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev --output-on-failure</code></pre>
+          <div class="matrix-links">
+            <a href={`${BASE}/getting-started/installation`}>Installation and CMake targets →</a>
+            <a href={`${BASE}/guides/wasm`}>WASM and WebCrypto bindings →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .landing-shell { position: relative; overflow: hidden; }
+  .landing-grid-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.85;
+  }
+  .landing-container {
+    position: relative;
+    z-index: 1;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding-inline: clamp(1rem, 3vw, 2rem);
+  }
+  .hero-section {
+    padding: clamp(3rem, 7vw, 5.5rem) 0 clamp(2.5rem, 5vw, 4rem);
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(2rem, 4vw, 3.5rem);
+    align-items: center;
+  }
+  .hero-title {
+    margin: 0 0 1.15rem;
+    font-size: clamp(2.15rem, 4vw, 3.35rem);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--fenc-text);
+    text-wrap: balance;
+  }
+  .hero-subtitle {
+    margin: 0 0 1.4rem;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    color: var(--fenc-text-secondary);
+    max-width: 58ch;
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+    margin-bottom: 1.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--fenc-text-muted);
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid var(--fenc-accent-border);
+    border-radius: 999px;
+    background: var(--fenc-accent-soft);
+    color: var(--fenc-accent);
+    font-weight: 600;
+  }
+  .status-pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fenc-ok);
+  }
+  .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.15rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease;
+  }
+  .btn-primary {
+    background: var(--fenc-accent);
+    color: var(--fenc-accent-contrast);
+  }
+  .btn-primary:hover {
+    background: var(--fenc-accent-bright);
+    color: var(--fenc-accent-contrast);
+    text-decoration: none;
+  }
+  .btn-secondary {
+    border: 1px solid var(--fenc-border-strong);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+  }
+  .btn-secondary:hover {
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+  .btn-ghost { color: var(--fenc-text-secondary); }
+  .btn-ghost:hover { color: var(--fenc-accent); text-decoration: none; }
+
+  .landing-section { padding: clamp(2rem, 4.5vw, 3.5rem) 0; }
+  .landing-section-last { padding-bottom: clamp(3.5rem, 6vw, 5rem); }
+
+  /* Pointer-tracked border glow (matches kanariv's masked border-ring technique) */
+  .glow-card {
+    position: relative;
+  }
+  .glow-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(
+      320px circle at var(--gx, -999px) var(--gy, -999px),
+      var(--fenc-accent),
+      transparent 65%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 200ms ease;
+    pointer-events: none;
+  }
+  .glow-card:hover::before {
+    opacity: 0.92;
+  }
+
+  .tool-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.5rem 1.75rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--fenc-surface);
+  }
+  .tool-banner-copy { max-width: 66ch; }
+  .tool-banner h2 {
+    margin: 0 0 0.45rem;
+    font-size: 1.3rem;
+    letter-spacing: -0.02em;
+    color: var(--fenc-text);
+  }
+  .tool-banner p { margin: 0; color: var(--fenc-text-secondary); font-size: 0.95rem; }
+
+  .section-heading {
+    margin: 0 0 0.5rem;
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    letter-spacing: -0.025em;
+    color: var(--fenc-text);
+  }
+  .section-lead {
+    margin: 0 0 1.75rem;
+    color: var(--fenc-text-secondary);
+    max-width: 62ch;
+  }
+
+  .ledger-list { border-top: 1px solid var(--fenc-border); }
+  .ledger-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+    gap: 1.5rem;
+    padding: 1.25rem 0.75rem;
+    border-bottom: 1px solid var(--fenc-border);
+    align-items: start;
+    transition: background-color var(--duration-fast) ease;
+  }
+  .ledger-row:hover {
+    background: radial-gradient(
+      420px circle at var(--gx, 50%) var(--gy, 50%),
+      var(--fenc-accent-soft),
+      transparent 70%
+    );
+  }
+  .ledger-title { margin: 0 0 0.3rem; font-size: 1.02rem; color: var(--fenc-text); }
+  .ledger-tag {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--fenc-accent);
+  }
+  .ledger-detail { margin: 0; color: var(--fenc-text-secondary); font-size: 0.94rem; }
+
+  .matrix-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+  .matrix-panel {
+    min-width: 0;
+    padding: 1.5rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-lg);
+    background: var(--fenc-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .matrix-title { margin: 0; font-size: 1.15rem; letter-spacing: -0.02em; }
+  .matrix-rows { display: grid; gap: 0.65rem; }
+  .matrix-item {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 0.75rem;
+    font-size: 0.88rem;
+  }
+  .matrix-name { font-family: var(--font-mono); font-weight: 600; color: var(--fenc-text); }
+  .matrix-detail { color: var(--fenc-text-secondary); }
+  .landing-pre {
+    margin: 0;
+    padding: 1rem 1.1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--fenc-code-border);
+    background: var(--fenc-code-bg);
+    color: var(--fenc-code-text);
+    font-family: var(--font-mono);
+    font-size: 0.83rem;
+    line-height: 1.65;
+    overflow-x: auto;
+  }
+  .matrix-links {
+    margin-top: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 960px) {
+    .hero-grid,
+    .matrix-grid,
+    .ledger-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  const shell = document.getElementById('landing-shell');
+  const canvas = document.getElementById('landing-grid-canvas') as HTMLCanvasElement | null;
+  const glowTargets = Array.from(
+    document.querySelectorAll<HTMLElement>('.glow-card, .glow-row, .wire-inspector')
+  );
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  if (shell && canvas) {
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (ctx) {
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let rafId = 0;
+      let pointerInside = false;
+
+      let targetX = -999;
+      let targetY = -999;
+      let curX = -999;
+      let curY = -999;
+      let prevX = -999;
+      let prevY = -999;
+      let energy = 0;
+      let velocity = 0;
+      let phase = 0;
+
+      let accentColor = '#2dd4bf';
+      let okColor = '#4ade80';
+      let baseDotColor = 'rgba(236, 241, 247, 0.16)';
+
+      const syncColors = () => {
+        const styles = getComputedStyle(shell);
+        accentColor = styles.getPropertyValue('--fenc-accent').trim() || '#2dd4bf';
+        okColor = styles.getPropertyValue('--fenc-ok').trim() || '#4ade80';
+        const metaVal = document.querySelector('meta[name="color-scheme"]')?.getAttribute('content');
+        const isLight =
+          metaVal === 'light' ||
+          (!metaVal?.includes('dark') && window.matchMedia('(prefers-color-scheme: light)').matches);
+        baseDotColor = isLight ? 'rgba(15, 23, 34, 0.18)' : 'rgba(236, 241, 247, 0.16)';
+        if (!rafId && energy <= 0.004) drawFrame();
+      };
+
+      const resize = () => {
+        const rect = shell.getBoundingClientRect();
+        width = rect.width;
+        height = rect.height;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!rafId && energy <= 0.004) drawFrame();
+      };
+
+      const drawFrame = () => {
+        rafId = 0;
+        if (document.hidden) return;
+
+        if (pointerInside) {
+          curX += (targetX - curX) * 0.2;
+          curY += (targetY - curY) * 0.2;
+        }
+        const speed = prevX < 0 ? 0 : Math.hypot(curX - prevX, curY - prevY);
+        prevX = curX;
+        prevY = curY;
+
+        velocity = velocity * 0.86 + Math.min(speed / 24, 1.35) * 0.14;
+        const targetEnergy = pointerInside ? 0.55 + Math.min(velocity * 0.7, 0.65) : 0;
+        energy += (targetEnergy - energy) * (pointerInside ? 0.18 : 0.08);
+        phase += 0.055 + velocity * 0.06;
+
+        ctx.clearRect(0, 0, width, height);
+
+        const spacing = 36;
+        const radius = 195;
+        const active = energy > 0.004 && finePointer.matches && !reducedMotion.matches;
+        const cols = Math.ceil(width / spacing) + 1;
+        const rows = Math.ceil(height / spacing) + 1;
+        const pts: Array<{ px: number; py: number; ease: number; c: number; r: number }> = [];
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const gx = c * spacing + spacing * 0.5;
+            const gy = r * spacing + spacing * 0.5;
+            let px = gx;
+            let py = gy;
+            let ease = 0;
+
+            if (active) {
+              const dx = gx - curX;
+              const dy = gy - curY;
+              const d = Math.hypot(dx, dy);
+              if (d < radius) {
+                const t = 1 - d / radius;
+                ease = t * t * Math.min(energy * 1.3, 1);
+                px += Math.sin(phase * 1.4 + c * 1.7 + r * 0.9) * (5.5 + velocity * 3) * ease;
+                py += Math.cos(phase * 1.2 + r * 1.9 + c * 0.7) * (5.5 + velocity * 3) * ease;
+              }
+            }
+            pts.push({ px, py, ease, c, r });
+          }
+        }
+
+        ctx.lineWidth = 1;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (p.ease > 0.06) {
+            const right = p.c + 1 < cols ? pts[i + 1] : null;
+            const down = p.r + 1 < rows ? pts[i + cols] : null;
+            const diag = p.c + 1 < cols && p.r + 1 < rows ? pts[i + cols + 1] : null;
+            for (const nb of [right, down, diag]) {
+              if (!nb || nb.ease <= 0.04) continue;
+              ctx.globalAlpha = Math.min(p.ease, nb.ease) * 0.55;
+              ctx.strokeStyle = p.ease > 0.55 ? okColor : accentColor;
+              ctx.beginPath();
+              ctx.moveTo(p.px, p.py);
+              ctx.lineTo(nb.px, nb.py);
+              ctx.stroke();
+            }
+
+            const s = 2.2 + p.ease * 2.4;
+            ctx.globalAlpha = 0.35 + p.ease * 0.65;
+            ctx.fillStyle = p.ease > 0.58 ? okColor : accentColor;
+            ctx.beginPath();
+            ctx.moveTo(p.px, p.py - s);
+            ctx.lineTo(p.px + s, p.py);
+            ctx.lineTo(p.px, p.py + s);
+            ctx.lineTo(p.px - s, p.py);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.globalAlpha = 0.72;
+            ctx.fillStyle = baseDotColor;
+            ctx.beginPath();
+            ctx.arc(p.px, p.py, 1.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.globalAlpha = 1;
+        if (active && (pointerInside || energy > 0.004)) {
+          rafId = window.requestAnimationFrame(drawFrame);
+        }
+      };
+
+      const scheduleDraw = () => {
+        if (!rafId && !document.hidden) {
+          rafId = window.requestAnimationFrame(drawFrame);
+        }
+      };
+
+      syncColors();
+      resize();
+      new ResizeObserver(resize).observe(shell);
+
+      const metaScheme = document.querySelector('meta[name="color-scheme"]');
+      if (metaScheme) {
+        new MutationObserver(syncColors).observe(metaScheme, {
+          attributes: true,
+          attributeFilter: ['content'],
+        });
+      }
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncColors);
+
+      if (finePointer.matches && !reducedMotion.matches) {
+        shell.addEventListener(
+          'pointermove',
+          (e) => {
+            const rect = shell.getBoundingClientRect();
+            targetX = e.clientX - rect.left;
+            targetY = e.clientY - rect.top;
+            if (!pointerInside) {
+              curX = targetX;
+              curY = targetY;
+              prevX = targetX;
+              prevY = targetY;
+              pointerInside = true;
+            }
+            for (const el of glowTargets) {
+              const r = el.getBoundingClientRect();
+              el.style.setProperty('--gx', `${e.clientX - r.left}px`);
+              el.style.setProperty('--gy', `${e.clientY - r.top}px`);
+            }
+            scheduleDraw();
+          },
+          { passive: true }
+        );
+
+        shell.addEventListener('pointerleave', () => {
+          pointerInside = false;
+          scheduleDraw();
+        });
+
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && (pointerInside || energy > 0.004)) {
+            scheduleDraw();
+          }
+        });
+      }
+    }
+  }
+</script>

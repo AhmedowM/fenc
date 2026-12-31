@@ -1,0 +1,182 @@
+---
+export interface Props {
+  headings: Array<{ depth: number; slug: string; text: string }>;
+  variant?: 'desktop' | 'mobile';
+}
+
+const { headings, variant = 'desktop' } = Astro.props;
+const tocItems = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+---
+
+{tocItems.length > 0 && variant === 'desktop' && (
+  <nav class="docs-toc" aria-label="On this page">
+    <div class="toc-heading">On this page</div>
+    <ul class="toc-list">
+      {tocItems.map((item) => (
+        <li class={`toc-item level-${item.depth}`}>
+          <a href={`#${item.slug}`} class="toc-link" data-target={item.slug}>
+            {item.text}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}
+
+{tocItems.length > 0 && variant === 'mobile' && (
+  <details class="mobile-toc">
+    <summary class="mobile-toc-summary">
+      <span>On this page</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mobile-toc-chevron" aria-hidden="true">
+        <polyline points="6 9 12 15 18 9" />
+      </svg>
+    </summary>
+    <nav aria-label="On this page">
+      <ul class="mobile-toc-list">
+        {tocItems.map((item) => (
+          <li class={`toc-item level-${item.depth}`}>
+            <a href={`#${item.slug}`} class="mobile-toc-link">
+              {item.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </details>
+)}
+
+<style>
+  .docs-toc { width: 100%; padding-top: 0.25rem; }
+  .toc-heading {
+    margin-bottom: 0.65rem;
+    padding-inline: 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fenc-text-muted);
+  }
+  .toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    scroll-target-group: auto;
+  }
+  .toc-item.level-3 { padding-left: 0.85rem; }
+  .toc-link {
+    display: block;
+    padding: 0.32rem 0.6rem;
+    font-size: 0.81rem;
+    line-height: 1.4;
+    color: var(--fenc-text-muted);
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color var(--duration-fast) ease, background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+  }
+  .toc-link:hover {
+    background-color: var(--fenc-surface-elevated);
+    color: var(--fenc-text);
+    text-decoration: none;
+  }
+  .toc-link:is(:target-current, .target-current) {
+    background-color: var(--fenc-accent-soft);
+    border-color: var(--fenc-accent-border);
+    color: var(--fenc-accent);
+    font-weight: 600;
+  }
+  .mobile-toc {
+    display: none;
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-md);
+    background: var(--fenc-surface);
+  }
+  .mobile-toc-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.7rem 0.95rem;
+    min-height: 44px;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--fenc-text);
+    cursor: pointer;
+    list-style: none;
+  }
+  .mobile-toc-summary::-webkit-details-marker { display: none; }
+  .mobile-toc[open] .mobile-toc-chevron { transform: rotate(180deg); }
+  .mobile-toc-chevron { transition: transform var(--duration-fast) ease; }
+  .mobile-toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 0.75rem 0.75rem;
+    border-top: 1px solid var(--fenc-border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .mobile-toc-link {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0.35rem 0.45rem;
+    font-size: 0.86rem;
+    color: var(--fenc-text-secondary);
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+  }
+  .mobile-toc-link:hover {
+    color: var(--fenc-accent);
+    background: var(--fenc-accent-soft);
+    text-decoration: none;
+  }
+  @media (max-width: 1024px) {
+    .mobile-toc { display: block; }
+  }
+</style>
+
+<script>
+  const tocLinks = Array.from(document.querySelectorAll('.docs-toc .toc-link'));
+  if (tocLinks.length > 0) {
+    const supportsScrollTargetGroup = CSS.supports('scroll-target-group: auto');
+    if (supportsScrollTargetGroup) {
+      const syncAriaCurrent = () => {
+        const current = document.querySelector('.docs-toc .toc-link:target-current');
+        for (const link of tocLinks) {
+          if (link === current) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        }
+      };
+      syncAriaCurrent();
+      document.addEventListener('scrollend', syncAriaCurrent, { passive: true });
+    } else {
+      const headings = Array.from(document.querySelectorAll('.docs-prose h2[id], .docs-prose h3[id]'));
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              const id = entry.target.getAttribute('id');
+              for (const link of tocLinks) {
+                const active = link.getAttribute('href') === `#${id}`;
+                link.classList.toggle('target-current', active);
+                if (active) link.setAttribute('aria-current', 'true');
+                else link.removeAttribute('aria-current');
+              }
+            }
+          }
+        },
+        { rootMargin: '-12% 0px -65% 0px', threshold: 0 }
+      );
+      headings.forEach((h) => observer.observe(h));
+    }
+  }
+</script>

@@ -27,11 +27,11 @@ Thank you for contributing to `fenc`!
 - **Formatting:** Format C/C++ changes with `clang-format` using the repository [`.clang-format`](.clang-format).
 - **Static analysis:** Run `clang-tidy` against your changes using [`.clang-tidy`](.clang-tidy) (tuned for our `-fno-exceptions -fno-rtti` C++23 subset).
 
-## Mandatory Documentation Sync
-Any contributor (human or AI agent) **must** update all relevant documentation files in the same change/PR when modifying code, APIs, build options, versions, or scope:
-- `README.md` — features, layout, build/test instructions
-- `CHANGELOG.md` — record user-facing or structural changes under `[Unreleased]`
-- `CONTRIBUTING.md` — if workflow, tooling, or style rules change
-- `docs/SPEC.md` — normative specification (update before/with deviations)
-- `docs/DEFERRED.md` — track newly deferred or completed roadmap items
-- `AGENTS.md` — if repository rules or architecture invariants change
+## Mandatory documentation sync
+Contributors (human or AI agent) must update affected documentation files in the same change or PR when modifying code, APIs, build options, versions, or scope:
+- `README.md`: features, layout, build/test instructions
+- `CHANGELOG.md`: record user-facing or structural changes under `[Unreleased]`
+- `CONTRIBUTING.md`: if workflow, tooling, or style rules change
+- `docs/SPEC.md`: normative specification (update before or with deviations)
+- `docs/DEFERRED.md`: track newly deferred or completed roadmap items
+- `AGENTS.md`: if repository rules or architecture invariants change

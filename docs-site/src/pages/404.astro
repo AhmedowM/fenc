@@ -1,0 +1,75 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Layout
+  currentSection=""
+  currentPage="404"
+  title="Page not found"
+  description="The requested documentation page could not be found."
+  hideSidebar={true}
+>
+  <div class="not-found">
+    <p class="nf-code tabular-nums">404</p>
+    <h1>Page not found</h1>
+    <p>That route does not exist in the fenc documentation. Try searching or jump to one of the main entry points below.</p>
+    <div class="nf-actions">
+      <a href={`${BASE}/`} class="nf-btn-primary">Back to Home</a>
+      <a href={`${BASE}/getting-started/`} class="nf-btn-secondary">Getting Started</a>
+      <a href={`${BASE}/tool/`} class="nf-btn-secondary">Web Encrypt Tool</a>
+      <a href={`${BASE}/reference/api/`} class="nf-btn-secondary">API Reference</a>
+    </div>
+  </div>
+</Layout>
+
+<style>
+  .not-found {
+    padding: 4rem 0;
+    max-width: 560px;
+  }
+  .nf-code {
+    margin: 0 0 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--fenc-accent);
+  }
+  .nf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+  }
+  .nf-btn-primary,
+  .nf-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.6rem 1.05rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .nf-btn-primary {
+    background: var(--fenc-accent);
+    color: var(--fenc-accent-contrast);
+  }
+  .nf-btn-primary:hover {
+    background: var(--fenc-accent-bright);
+    color: var(--fenc-accent-contrast);
+    text-decoration: none;
+  }
+  .nf-btn-secondary {
+    border: 1px solid var(--fenc-border-strong);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+  }
+  .nf-btn-secondary:hover {
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+</style>

@@ -1,0 +1,113 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout
+  currentSection=""
+  currentPage="search"
+  title="Search"
+  description="Search fenc guides, wire format specs, benchmarks, and generated C++23 / C11 API symbols."
+>
+  <h1>Search documentation</h1>
+  <p>Filter guides, CLI reference, wire formats, and all generated Doxygen C++23 and C11 symbols.</p>
+
+  <div class="search-page-box">
+    <label for="search-page-input" class="sr-only">Search query</label>
+    <input
+      id="search-page-input"
+      type="search"
+      class="search-page-input"
+      placeholder="Try X-Wing, SeekableContainer, FENC, Argon2id, fenc_encrypt_buffer..."
+      autocomplete="off"
+    />
+  </div>
+
+  <div id="search-page-results" class="search-page-results" aria-live="polite">
+    <p class="search-status-msg">Start typing to search across docs and API symbols.</p>
+  </div>
+</Layout>
+
+<style>
+  .search-page-box {
+    margin: 1.5rem 0 1rem;
+  }
+  .search-page-input {
+    width: 100%;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+  }
+  .search-page-input:focus {
+    outline: 2px solid var(--fenc-accent);
+    outline-offset: 2px;
+  }
+  .search-page-results {
+    display: grid;
+    gap: 0.55rem;
+    margin-top: 1rem;
+  }
+  :global(.search-page-item) {
+    display: block;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-md);
+    background: var(--fenc-surface);
+    text-decoration: none;
+    transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+  }
+  :global(.search-page-item:hover) {
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+</style>
+
+<script>
+  import {
+    loadSearchIndex,
+    renderSearchResultsDom,
+    renderStatusDom,
+    searchEntries,
+  } from '../scripts/search-client';
+
+  const input = document.getElementById('search-page-input') as HTMLInputElement | null;
+  const results = document.getElementById('search-page-results') as HTMLElement | null;
+
+  async function runSearch(query: string) {
+    if (!results) return;
+    const trimmed = query.trim();
+    if (!trimmed) {
+      renderStatusDom(results, 'Start typing to search across docs and API symbols.');
+      return;
+    }
+    renderStatusDom(results, 'Searching…');
+    try {
+      const index = await loadSearchIndex();
+      const matches = searchEntries(index, trimmed, 30);
+      if (matches.length === 0) {
+        renderStatusDom(results, `No results for "${trimmed}".`);
+        return;
+      }
+      renderSearchResultsDom(results, matches, { itemClass: 'search-page-item' });
+    } catch {
+      renderStatusDom(results, 'Search index unavailable.');
+    }
+  }
+
+  if (input) {
+    const initial = new URLSearchParams(window.location.search).get('q') || '';
+    if (initial) {
+      input.value = initial;
+      runSearch(initial);
+    }
+    let timer = 0;
+    input.addEventListener('input', () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => runSearch(input.value), 90);
+    });
+  }
+</script>
