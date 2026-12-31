@@ -320,8 +320,14 @@ FENC_API fenc_error fenc_kem_decapsulate(fenc_ctx* ctx, fenc_kem_id id, const ui
 
 /**
  * @brief Encrypts @p reader into a multi-recipient `X-Wing` envelope (`"FENV"` v1).
+ * @param ctx Active library context.
+ * @param chunk_size Plaintext chunk size in bytes (`0` => default).
  * @param aead_id Bulk payload streaming AEAD cipher (`0` => `FENC_AEAD_XCHACHA20_POLY1305`).
+ * @param compression_id Optional streaming compression algorithm (`0` => none).
  * @param recipient_pks Contiguous buffer of `recipient_count * FENC_XWING_PUBLIC_KEY_BYTES` bytes.
+ * @param recipient_count Number of recipients (`[1 .. 64]`).
+ * @param reader Plaintext input stream callback.
+ * @param writer Ciphertext output stream callback.
  */
 FENC_API fenc_error fenc_envelope_encrypt(fenc_ctx* ctx, uint32_t chunk_size, fenc_aead_id aead_id,
                                           fenc_compression_id compression_id,
@@ -338,6 +344,9 @@ FENC_API fenc_error fenc_compress_stream(fenc_ctx* ctx, fenc_reader reader, fenc
 
 /**
  * @brief Compresses @p reader into @p writer with optional libzstd worker threads.
+ * @param ctx Active library context.
+ * @param reader Plaintext input stream callback.
+ * @param writer Compressed output stream callback.
  * @param level Compression level (`<= 0` uses default level 3).
  * @param workers Background worker threads (`0` = single-threaded, clamped to `[0 .. 64]`).
  */

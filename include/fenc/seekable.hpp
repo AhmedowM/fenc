@@ -133,8 +133,11 @@ class SeekableContainer {
      * @brief Decrypts a single chunk @p chunk_index in O(1) using a caller-supplied random-access
      *        callback (e.g. `pread`/`SetFilePointerEx` or HTTP range requests), avoiding loading
      *        multi-GB `"FSK2"` containers into memory.
+     * @param key 256-bit symmetric key.
      * @param read_at Callback reading @p dst.size() bytes starting at byte offset @p offset.
      * @param ctx Opaque caller context forwarded to @p read_at.
+     * @param chunk_index Zero-based chunk index (`< chunk_count`).
+     * @param out_plain Destination buffer sized at least for this chunk's plaintext length.
      * @return Exact plaintext bytes written for @p chunk_index, or @ref Error::Auth on tamper.
      */
     [[nodiscard]] Result<std::size_t> decrypt_chunk_at(

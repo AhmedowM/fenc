@@ -92,6 +92,7 @@ class Engine {
      * @brief Computes the exact upper-bound ciphertext size for @p plain_len bytes.
      * @param plain_len Plaintext byte count.
      * @param chunk_size Plaintext record size in bytes (`[MinChunkSize .. MaxChunkSize]`).
+     * @param key_mode Key mode (`Password`, `Raw256`, or `HybridXWing`).
      * @return Total ciphertext size including headers, record lengths, AEAD tags, and trailer,
      *         or @ref Error::Format on invalid @p chunk_size or arithmetic overflow.
      */

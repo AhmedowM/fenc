@@ -210,7 +210,7 @@ ctest --preset dev --output-on-failure</code></pre>
   .hero-subtitle {
     margin: 0 0 1.4rem;
     font-size: 1.05rem;
-    line-height: 1.65;
+    line-height: 1.75;
     color: var(--fenc-text-secondary);
     max-width: 58ch;
   }
@@ -275,8 +275,15 @@ ctest --preset dev --output-on-failure</code></pre>
     background: var(--fenc-surface-elevated);
     text-decoration: none;
   }
-  .btn-ghost { color: var(--fenc-text-secondary); }
-  .btn-ghost:hover { color: var(--fenc-accent); text-decoration: none; }
+  .btn-ghost {
+    border: 1px solid var(--fenc-border);
+    color: var(--fenc-text-secondary);
+  }
+  .btn-ghost:hover {
+    border-color: var(--fenc-accent-border);
+    color: var(--fenc-accent);
+    text-decoration: none;
+  }
 
   .landing-section { padding: clamp(2rem, 4.5vw, 3.5rem) 0; }
   .landing-section-last { padding-bottom: clamp(3.5rem, 6vw, 5rem); }
@@ -327,7 +334,7 @@ ctest --preset dev --output-on-failure</code></pre>
     letter-spacing: -0.02em;
     color: var(--fenc-text);
   }
-  .tool-banner p { margin: 0; color: var(--fenc-text-secondary); font-size: 0.95rem; }
+  .tool-banner p { margin: 0; color: var(--fenc-text-secondary); font-size: 0.95rem; line-height: 1.75; }
 
   .section-heading {
     margin: 0 0 0.5rem;

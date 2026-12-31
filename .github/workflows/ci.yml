@@ -377,18 +377,82 @@ jobs:
           node bindings/wasm/test_webcrypto.mjs
 
   amalgamation:
-    name: Amalgamation (lite + full syntax check)
+    name: Amalgamation (lite + full downstream tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y curl make perl libzstd-dev
+      - name: Cache OpenSSL ${{ env.OPENSSL_VERSION }}
+        id: cache-openssl
+        uses: actions/cache@v6
+        with:
+          path: /opt/openssl-3.5
+          key: openssl-${{ env.OPENSSL_VERSION }}-minimal2-linux-x86_64
+      - name: Build OpenSSL ${{ env.OPENSSL_VERSION }}
+        if: steps.cache-openssl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "${OPENSSL_URL}" -o openssl.tar.gz
+          echo "${OPENSSL_SHA256}  openssl.tar.gz" | sha256sum -c -
+          tar -xzf openssl.tar.gz
+          cd "openssl-${OPENSSL_VERSION}"
+          ./Configure --prefix=/opt/openssl-3.5 --libdir=lib \
+            no-tests no-docs no-apps no-ssl no-tls no-dtls no-quic \
+            no-http no-cmp no-cms no-ocsp no-ts no-srp no-psk no-ct \
+            no-deprecated no-legacy no-comp no-zlib no-dso no-engine \
+            no-bf no-camellia no-cast no-des no-idea no-md2 no-md4 no-mdc2 \
+            no-rc2 no-rc4 no-rc5 no-rmd160 no-seed no-sm2 no-sm3 no-sm4 \
+            no-whirlpool no-aria no-gost no-dsa no-dh no-scrypt no-siphash \
+            no-ec no-chacha no-poly1305 no-cmac no-ocb no-siv \
+            no-ui-console no-srtp no-rfc3779
+          make -j"$(nproc)"
+          sudo make install_sw
+          rm -rf "openssl-${OPENSSL_VERSION}" openssl.tar.gz
+      - name: Cache libsodium ${{ env.LIBSODIUM_VERSION }}
+        id: cache-sodium
+        uses: actions/cache@v6
+        with:
+          path: /opt/libsodium-${{ env.LIBSODIUM_VERSION }}
+          key: libsodium-${{ env.LIBSODIUM_VERSION }}-linux-x86_64
+      - name: Build libsodium ${{ env.LIBSODIUM_VERSION }}
+        if: steps.cache-sodium.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
+          echo "${LIBSODIUM_SHA256}  libsodium.tar.gz" | sha256sum -c -
+          tar -xzf libsodium.tar.gz
+          cd "libsodium-${LIBSODIUM_VERSION}"
+          ./configure --prefix=/opt/libsodium-${{ env.LIBSODIUM_VERSION }} --disable-soname-versions
+          make -j"$(nproc)"
+          sudo make install
+          rm -rf "libsodium-${LIBSODIUM_VERSION}" libsodium.tar.gz
       - name: Generate amalgamation
         run: python3 tools/amalgamate.py --out build/amalgamated
-      - name: Compile lite amalgamation (zero external deps)
+      - name: Build & run lite downstream test (zero external deps)
         run: |
           g++ -std=c++23 -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Werror \
-            -c build/amalgamated/fenc.cpp -I build/amalgamated -o build/amalgamated/fenc_lite.o
+            -I build/amalgamated \
+            build/amalgamated/fenc.cpp tests/test_amalgamation_downstream.cpp \
+            -o build/amalgamated/test_amalg_lite
+          ./build/amalgamated/test_amalg_lite
+      - name: Build & run full downstream test (sodium + OpenSSL + zstd + C ABI + all layers)
+        env:
+          LD_LIBRARY_PATH: /opt/openssl-3.5/lib:/opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib
+        run: |
+          g++ -std=c++23 -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Werror \
+            -DFENC_WITH_SODIUM -DFENC_BUILD_C_API -DFENC_BUILD_FS \
+            -DFENC_BUILD_ARCHIVE -DFENC_BUILD_ENVELOPE -DFENC_WITH_OPENSSL \
+            -DFENC_WITH_ZSTD -DFENC_BUILD_ECC -DFENC_BUILD_SEEKABLE -DFENC_BUILD_ASYNC \
+            -I build/amalgamated \
+            -I /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/include \
+            -I /opt/openssl-3.5/include \
+            build/amalgamated/fenc.cpp tests/test_amalgamation_downstream.cpp \
+            -L /opt/libsodium-${{ env.LIBSODIUM_VERSION }}/lib \
+            -L /opt/openssl-3.5/lib \
+            -lsodium -lcrypto -lzstd -pthread \
+            -o build/amalgamated/test_amalg_full
+          ./build/amalgamated/test_amalg_full
 
   format:
     name: Formatting (clang-format)

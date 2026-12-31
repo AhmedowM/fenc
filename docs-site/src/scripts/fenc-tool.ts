@@ -239,12 +239,44 @@ export async function runEncrypt(params: {
       secretBytes = parseKeyMaterial(params.secretText, 32, '256-bit key');
     }
 
-    const output = ctx.encryptWithMode(params.plaintext, mode, secretBytes, {
-      aeadId: FENC_AEAD_XCHACHA20_POLY1305,
-      memKib: params.keyMode === 'password' ? params.argon2MemKib || 65536 : 0,
-      iterations: params.keyMode === 'password' ? 3 : 0,
-      parallelism: params.keyMode === 'password' ? 1 : 0,
-    });
+    let output: Uint8Array;
+    if (mode === FENC_KEY_RAW_256 && params.plaintext.length >= 4 * 1024 * 1024) {
+      // Stream large Raw-256 payloads in 1 MiB slices via EncryptSession
+      const sess = ctx.createEncryptSession(secretBytes, FENC_AEAD_XCHACHA20_POLY1305, 0);
+      const chunks: Uint8Array[] = [];
+      let totalOut = 0;
+      const sliceSize = 1024 * 1024;
+      try {
+        for (let off = 0; off < params.plaintext.length; off += sliceSize) {
+          const slice = params.plaintext.subarray(off, Math.min(off + sliceSize, params.plaintext.length));
+          const res = sess.update(slice, slice.length + 65536);
+          if (res.output.length > 0) {
+            chunks.push(res.output);
+            totalOut += res.output.length;
+          }
+        }
+        const fin = sess.finish(131072);
+        if (fin.output.length > 0) {
+          chunks.push(fin.output);
+          totalOut += fin.output.length;
+        }
+      } finally {
+        sess.dispose();
+      }
+      output = new Uint8Array(totalOut);
+      let pos = 0;
+      for (const c of chunks) {
+        output.set(c, pos);
+        pos += c.length;
+      }
+    } else {
+      output = ctx.encryptWithMode(params.plaintext, mode, secretBytes, {
+        aeadId: FENC_AEAD_XCHACHA20_POLY1305,
+        memKib: params.keyMode === 'password' ? params.argon2MemKib || 65536 : 0,
+        iterations: params.keyMode === 'password' ? 3 : 0,
+        parallelism: params.keyMode === 'password' ? 1 : 0,
+      });
+    }
     const elapsedMs = performance.now() - t0;
     const textOutput = params.armorText
       ? params.textEncoding === 'base64'

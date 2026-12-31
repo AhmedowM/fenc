@@ -179,6 +179,7 @@ button {
 .docs-prose ol {
   max-width: var(--prose-max);
   color: var(--fenc-text-secondary);
+  line-height: 1.72;
 }
 
 .docs-prose li + li {
@@ -217,12 +218,13 @@ pre {
 }
 
 :not(pre) > code {
-  padding: 0.12em 0.38em;
+  padding: 0.08em 0.34em;
   background: var(--fenc-accent-soft);
   color: var(--fenc-text);
   border: 1px solid var(--fenc-border);
   border-radius: var(--radius-sm);
-  font-size: 0.875em;
+  font-size: 0.85em;
+  white-space: nowrap;
 }
 
 .code-block-wrap {

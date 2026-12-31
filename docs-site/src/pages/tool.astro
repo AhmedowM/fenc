@@ -68,8 +68,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
         <div class="field-group">
           <label for="engine-select">Crypto Engine &amp; Wire Format</label>
           <select id="engine-select" class="tool-select">
-            <option value="webcrypto-fsk2">WebCrypto · FSK2 (AES-256-GCM, zero-dependency, CLI interoperable)</option>
-            <option value="wasm-fenc">fenc WASM · FENC Stream (XChaCha20-Poly1305 · Argon2id · X-Wing PQ)</option>
+            <option value="webcrypto-fsk2">WebCrypto · FSK2 (AES-256-GCM)</option>
+            <option value="wasm-fenc">fenc WASM · FENC Stream (XChaCha20 · Argon2id · X-Wing)</option>
           </select>
           <p class="field-hint" id="engine-hint">
             Uses hardware-accelerated <code>crypto.subtle</code> AES-256-GCM. Byte-for-byte compatible with <code>fenc seekable</code>.
@@ -89,7 +89,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
         <!-- Secret / Key Input -->
         <div class="field-group">
           <div class="field-label-row">
-            <label for="secret-input" id="secret-label">256-bit Key (Hex or Base64)</label>
+            <label for="secret-input" id="secret-label">256-bit Key</label>
             <div class="field-mini-actions">
               <button type="button" id="gen-key-btn" class="mini-btn">Generate Key</button>
               <button type="button" id="copy-key-btn" class="mini-btn">Copy</button>
@@ -99,8 +99,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
           <input
             id="secret-input"
             type="text"
-            class="tool-input mono"
-            placeholder="64 hex chars or 44-char Base64 (click Generate Key)"
+            class="tool-input mono key-input"
+            placeholder="64 hex chars or Base64"
             autocomplete="off"
             spellcheck="false"
           />
@@ -205,7 +205,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
               <label for="result-text" id="result-text-label">Output</label>
               <button type="button" id="copy-result-btn" class="mini-btn">Copy Output</button>
             </div>
-            <textarea id="result-text" class="tool-textarea mono" rows="10" readonly></textarea>
+            <textarea id="result-text" class="tool-textarea mono result-textarea" rows="9" wrap="off" readonly></textarea>
           </div>
 
           <div class="result-download-row">
@@ -227,7 +227,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style>
   .tool-shell {
-    max-width: 1180px;
+    max-width: 1240px;
     margin: 0 auto;
     padding: 0.5rem 0 3rem;
   }
@@ -260,7 +260,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 
   .tool-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
     gap: 1.5rem;
     align-items: start;
   }
@@ -365,7 +365,14 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
   .tool-textarea { resize: vertical; }
   .mono { font-family: var(--font-mono); font-size: 0.82rem; }
-  .field-hint { margin: 0; font-size: 0.8rem; color: var(--fenc-text-muted); }
+  .key-input { font-size: 0.76rem; }
+  .result-textarea {
+    font-size: 0.75rem;
+    line-height: 1.5;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .field-hint { margin: 0; font-size: 0.8rem; line-height: 1.72; color: var(--fenc-text-muted); }
 
   .xwing-box {
     padding: 0.9rem;
@@ -491,6 +498,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
   .cli-interop pre {
     max-width: 100%;
+    white-space: pre-wrap;
+    word-break: break-word;
     overflow-x: auto;
   }
   .cli-interop h3 { margin: 0 0 0.5rem; font-size: 0.9rem; }
@@ -618,18 +627,18 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 
     if (keyMode === 'password') {
       secretLabel.textContent = 'Passphrase (Argon2id)';
-      secretInput.placeholder = 'Enter a strong passphrase...';
+      secretInput.placeholder = 'Enter a strong passphrase';
       secretInput.type = toggleSecretBtn.textContent === 'Show' ? 'password' : 'text';
       genKeyBtn.hidden = true;
       secretHint.textContent = 'Derived locally with Argon2id; never sent over the network.';
     } else if (keyMode === 'xwing') {
-      secretLabel.textContent = action === 'encrypt' ? 'Recipient X-Wing Public Key (1,216 B Base64)' : 'Your X-Wing Secret Key (32 B Base64)';
-      secretInput.placeholder = action === 'encrypt' ? 'Paste recipient X-Wing public key...' : 'Paste your 32-byte X-Wing secret seed...';
+      secretLabel.textContent = action === 'encrypt' ? 'X-Wing Public Key' : 'X-Wing Secret Key';
+      secretInput.placeholder = action === 'encrypt' ? 'Recipient public key (1,216 B Base64)' : 'Your secret seed (32 B Base64)';
       genKeyBtn.hidden = true;
       secretHint.textContent = 'Hybrid post-quantum ML-KEM-768 + X25519 key encapsulation.';
     } else {
-      secretLabel.textContent = '256-bit Key (64 Hex chars or Base64)';
-      secretInput.placeholder = '64 hex chars or 44-char Base64 (click Generate Key)';
+      secretLabel.textContent = '256-bit Key';
+      secretInput.placeholder = '64 hex chars or Base64';
       genKeyBtn.hidden = false;
       secretHint.textContent = '32-byte symmetric key wiped from memory after each operation.';
     }

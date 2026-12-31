@@ -67,7 +67,7 @@ class SecretBuffer {
      * @brief Allocates a zero-initialized @ref SecretBuffer of @p size bytes.
      * @param size Number of bytes to allocate (`0` returns an empty buffer with no allocation).
      * @param alloc Allocator callbacks to use for allocation and release.
-     * @param zero_fn Optional backend wipe callback (defaults to @ref fallback_secure_zero).
+     * @param zero_fn Optional backend wipe callback (defaults to `fallback_secure_zero`).
      * @return Allocated @ref SecretBuffer, @ref Error::Usage if @p alloc is invalid,
      *         or @ref Error::NoMem if allocation fails.
      */

@@ -24,6 +24,7 @@ class FileEngine {
   public:
     /**
      * @brief Constructs a file engine referencing @p engine (must outlive this object).
+     * @param engine Streaming encryption engine reference (must outlive this object).
      * @param fsync When `true` (default), durably flushes temporary files (`FlushFileBuffers` /
      *              `fsync` + parent dir sync) before atomic publication. Setting `false` skips
      *              the flush syscall only; atomic no-replace publication and crypto are unchanged.

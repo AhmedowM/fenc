@@ -347,7 +347,10 @@ jobs:
           mkdir -p "stage/${PKG}" dist
           python3 tools/amalgamate.py --out "stage/${PKG}" --version "${VER}"
           g++ -std=c++23 -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic -Werror \
-            -c "stage/${PKG}/fenc.cpp" -I "stage/${PKG}" -o /tmp/fenc_amalg_lite.o
+            -I "stage/${PKG}" \
+            "stage/${PKG}/fenc.cpp" tests/test_amalgamation_downstream.cpp \
+            -o /tmp/test_amalg_lite
+          /tmp/test_amalg_lite
           cp LICENSE README.md "stage/${PKG}/"
           tar -C stage -czf "dist/${PKG}.tar.gz" "${PKG}"
       - uses: actions/upload-artifact@v7
@@ -409,3 +412,21 @@ jobs:
           body_path: release-notes.md
           generate_release_notes: false
           files: release-assets/*
+
+  trigger-docs-site:
+    name: Trigger Docs Site Rebuild
+    needs: publish
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Deploy docs to GitHub Pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run docs-site.yml \
+            --repo "${{ github.repository }}" \
+            --ref main \
+            -f release_tag="${{ github.ref_name }}"

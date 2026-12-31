@@ -28,8 +28,14 @@ if (compound) {
   if (compound.includes?.length > 0) headings.push({ depth: 2, slug: `${compound.id}-includes`, text: 'Includes' });
   if (compound.bases?.length > 0) headings.push({ depth: 2, slug: `${compound.id}-inheritance`, text: 'Inheritance' });
   headings.push({ depth: 2, slug: `${compound.id}-members`, text: 'Members' });
+  const seenNames = new Map<string, number>();
   for (const member of compound.members || []) {
-    headings.push({ depth: 3, slug: member.id || member.name, text: member.name || member.definition });
+    const baseName = member.name || member.definition;
+    const count = (seenNames.get(baseName) || 0) + 1;
+    seenNames.set(baseName, count);
+    const paramCount = member.parameters?.length ?? 0;
+    const label = count > 1 ? `${baseName} (${paramCount} params)` : baseName;
+    headings.push({ depth: 3, slug: member.id || member.name, text: label });
   }
 }
 ---
@@ -158,12 +164,27 @@ if (compound) {
     border: 1px solid var(--fenc-border);
     border-radius: var(--radius-md);
   }
-  .member h3 { margin-top: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .member h3 { margin: 0 0 0.75rem; font-size: 0.92rem; line-height: 1.5; }
+  .member h3 code {
+    display: block;
+    padding: 0.65rem 0.85rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--fenc-code-bg);
+    color: var(--fenc-code-text);
+    border: 1px solid var(--fenc-code-border);
+    border-radius: var(--radius-sm);
+  }
   .member p { color: var(--fenc-text-secondary); }
-  .member h4 { margin-bottom: 0.35rem; font-size: 0.86rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fenc-text-muted); }
-  .member dl { display: grid; grid-template-columns: minmax(8rem, 240px) 1fr; gap: 0.35rem 1rem; margin: 0.5rem 0 1rem; }
-  .member dt { font-weight: 600; overflow-wrap: anywhere; }
-  .member dd { margin: 0; color: var(--fenc-text-secondary); overflow-wrap: anywhere; }
+  .member h4 { margin-bottom: 0.45rem; font-size: 0.82rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fenc-text-muted); }
+  .member dl { display: grid; grid-template-columns: minmax(10rem, 260px) 1fr; gap: 0.65rem 1.25rem; margin: 0.5rem 0 1rem; align-items: baseline; }
+  .member dt { font-weight: 600; overflow-wrap: anywhere; line-height: 1.6; }
+  .member dt code { white-space: normal; overflow-wrap: anywhere; }
+  .member dd { margin: 0; color: var(--fenc-text-secondary); overflow-wrap: anywhere; line-height: 1.6; }
+  @media (max-width: 640px) {
+    .member dl { grid-template-columns: 1fr; gap: 0.25rem; }
+    .member dd { margin-bottom: 0.65rem; }
+  }
   .api-note {
     margin-top: 1rem;
     padding: 0.8rem 1rem;

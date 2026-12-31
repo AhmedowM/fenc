@@ -25,6 +25,11 @@ on:
     workflows: ["Release"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag (e.g. v0.28.2) to pin version metadata and release links"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -119,6 +124,7 @@ jobs:
         working-directory: ./docs-site
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FENC_PROJECT_VERSION: ${{ inputs.release_tag || '' }}
         run: npm run build
 
       - name: Upload Pages artifact

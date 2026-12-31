@@ -4,10 +4,10 @@
  *        (`FENC_BUILD_ASYNC=ON`).
  *
  * Strictly outside `fenc_core`. Provides:
- * - @ref fenc::async::ThreadPoolExecutor: reusable fixed-capacity worker pool implementing
+ * - @ref fenc::async::ThreadPoolExecutor — reusable fixed-capacity worker pool implementing
  *   @ref fenc::ExecutorPort (eliminating transient `std::thread` creation across
  *   `SeekableContainer`, `ReedSolomon`, and `Envelope`).
- * - @ref fenc::async::AsyncHandle: `-fno-exceptions`-safe completion handle with optional
+ * - @ref fenc::async::AsyncHandle — `-fno-exceptions`-safe completion handle with optional
  *   completion callback for offloading blocking operations (Argon2id, SLH-DSA, buffer/file
  *   encryption) off UI or event-loop threads.
  */
@@ -56,8 +56,8 @@ class ThreadPoolExecutor {
     ~ThreadPoolExecutor() noexcept { shutdown(); }
 
     /**
-     * @brief Starts @p worker_count background worker threads (`0` = `hardware_concurrency()`,
-     *        clamped to `[1 .. MaxWorkers]`).
+     * @brief Starts @p worker_count background worker threads (0 selects hardware concurrency,
+     *        clamped to 1 through MaxWorkers).
      */
     [[nodiscard]] Status start(std::size_t worker_count = 0U) noexcept;
 

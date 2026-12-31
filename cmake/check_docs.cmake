@@ -12,7 +12,7 @@ if(DEFINED WARN_LOG AND EXISTS "${WARN_LOG}")
     file(READ "${WARN_LOG}" _warn_content)
     string(STRIP "${_warn_content}" _warn_trimmed)
     if(NOT _warn_trimmed STREQUAL "")
-        message(WARNING "Doxygen reported warnings:\n${_warn_trimmed}")
+        message(FATAL_ERROR "Doxygen reported warnings:\n${_warn_trimmed}")
     endif()
 endif()
 
