@@ -42,6 +42,14 @@ Immediately followed by the **24-byte `secretstream` header**. Both headers toge
 - Final record carries `TAG_FINAL`; any trailing bytes after `TAG_FINAL` fail with `Error::Format`.
 - Stream integrity ends with a 32-byte `BLAKE2b-256` digest + 8-byte `u64` LE total plaintext length trailer.
 
+### 2.3 Unified Signature Format (`"FSIG"` v1)
+All post-quantum signature algorithms (`ML-DSA-{44,65,87}`, `SLH-DSA-SHA2-{128f,128s}`) and both detached/embedded modes share a single `"FSIG"` (`0x46 0x53 0x49 0x47`) magic:
+- **Detached (`mode = 0x00`, 7-byte header):** `magic(4) | version(1) | sig_id(1) | mode(1) | raw_sig`
+- **Embedded (`mode = 0x01`, 15-byte header):** `magic(4) | version(1) | sig_id(1) | mode(1) | payload_len(u64 LE) | payload | raw_sig`
+- Detached and embedded modes use distinct pre-hash domain strings to prevent cross-mode replay.
+
+Total wire-format magics across `fenc`: **`"FENC"`** (streaming AEAD), **`"FSK2"`** (seekable/parallel AEAD), **`"FENV"`** (multi-recipient `X-Wing` envelope), **`"FARC"`** (Entry-Stream archive), and **`"FSIG"`** (unified PQ signatures).
+
 ## 3. Platform Tiers
 - **Tier 1 (first-class):** Linux, macOS 12+, Windows 10+ x64 (MSVC), FreeBSD 15+.
 - **Tier 2 (first-class):** Android API 26+, iOS 13+ (library only).

@@ -1,6 +1,6 @@
 {
   "name": "@fenc/wasm",
-  "version": "0.25.1",
+  "version": "0.26.0",
   "type": "module",
   "main": "./index.mjs",
   "types": "./fenc.d.ts",

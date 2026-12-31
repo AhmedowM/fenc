@@ -57,7 +57,8 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
     const std::size_t sk_sz = fenc::sign::secret_key_bytes(alg);
     const std::size_t sig_sz = fenc::sign::signature_bytes(alg);
     const std::size_t det_sz = fenc::sign::detached_sig_bytes(alg);
-    check(pk_sz > 0U && sk_sz > 0U && sig_sz > 0U && det_sz == 5U + sig_sz);
+    check(pk_sz > 0U && sk_sz > 0U && sig_sz > 0U &&
+          det_sz == fenc::sign::DetachedHeaderBytes + sig_sz);
 
     std::vector<std::uint8_t> pk(pk_sz);
     auto sk = fenc::SecretBuffer::create(sk_sz, alloc);
@@ -114,7 +115,7 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
         check(!st.has_value() && st.error() == fenc::Error::Format);
     }
 
-    // Embedded "FSGE" wrap & verify (pinned algorithm).
+    // Embedded "FSIG" (mode=1) wrap & verify (pinned algorithm).
     VecReader r_w{payload};
     VecWriter wrapped{};
     check(signer.wrap(sk->span(), payload.size(), r_w, wrapped).has_value());
@@ -152,6 +153,21 @@ void test_algorithm_round_trip(fenc::SignatureId alg) noexcept {
         VecWriter out{};
         auto st = other_signer.unwrap(other_pk, r_s, out);
         check(!st.has_value() && st.error() == fenc::Error::Unsupported);
+    }
+
+    // Mode-confusion check: detached passed to unwrap and embedded passed to verify must fail
+    // Format.
+    {
+        VecReader r_s{sig_out.data};
+        VecWriter out{};
+        auto st = signer.unwrap(pk, r_s, out);
+        check(!st.has_value() && st.error() == fenc::Error::Format);
+    }
+    {
+        VecReader r_data{payload};
+        VecReader r_s{wrapped.data};
+        auto st = signer.verify(pk, r_data, r_s);
+        check(!st.has_value() && st.error() == fenc::Error::Format);
     }
 
     // Empty (0-byte) payload detached + embedded.
@@ -242,8 +258,8 @@ void test_verify_embedded() noexcept {
     }
     const fenc::sign::Signer signer{fenc::SignatureId::MlDsa44, *engine};
     std::vector<std::uint8_t> pk(fenc::sign::public_key_bytes(fenc::SignatureId::MlDsa44));
-    auto sk = fenc::SecretBuffer::create(
-        fenc::sign::secret_key_bytes(fenc::SignatureId::MlDsa44), engine->allocator());
+    auto sk = fenc::SecretBuffer::create(fenc::sign::secret_key_bytes(fenc::SignatureId::MlDsa44),
+                                         engine->allocator());
     check(sk.has_value());
     check(signer.generate_keypair(pk, sk->span()).has_value());
 

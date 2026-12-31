@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-31
+
+### Changed
+- **Unified signature wire format (`10 → 5` magics, breaking pre-1.0 format change):** Collapsed `"FM44"`, `"FM87"`, `"FSLH"`, `"FSLS"`, and `"FSGE"` into a single `"FSIG"` v1 magic (`include/fenc/sign.hpp`, `src/sign_openssl/sign_openssl.cpp`, `docs/SPEC.md`) with explicit `sig_id` and `SigMode` (`Detached = 0`, 7-byte header; `Embedded = 1`, 15-byte header with `payload_len`). Removed the 5 legacy magic constants without read-compat churn. Total wire-format magics across `fenc`: `"FENC"`, `"FSK2"`, `"FENV"`, `"FARC"`, `"FSIG"`.
+- **Tests (`tests/test_sign.cpp`, `tests/test_seekable.cpp`):** Added cross-mode confusion checks (`Detached` rejected by `unwrap()`, `Embedded` rejected by `verify()`). Fixed GCC 13 `-Werror=null-dereference` on arm64 and missing `<algorithm>` include in `test_seekable.cpp`.
+- **CLI (`src/cli/main.cpp`):** Marked `embedded` `[[maybe_unused]]` when `FENC_CLI_HAS_SIGN` is disabled to fix Clang `-Werror,-Wunused-but-set-variable` in sanitizer/fuzz builds.
+
 ## [0.25.1] - 2026-12-30
 
 ### Added

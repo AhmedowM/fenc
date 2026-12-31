@@ -267,13 +267,13 @@ FENC_API fenc_error fenc_sign_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8
 FENC_API fenc_error fenc_verify_sig_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
                                            size_t pk_len, fenc_reader data, fenc_reader sig);
 
-/** @brief Wraps @p payload_len bytes in an embedded signed container (`"FSGE"` v1). */
+/** @brief Wraps @p payload_len bytes in an embedded signed container (`"FSIG"` v1 mode=1). */
 FENC_API fenc_error fenc_sign_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* sk,
                                               size_t sk_len, uint64_t payload_len,
                                               fenc_reader data, fenc_writer signed_out);
 
 /**
- * @brief Verifies an embedded signed container (`"FSGE"` v1) and streams payload bytes to
+ * @brief Verifies an embedded signed container (`"FSIG"` v1 mode=1) and streams payload bytes to
  *        @p payload_out.
  * @warning Payload bytes are streamed before the trailing signature is verified; callers MUST
  *          discard emitted bytes if this function returns an error.
@@ -282,7 +282,7 @@ FENC_API fenc_error fenc_unwrap_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, 
                                                 size_t pk_len, fenc_reader signed_stream,
                                                 fenc_writer payload_out);
 
-/** @brief Verifies an embedded signed container (`"FSGE"` v1) without emitting payload bytes. */
+/** @brief Verifies an embedded signed container (`"FSIG"` v1 mode=1) without emitting payload bytes. */
 FENC_API fenc_error fenc_verify_embedded_stream(fenc_ctx* ctx, fenc_sig_id alg, const uint8_t* pk,
                                                 size_t pk_len, fenc_reader signed_stream);
 

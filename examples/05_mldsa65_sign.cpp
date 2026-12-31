@@ -1,9 +1,9 @@
 /**
  * @file 05_mldsa65_sign.cpp
- * @brief Post-quantum FIPS 204 ML-DSA-65 detached and embedded ("FSGE") signatures.
+ * @brief Post-quantum FIPS 204 ML-DSA-65 detached and embedded ("FSIG") signatures.
  */
-#include <fenc/backend.hpp>
 #include <fenc.hpp>
+#include <fenc/backend.hpp>
 #include <fenc/sign.hpp>
 
 #include <array>
@@ -27,8 +27,8 @@ int main() {
     }
 
     constexpr std::string_view payload = "Authentic release artifact signed with ML-DSA-65";
-    const std::span<const std::uint8_t> data{
-        reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size()};
+    const std::span<const std::uint8_t> data{reinterpret_cast<const std::uint8_t*>(payload.data()),
+                                             payload.size()};
 
     // 1. Detached .sig file signing & verification.
     std::array<std::uint8_t, fenc::sign::MlDsa65DetachedSigBytes> sig{};
@@ -46,9 +46,9 @@ int main() {
         return 1;
     }
 
-    // 2. Single-file embedded signed container ("FSGE" v1) with pinned algorithm.
-    std::vector<std::uint8_t> signed_container(
-        fenc::sign::EmbeddedHeaderBytes + data.size() + fenc::sign::signature_bytes(alg));
+    // 2. Single-file embedded signed container ("FSIG" v1, mode=1) with pinned algorithm.
+    std::vector<std::uint8_t> signed_container(fenc::sign::EmbeddedHeaderBytes + data.size() +
+                                               fenc::sign::signature_bytes(alg));
     fenc::SpanReader wrap_in{data};
     fenc::SpanWriter wrap_out{signed_container};
     if (const auto st = signer.wrap(sk, data.size(), wrap_in, wrap_out); !st) {

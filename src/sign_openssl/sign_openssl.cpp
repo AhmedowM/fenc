@@ -35,7 +35,6 @@ using wire::read_exact;
 
 struct AlgSpec {
     const char* ossl_name = nullptr;
-    std::array<std::uint8_t, 4> magic{};
     std::span<const std::uint8_t> detached_domain{};
     std::span<const std::uint8_t> embedded_domain{};
     std::size_t digest_bytes = 0U;
@@ -127,50 +126,39 @@ struct CleanseGuard {
 };
 
 constexpr std::array<std::uint8_t, 16> MlDsaDetachedDomain = {
-    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '6', '5', '-', 'v', '1', '\0'
-};
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '6', '5', '-', 'v', '1', '\0'};
 constexpr std::array<std::uint8_t, 25> MlDsaEmbeddedDomain = {
     'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '6', '5', '-',
-    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
-};
-constexpr std::array<std::uint8_t, 20> SlhDsaDetachedDomain = {
-    'f', 'e', 'n', 'c', '-', 's', 'l', 'h', 'd', 's',
-    'a', '-', '1', '2', '8', 'f', '-', 'v', '1', '\0'
-};
+    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'};
+constexpr std::array<std::uint8_t, 20> SlhDsaDetachedDomain = {'f', 'e', 'n', 'c', '-', 's', 'l',
+                                                               'h', 'd', 's', 'a', '-', '1', '2',
+                                                               '8', 'f', '-', 'v', '1', '\0'};
 constexpr std::array<std::uint8_t, 29> SlhDsaEmbeddedDomain = {
     'f', 'e', 'n', 'c', '-', 's', 'l', 'h', 'd', 's', 'a', '-', '1', '2', '8',
-    'f', '-', 'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
-};
+    'f', '-', 'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'};
 
 constexpr std::array<std::uint8_t, 16> MlDsa44DetachedDomain = {
-    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '4', '4', '-', 'v', '1', '\0'
-};
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '4', '4', '-', 'v', '1', '\0'};
 constexpr std::array<std::uint8_t, 25> MlDsa44EmbeddedDomain = {
     'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '4', '4', '-',
-    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
-};
+    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'};
 constexpr std::array<std::uint8_t, 16> MlDsa87DetachedDomain = {
-    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '8', '7', '-', 'v', '1', '\0'
-};
+    'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '8', '7', '-', 'v', '1', '\0'};
 constexpr std::array<std::uint8_t, 25> MlDsa87EmbeddedDomain = {
     'f', 'e', 'n', 'c', '-', 'm', 'l', 'd', 's', 'a', '8', '7', '-',
-    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
-};
+    'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'};
 constexpr std::array<std::uint8_t, 20> SlhDsa128sDetachedDomain = {
     'f', 'e', 'n', 'c', '-', 's', 'l', 'h', 'd', 's',
-    'a', '-', '1', '2', '8', 's', '-', 'v', '1', '\0'
-};
+    'a', '-', '1', '2', '8', 's', '-', 'v', '1', '\0'};
 constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
     'f', 'e', 'n', 'c', '-', 's', 'l', 'h', 'd', 's', 'a', '-', '1', '2', '8',
-    's', '-', 'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'
-};
+    's', '-', 'e', 'm', 'b', 'e', 'd', 'd', 'e', 'd', '-', 'v', '1', '\0'};
 
 [[nodiscard]] Result<AlgSpec> lookup_alg(SignatureId alg) noexcept {
     switch (alg) {
     case SignatureId::MlDsa44:
         return AlgSpec{
             .ossl_name = "ML-DSA-44",
-            .magic = MlDsa44Magic,
             .detached_domain = MlDsa44DetachedDomain,
             .embedded_domain = MlDsa44EmbeddedDomain,
             .digest_bytes = 32U,
@@ -181,7 +169,6 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
     case SignatureId::MlDsa65:
         return AlgSpec{
             .ossl_name = "ML-DSA-65",
-            .magic = Magic,
             .detached_domain = MlDsaDetachedDomain,
             .embedded_domain = MlDsaEmbeddedDomain,
             .digest_bytes = 48U,
@@ -192,7 +179,6 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
     case SignatureId::MlDsa87:
         return AlgSpec{
             .ossl_name = "ML-DSA-87",
-            .magic = MlDsa87Magic,
             .detached_domain = MlDsa87DetachedDomain,
             .embedded_domain = MlDsa87EmbeddedDomain,
             .digest_bytes = 64U,
@@ -203,7 +189,6 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
     case SignatureId::SlhDsaSha2_128f:
         return AlgSpec{
             .ossl_name = "SLH-DSA-SHA2-128f",
-            .magic = SlhDsaMagic,
             .detached_domain = SlhDsaDetachedDomain,
             .embedded_domain = SlhDsaEmbeddedDomain,
             .digest_bytes = 32U,
@@ -214,7 +199,6 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
     case SignatureId::SlhDsaSha2_128s:
         return AlgSpec{
             .ossl_name = "SLH-DSA-SHA2-128s",
-            .magic = SlhDsa128sMagic,
             .detached_domain = SlhDsa128sDetachedDomain,
             .embedded_domain = SlhDsa128sEmbeddedDomain,
             .digest_bytes = 32U,
@@ -227,11 +211,8 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
     }
 }
 
-[[nodiscard]] Status hash_stream_with_domain(
-    std::span<const std::uint8_t> domain,
-    Reader& reader,
-    std::span<std::uint8_t> out_digest
-) noexcept {
+[[nodiscard]] Status hash_stream_with_domain(std::span<const std::uint8_t> domain, Reader& reader,
+                                             std::span<std::uint8_t> out_digest) noexcept {
     Blake2bHasher hasher;
     if (auto st = hasher.init(out_digest.size()); !st.has_value()) {
         return st;
@@ -260,18 +241,14 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
     return hasher.finalize(out_digest);
 }
 
-[[nodiscard]] Status sign_digest(
-    const AlgSpec& spec,
-    std::span<const std::uint8_t> sk,
-    std::span<const std::uint8_t> digest,
-    std::span<std::uint8_t> out_sig
-) noexcept {
+[[nodiscard]] Status sign_digest(const AlgSpec& spec, std::span<const std::uint8_t> sk,
+                                 std::span<const std::uint8_t> digest,
+                                 std::span<std::uint8_t> out_sig) noexcept {
     if (sk.size() != spec.sk_bytes || out_sig.size() != spec.sig_bytes) {
         return std::unexpected(Error::Usage);
     }
     UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
-        EVP_PKEY_new_raw_private_key_ex(nullptr, spec.ossl_name, nullptr, sk.data(), sk.size())
-    };
+        EVP_PKEY_new_raw_private_key_ex(nullptr, spec.ossl_name, nullptr, sk.data(), sk.size())};
     if (!pkey) {
         return std::unexpected(Error::Usage);
     }
@@ -284,26 +261,21 @@ constexpr std::array<std::uint8_t, 29> SlhDsa128sEmbeddedDomain = {
         return std::unexpected(Error::Internal);
     }
     std::size_t sig_len = out_sig.size();
-    if (EVP_DigestSign(md_ctx.get(), out_sig.data(), &sig_len, digest.data(), digest.size()) <=
-            0 ||
+    if (EVP_DigestSign(md_ctx.get(), out_sig.data(), &sig_len, digest.data(), digest.size()) <= 0 ||
         sig_len != spec.sig_bytes) {
         return std::unexpected(Error::Internal);
     }
     return {};
 }
 
-[[nodiscard]] Status verify_digest(
-    const AlgSpec& spec,
-    std::span<const std::uint8_t> pk,
-    std::span<const std::uint8_t> digest,
-    std::span<const std::uint8_t> sig
-) noexcept {
+[[nodiscard]] Status verify_digest(const AlgSpec& spec, std::span<const std::uint8_t> pk,
+                                   std::span<const std::uint8_t> digest,
+                                   std::span<const std::uint8_t> sig) noexcept {
     if (pk.size() != spec.pk_bytes || sig.size() != spec.sig_bytes) {
         return std::unexpected(Error::Usage);
     }
     UniquePtr<EVP_PKEY, PkeyDeleter> pkey{
-        EVP_PKEY_new_raw_public_key_ex(nullptr, spec.ossl_name, nullptr, pk.data(), pk.size())
-    };
+        EVP_PKEY_new_raw_public_key_ex(nullptr, spec.ossl_name, nullptr, pk.data(), pk.size())};
     if (!pkey) {
         return std::unexpected(Error::Usage);
     }
@@ -336,8 +308,7 @@ Status Signer::generate_keypair(std::span<std::uint8_t> out_pk,
     }
 
     UniquePtr<EVP_PKEY_CTX, PkeyCtxDeleter> ctx{
-        EVP_PKEY_CTX_new_from_name(nullptr, spec->ossl_name, nullptr)
-    };
+        EVP_PKEY_CTX_new_from_name(nullptr, spec->ossl_name, nullptr)};
     if (!ctx) {
         return std::unexpected(Error::Internal);
     }
@@ -363,11 +334,8 @@ Status Signer::generate_keypair(std::span<std::uint8_t> out_pk,
     return {};
 }
 
-Status Signer::sign(
-    std::span<const std::uint8_t> sk,
-    Reader& reader,
-    Writer& sig_writer
-) const noexcept {
+Status Signer::sign(std::span<const std::uint8_t> sk, Reader& reader,
+                    Writer& sig_writer) const noexcept {
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -379,30 +347,28 @@ Status Signer::sign(
 
     std::array<std::uint8_t, MaxPrehashDigestBytes> digest_buf{};
     auto digest = std::span<std::uint8_t>{digest_buf.data(), spec->digest_bytes};
-    if (auto st = hash_stream_with_domain(spec->detached_domain, reader, digest);
-        !st.has_value()) {
+    if (auto st = hash_stream_with_domain(spec->detached_domain, reader, digest); !st.has_value()) {
         return st;
     }
 
-    auto out_buf = SecretBuffer::create(5U + spec->sig_bytes, alloc);
+    auto out_buf = SecretBuffer::create(DetachedHeaderBytes + spec->sig_bytes, alloc);
     if (!out_buf.has_value()) {
         return std::unexpected(out_buf.error());
     }
     auto out = out_buf->span();
-    std::copy(spec->magic.begin(), spec->magic.end(), out.begin());
+    std::copy(Magic.begin(), Magic.end(), out.begin());
     out[4] = FormatVersion;
-    if (auto st = sign_digest(*spec, sk, digest, out.subspan(5U, spec->sig_bytes));
+    out[5] = static_cast<std::uint8_t>(alg_);
+    out[6] = static_cast<std::uint8_t>(SigMode::Detached);
+    if (auto st = sign_digest(*spec, sk, digest, out.subspan(DetachedHeaderBytes, spec->sig_bytes));
         !st.has_value()) {
         return st;
     }
     return sig_writer.write(out);
 }
 
-Status Signer::verify(
-    std::span<const std::uint8_t> pk,
-    Reader& data_reader,
-    Reader& sig_reader
-) const noexcept {
+Status Signer::verify(std::span<const std::uint8_t> pk, Reader& data_reader,
+                      Reader& sig_reader) const noexcept {
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -412,7 +378,7 @@ Status Signer::verify(
         return std::unexpected(Error::Usage);
     }
 
-    auto sig_file_buf = SecretBuffer::create(5U + spec->sig_bytes, alloc);
+    auto sig_file_buf = SecretBuffer::create(DetachedHeaderBytes + spec->sig_bytes, alloc);
     if (!sig_file_buf.has_value()) {
         return std::unexpected(sig_file_buf.error());
     }
@@ -428,11 +394,14 @@ Status Signer::verify(
     if (*trailing != 0U) {
         return std::unexpected(Error::Format);
     }
-    if (!std::equal(spec->magic.begin(), spec->magic.end(), sig_file.begin())) {
+    if (!std::equal(Magic.begin(), Magic.end(), sig_file.begin())) {
         return std::unexpected(Error::Format);
     }
-    if (sig_file[4] != FormatVersion) {
+    if (sig_file[4] != FormatVersion || sig_file[5] != static_cast<std::uint8_t>(alg_)) {
         return std::unexpected(Error::Unsupported);
+    }
+    if (sig_file[6] != static_cast<std::uint8_t>(SigMode::Detached)) {
+        return std::unexpected(Error::Format);
     }
 
     std::array<std::uint8_t, MaxPrehashDigestBytes> digest_buf{};
@@ -441,15 +410,11 @@ Status Signer::verify(
         !st.has_value()) {
         return st;
     }
-    return verify_digest(*spec, pk, digest, sig_file.subspan(5U, spec->sig_bytes));
+    return verify_digest(*spec, pk, digest, sig_file.subspan(DetachedHeaderBytes, spec->sig_bytes));
 }
 
-Status Signer::wrap(
-    std::span<const std::uint8_t> sk,
-    std::uint64_t payload_len,
-    Reader& payload_reader,
-    Writer& out_writer
-) const noexcept {
+Status Signer::wrap(std::span<const std::uint8_t> sk, std::uint64_t payload_len,
+                    Reader& payload_reader, Writer& out_writer) const noexcept {
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -460,10 +425,11 @@ Status Signer::wrap(
     }
 
     std::array<std::uint8_t, EmbeddedHeaderBytes> hdr{};
-    std::copy(EmbeddedMagic.begin(), EmbeddedMagic.end(), hdr.begin());
+    std::copy(Magic.begin(), Magic.end(), hdr.begin());
     hdr[4] = FormatVersion;
     hdr[5] = static_cast<std::uint8_t>(alg_);
-    put_u64_le(std::span<std::uint8_t, 8>{hdr.data() + 6U, 8U}, payload_len);
+    hdr[6] = static_cast<std::uint8_t>(SigMode::Embedded);
+    put_u64_le(std::span<std::uint8_t, 8>{hdr.data() + 7U, 8U}, payload_len);
 
     Blake2bHasher hasher;
     if (auto st = hasher.init(spec->digest_bytes); !st.has_value()) {
@@ -518,11 +484,8 @@ Status Signer::wrap(
     return out_writer.write(sig_buf->span());
 }
 
-Status Signer::unwrap(
-    std::span<const std::uint8_t> pk,
-    Reader& signed_reader,
-    Writer& out_writer
-) const noexcept {
+Status Signer::unwrap(std::span<const std::uint8_t> pk, Reader& signed_reader,
+                      Writer& out_writer) const noexcept {
     const auto alloc = engine_.allocator();
     auto spec = lookup_alg(alg_);
     if (!spec.has_value()) {
@@ -536,14 +499,17 @@ Status Signer::unwrap(
     if (auto st = read_exact(signed_reader, hdr); !st.has_value()) {
         return st;
     }
-    if (!std::equal(EmbeddedMagic.begin(), EmbeddedMagic.end(), hdr.begin())) {
+    if (!std::equal(Magic.begin(), Magic.end(), hdr.begin())) {
         return std::unexpected(Error::Format);
     }
     if (hdr[4] != FormatVersion || hdr[5] != static_cast<std::uint8_t>(alg_)) {
         return std::unexpected(Error::Unsupported);
     }
+    if (hdr[6] != static_cast<std::uint8_t>(SigMode::Embedded)) {
+        return std::unexpected(Error::Format);
+    }
     const std::uint64_t payload_len =
-        get_u64_le(std::span<const std::uint8_t, 8>{hdr.data() + 6U, 8U});
+        get_u64_le(std::span<const std::uint8_t, 8>{hdr.data() + 7U, 8U});
 
     Blake2bHasher hasher;
     if (auto st = hasher.init(spec->digest_bytes); !st.has_value()) {
@@ -603,10 +569,8 @@ Status Signer::unwrap(
     return verify_digest(*spec, pk, digest, sig_buf->span());
 }
 
-Status Signer::verify_embedded(
-    std::span<const std::uint8_t> pk,
-    Reader& signed_reader
-) const noexcept {
+Status Signer::verify_embedded(std::span<const std::uint8_t> pk,
+                               Reader& signed_reader) const noexcept {
     class NullWriter final : public Writer {
       public:
         Status write(std::span<const std::uint8_t>) noexcept override { return {}; }

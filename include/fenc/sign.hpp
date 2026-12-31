@@ -22,59 +22,57 @@
 
 namespace fenc::sign {
 
-/** @brief Fixed magic bytes identifying a detached `ML-DSA-65` signature file (`"FSIG"`). */
+/** @brief Fixed magic bytes identifying a unified signature file or container (`"FSIG"`). */
 inline constexpr std::array<std::uint8_t, 4> Magic = {0x46, 0x53, 0x49, 0x47};
-
-/** @brief Fixed magic bytes identifying a detached `SLH-DSA-SHA2-128f` signature file (`"FSLH"`). */
-inline constexpr std::array<std::uint8_t, 4> SlhDsaMagic = {0x46, 0x53, 0x4C, 0x48};
-
-/** @brief Fixed magic bytes identifying a detached `SLH-DSA-SHA2-128s` signature file (`"FSLS"`). */
-inline constexpr std::array<std::uint8_t, 4> SlhDsa128sMagic = {0x46, 0x53, 0x4C, 0x53};
-
-/** @brief Fixed magic bytes identifying a detached `ML-DSA-44` signature file (`"FM44"`). */
-inline constexpr std::array<std::uint8_t, 4> MlDsa44Magic = {0x46, 0x4D, 0x34, 0x34};
-
-/** @brief Fixed magic bytes identifying a detached `ML-DSA-87` signature file (`"FM87"`). */
-inline constexpr std::array<std::uint8_t, 4> MlDsa87Magic = {0x46, 0x4D, 0x38, 0x37};
-
-/** @brief Fixed magic bytes identifying a single-file signed container (`"FSGE"`). */
-inline constexpr std::array<std::uint8_t, 4> EmbeddedMagic = {0x46, 0x53, 0x47, 0x45};
 
 /** @brief Signature wire-format version. */
 inline constexpr std::uint8_t FormatVersion = 1U;
 
-/** @brief Single-file signed container header length (`Magic(4)+Ver(1)+SigId(1)+Len(8)`). */
-inline constexpr std::size_t EmbeddedHeaderBytes = 14U;
+/** @brief Mode byte distinguishing detached signatures from embedded signed containers. */
+enum class SigMode : std::uint8_t {
+    Detached = 0U, ///< Separate signature file (`Magic(4)+Ver(1)+SigId(1)+Mode(1)+Sig`).
+    Embedded = 1U, ///< Single-file signed container
+                   ///< (`Magic(4)+Ver(1)+SigId(1)+Mode(1)+Len(8)+Payload+Sig`).
+};
+
+/** @brief Detached signature header length (`Magic(4)+Ver(1)+SigId(1)+Mode(1)`). */
+inline constexpr std::size_t DetachedHeaderBytes = 7U;
+
+/** @brief Single-file signed container header length (`Magic(4)+Ver(1)+SigId(1)+Mode(1)+Len(8)`).
+ */
+inline constexpr std::size_t EmbeddedHeaderBytes = 15U;
 
 /** @brief FIPS 204 `ML-DSA-65` byte lengths. */
 inline constexpr std::size_t MlDsa65PublicKeyBytes = 1952U;
 inline constexpr std::size_t MlDsa65SecretKeyBytes = 4032U;
 inline constexpr std::size_t MlDsa65SignatureBytes = 3309U;
-inline constexpr std::size_t MlDsa65DetachedSigBytes = 5U + MlDsa65SignatureBytes;
+inline constexpr std::size_t MlDsa65DetachedSigBytes = DetachedHeaderBytes + MlDsa65SignatureBytes;
 
 /** @brief FIPS 205 `SLH-DSA-SHA2-128f` byte lengths. */
 inline constexpr std::size_t SlhDsa128fPublicKeyBytes = 32U;
 inline constexpr std::size_t SlhDsa128fSecretKeyBytes = 64U;
 inline constexpr std::size_t SlhDsa128fSignatureBytes = 17088U;
-inline constexpr std::size_t SlhDsa128fDetachedSigBytes = 5U + SlhDsa128fSignatureBytes;
+inline constexpr std::size_t SlhDsa128fDetachedSigBytes =
+    DetachedHeaderBytes + SlhDsa128fSignatureBytes;
 
 /** @brief FIPS 204 `ML-DSA-44` byte lengths. */
 inline constexpr std::size_t MlDsa44PublicKeyBytes = 1312U;
 inline constexpr std::size_t MlDsa44SecretKeyBytes = 2560U;
 inline constexpr std::size_t MlDsa44SignatureBytes = 2420U;
-inline constexpr std::size_t MlDsa44DetachedSigBytes = 5U + MlDsa44SignatureBytes;
+inline constexpr std::size_t MlDsa44DetachedSigBytes = DetachedHeaderBytes + MlDsa44SignatureBytes;
 
 /** @brief FIPS 204 `ML-DSA-87` byte lengths. */
 inline constexpr std::size_t MlDsa87PublicKeyBytes = 2592U;
 inline constexpr std::size_t MlDsa87SecretKeyBytes = 4896U;
 inline constexpr std::size_t MlDsa87SignatureBytes = 4627U;
-inline constexpr std::size_t MlDsa87DetachedSigBytes = 5U + MlDsa87SignatureBytes;
+inline constexpr std::size_t MlDsa87DetachedSigBytes = DetachedHeaderBytes + MlDsa87SignatureBytes;
 
 /** @brief FIPS 205 `SLH-DSA-SHA2-128s` byte lengths. */
 inline constexpr std::size_t SlhDsa128sPublicKeyBytes = 32U;
 inline constexpr std::size_t SlhDsa128sSecretKeyBytes = 64U;
 inline constexpr std::size_t SlhDsa128sSignatureBytes = 7856U;
-inline constexpr std::size_t SlhDsa128sDetachedSigBytes = 5U + SlhDsa128sSignatureBytes;
+inline constexpr std::size_t SlhDsa128sDetachedSigBytes =
+    DetachedHeaderBytes + SlhDsa128sSignatureBytes;
 
 /** @brief `ML-DSA-65` public key and RAII auto-wiping secret key. */
 using MlDsa65PublicKey = std::array<std::uint8_t, MlDsa65PublicKeyBytes>;
@@ -141,7 +139,7 @@ using SlhDsa128fSecretKey = SecretArray<SlhDsa128fSecretKeyBytes>;
 /** @brief Returns the detached signature file length for @p alg, or `0` if unsupported. */
 [[nodiscard]] constexpr std::size_t detached_sig_bytes(SignatureId alg) noexcept {
     const std::size_t s = signature_bytes(alg);
-    return s == 0U ? 0U : 5U + s;
+    return s == 0U ? 0U : DetachedHeaderBytes + s;
 }
 
 /**
@@ -164,13 +162,14 @@ class Signer {
     [[nodiscard]] Status verify(std::span<const std::uint8_t> pk, Reader& data_reader,
                                 Reader& sig_reader) const noexcept;
 
-    /** @brief Wraps @p payload_len bytes in a single-file signed container (`"FSGE"` v1). */
+    /** @brief Wraps @p payload_len bytes in a single-file signed container (`"FSIG"` v1 embedded
+     * mode). */
     [[nodiscard]] Status wrap(std::span<const std::uint8_t> sk, std::uint64_t payload_len,
                               Reader& payload_reader, Writer& out_writer) const noexcept;
 
     /**
-     * @brief Verifies an embedded signed container (`"FSGE"` v1) against the pinned algorithm
-     *        and streams the authenticated payload to @p out_writer.
+     * @brief Verifies an embedded signed container (`"FSIG"` v1 embedded mode) against the pinned
+     *        algorithm and streams the authenticated payload to @p out_writer.
      * @warning Payload bytes are streamed to @p out_writer before the trailing signature is
      *          verified. Callers MUST use a transactional/atomic sink (e.g. temp file + rename)
      *          and discard all emitted bytes if this method returns an error.
@@ -179,7 +178,8 @@ class Signer {
                                 Writer& out_writer) const noexcept;
 
     /**
-     * @brief Verifies an embedded signed container (`"FSGE"` v1) without emitting payload bytes.
+     * @brief Verifies an embedded signed container (`"FSIG"` v1 embedded mode) without emitting
+     *        payload bytes.
      *
      * Use before streaming @ref unwrap on seekable sources so callers never process
      * unauthenticated payload bytes (mitigates streaming-before-verify hazards).
