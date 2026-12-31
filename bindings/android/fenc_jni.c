@@ -680,6 +680,178 @@ JNIEXPORT jbyteArray JNICALL Java_dev_fenc_Fenc_nativeSeekableDecrypt(JNIEnv* en
     return result;
 }
 
+JNIEXPORT jlong JNICALL Java_dev_fenc_Fenc_nativeEncryptSessionCreate(
+    JNIEnv* env, jclass clazz, jlong ctx_h, jbyteArray key_arr, jint aead_id, jint chunk_size) {
+    (void)clazz;
+    if (ctx_h == 0 || key_arr == NULL || chunk_size < 0 ||
+        (*env)->GetArrayLength(env, key_arr) != 32) {
+        return 0;
+    }
+    jbyte* key = (*env)->GetByteArrayElements(env, key_arr, NULL);
+    fenc_encrypt_session* s = NULL;
+    if (key != NULL) {
+        fenc_encrypt_opts opts = {0};
+        opts.key_mode = FENC_KEY_RAW_256;
+        opts.aead_id = (fenc_aead_id)aead_id;
+        opts.chunk_size = (uint32_t)chunk_size;
+        opts.secret = (const uint8_t*)key;
+        opts.secret_len = 32U;
+        (void)fenc_encrypt_session_create((fenc_ctx*)(uintptr_t)ctx_h, &opts, &s);
+        (*env)->ReleaseByteArrayElements(env, key_arr, key, JNI_ABORT);
+    }
+    return (jlong)(uintptr_t)s;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_dev_fenc_Fenc_nativeEncryptSessionUpdate(
+    JNIEnv* env, jclass clazz, jlong ctx_h, jlong sess_h, jbyteArray in_arr, jint out_cap,
+    jlongArray out_meta) {
+    (void)clazz;
+    if (ctx_h == 0 || sess_h == 0 || out_cap < 0 || out_meta == NULL ||
+        (*env)->GetArrayLength(env, out_meta) < 4) {
+        return NULL;
+    }
+    const jsize in_len = in_arr != NULL ? (*env)->GetArrayLength(env, in_arr) : 0;
+    jbyte* in_ptr =
+        (in_arr != NULL && in_len > 0) ? (*env)->GetByteArrayElements(env, in_arr, NULL) : NULL;
+    uint8_t* out = out_cap > 0 ? (uint8_t*)malloc((size_t)out_cap) : NULL;
+    fenc_session_progress prog = {0};
+    jbyteArray result = NULL;
+    if ((out_cap == 0 || out != NULL) &&
+        fenc_encrypt_session_update(
+            (fenc_ctx*)(uintptr_t)ctx_h, (fenc_encrypt_session*)(uintptr_t)sess_h,
+            (const uint8_t*)in_ptr, (size_t)in_len, out, (size_t)out_cap, &prog) == FENC_OK) {
+        const jlong meta[4] = {(jlong)prog.consumed, (jlong)prog.produced,
+                               (jlong)prog.needs_more_output, (jlong)prog.done};
+        (*env)->SetLongArrayRegion(env, out_meta, 0, 4, meta);
+        result = (*env)->NewByteArray(env, (jsize)prog.produced);
+        if (result != NULL && prog.produced > 0U) {
+            (*env)->SetByteArrayRegion(env, result, 0, (jsize)prog.produced, (const jbyte*)out);
+        }
+    }
+    if (out != NULL) {
+        fenc_memzero(out, (size_t)out_cap);
+        free(out);
+    }
+    if (in_ptr != NULL) {
+        (*env)->ReleaseByteArrayElements(env, in_arr, in_ptr, JNI_ABORT);
+    }
+    return result;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_dev_fenc_Fenc_nativeEncryptSessionFinish(
+    JNIEnv* env, jclass clazz, jlong ctx_h, jlong sess_h, jint out_cap, jlongArray out_meta) {
+    (void)clazz;
+    if (ctx_h == 0 || sess_h == 0 || out_cap < 0 || out_meta == NULL ||
+        (*env)->GetArrayLength(env, out_meta) < 4) {
+        return NULL;
+    }
+    uint8_t* out = out_cap > 0 ? (uint8_t*)malloc((size_t)out_cap) : NULL;
+    fenc_session_progress prog = {0};
+    jbyteArray result = NULL;
+    if ((out_cap == 0 || out != NULL) &&
+        fenc_encrypt_session_finish((fenc_ctx*)(uintptr_t)ctx_h,
+                                    (fenc_encrypt_session*)(uintptr_t)sess_h, out, (size_t)out_cap,
+                                    &prog) == FENC_OK) {
+        const jlong meta[4] = {(jlong)prog.consumed, (jlong)prog.produced,
+                               (jlong)prog.needs_more_output, (jlong)prog.done};
+        (*env)->SetLongArrayRegion(env, out_meta, 0, 4, meta);
+        result = (*env)->NewByteArray(env, (jsize)prog.produced);
+        if (result != NULL && prog.produced > 0U) {
+            (*env)->SetByteArrayRegion(env, result, 0, (jsize)prog.produced, (const jbyte*)out);
+        }
+    }
+    if (out != NULL) {
+        fenc_memzero(out, (size_t)out_cap);
+        free(out);
+    }
+    return result;
+}
+
+JNIEXPORT void JNICALL Java_dev_fenc_Fenc_nativeEncryptSessionDestroy(JNIEnv* env, jclass clazz,
+                                                                      jlong sess_h) {
+    (void)env;
+    (void)clazz;
+    if (sess_h != 0) {
+        fenc_encrypt_session_destroy((fenc_encrypt_session*)(uintptr_t)sess_h);
+    }
+}
+
+JNIEXPORT jlong JNICALL Java_dev_fenc_Fenc_nativeDecryptSessionCreate(JNIEnv* env, jclass clazz,
+                                                                      jlong ctx_h,
+                                                                      jbyteArray key_arr) {
+    (void)clazz;
+    if (ctx_h == 0 || key_arr == NULL || (*env)->GetArrayLength(env, key_arr) != 32) {
+        return 0;
+    }
+    jbyte* key = (*env)->GetByteArrayElements(env, key_arr, NULL);
+    fenc_decrypt_session* s = NULL;
+    if (key != NULL) {
+        fenc_decrypt_opts opts = {0};
+        opts.key_mode = FENC_KEY_RAW_256;
+        opts.secret = (const uint8_t*)key;
+        opts.secret_len = 32U;
+        (void)fenc_decrypt_session_create((fenc_ctx*)(uintptr_t)ctx_h, &opts, &s);
+        (*env)->ReleaseByteArrayElements(env, key_arr, key, JNI_ABORT);
+    }
+    return (jlong)(uintptr_t)s;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_dev_fenc_Fenc_nativeDecryptSessionUpdate(
+    JNIEnv* env, jclass clazz, jlong ctx_h, jlong sess_h, jbyteArray in_arr, jint out_cap,
+    jlongArray out_meta) {
+    (void)clazz;
+    if (ctx_h == 0 || sess_h == 0 || out_cap < 0 || out_meta == NULL ||
+        (*env)->GetArrayLength(env, out_meta) < 4) {
+        return NULL;
+    }
+    const jsize in_len = in_arr != NULL ? (*env)->GetArrayLength(env, in_arr) : 0;
+    jbyte* in_ptr =
+        (in_arr != NULL && in_len > 0) ? (*env)->GetByteArrayElements(env, in_arr, NULL) : NULL;
+    uint8_t* out = out_cap > 0 ? (uint8_t*)malloc((size_t)out_cap) : NULL;
+    fenc_session_progress prog = {0};
+    jbyteArray result = NULL;
+    if ((out_cap == 0 || out != NULL) &&
+        fenc_decrypt_session_update(
+            (fenc_ctx*)(uintptr_t)ctx_h, (fenc_decrypt_session*)(uintptr_t)sess_h,
+            (const uint8_t*)in_ptr, (size_t)in_len, out, (size_t)out_cap, &prog) == FENC_OK) {
+        const jlong meta[4] = {(jlong)prog.consumed, (jlong)prog.produced,
+                               (jlong)prog.needs_more_output, (jlong)prog.done};
+        (*env)->SetLongArrayRegion(env, out_meta, 0, 4, meta);
+        result = (*env)->NewByteArray(env, (jsize)prog.produced);
+        if (result != NULL && prog.produced > 0U) {
+            (*env)->SetByteArrayRegion(env, result, 0, (jsize)prog.produced, (const jbyte*)out);
+        }
+    }
+    if (out != NULL) {
+        fenc_memzero(out, (size_t)out_cap);
+        free(out);
+    }
+    if (in_ptr != NULL) {
+        (*env)->ReleaseByteArrayElements(env, in_arr, in_ptr, JNI_ABORT);
+    }
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_dev_fenc_Fenc_nativeDecryptSessionFinish(JNIEnv* env, jclass clazz,
+                                                                     jlong ctx_h, jlong sess_h) {
+    (void)env;
+    (void)clazz;
+    if (ctx_h == 0 || sess_h == 0) {
+        return (jint)FENC_E_USAGE;
+    }
+    return (jint)fenc_decrypt_session_finish((fenc_ctx*)(uintptr_t)ctx_h,
+                                             (fenc_decrypt_session*)(uintptr_t)sess_h);
+}
+
+JNIEXPORT void JNICALL Java_dev_fenc_Fenc_nativeDecryptSessionDestroy(JNIEnv* env, jclass clazz,
+                                                                      jlong sess_h) {
+    (void)env;
+    (void)clazz;
+    if (sess_h != 0) {
+        fenc_decrypt_session_destroy((fenc_decrypt_session*)(uintptr_t)sess_h);
+    }
+}
+
 JNIEXPORT jbyteArray JNICALL Java_dev_fenc_Fenc_nativeSeekableDecryptChunk(
     JNIEnv* env, jclass clazz, jlong handle, jbyteArray key_arr, jbyteArray cipher_arr,
     jlong chunk_index) {

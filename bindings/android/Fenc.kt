@@ -173,6 +173,89 @@ class Fenc : AutoCloseable {
             ?: error("fenc_seekable_decrypt_chunk failed")
     }
 
+    /** Result of a sans-I/O session `update` or `finish` step. */
+    data class SessionResult(
+        val output: ByteArray,
+        val consumed: Long,
+        val produced: Long,
+        val needsMoreOutput: Boolean,
+        val done: Boolean
+    )
+
+    /** Creates a sans-I/O incremental encryption session for a 32-byte raw key. */
+    fun createEncryptSession(
+        key32: ByteArray,
+        aeadId: Int = AEAD_XCHACHA20_POLY1305,
+        chunkSize: Int = 0
+    ): EncryptSession {
+        checkOpen()
+        val h = nativeEncryptSessionCreate(ctxHandle, key32, aeadId, chunkSize)
+        check(h != 0L) { "fenc_encrypt_session_create failed" }
+        return EncryptSession(ctxHandle, h)
+    }
+
+    /** Creates a sans-I/O incremental decryption session for a 32-byte raw key. */
+    fun createDecryptSession(key32: ByteArray): DecryptSession {
+        checkOpen()
+        val h = nativeDecryptSessionCreate(ctxHandle, key32)
+        check(h != 0L) { "fenc_decrypt_session_create failed" }
+        return DecryptSession(ctxHandle, h)
+    }
+
+    class EncryptSession internal constructor(
+        private val ctxHandle: Long,
+        private var handle: Long
+    ) : AutoCloseable {
+        fun update(input: ByteArray, outCap: Int = input.size + 1024): SessionResult {
+            check(handle != 0L) { "EncryptSession has been closed" }
+            val meta = LongArray(4)
+            val out = nativeEncryptSessionUpdate(ctxHandle, handle, input, outCap, meta)
+                ?: error("fenc_encrypt_session_update failed")
+            return SessionResult(out, meta[0], meta[1], meta[2] != 0L, meta[3] != 0L)
+        }
+
+        fun finish(outCap: Int = 1_048_576 + 1024): SessionResult {
+            check(handle != 0L) { "EncryptSession has been closed" }
+            val meta = LongArray(4)
+            val out = nativeEncryptSessionFinish(ctxHandle, handle, outCap, meta)
+                ?: error("fenc_encrypt_session_finish failed")
+            return SessionResult(out, meta[0], meta[1], meta[2] != 0L, meta[3] != 0L)
+        }
+
+        override fun close() {
+            if (handle != 0L) {
+                nativeEncryptSessionDestroy(handle)
+                handle = 0L
+            }
+        }
+    }
+
+    class DecryptSession internal constructor(
+        private val ctxHandle: Long,
+        private var handle: Long
+    ) : AutoCloseable {
+        fun update(input: ByteArray, outCap: Int = input.size + 1024): SessionResult {
+            check(handle != 0L) { "DecryptSession has been closed" }
+            val meta = LongArray(4)
+            val out = nativeDecryptSessionUpdate(ctxHandle, handle, input, outCap, meta)
+                ?: error("fenc_decrypt_session_update failed")
+            return SessionResult(out, meta[0], meta[1], meta[2] != 0L, meta[3] != 0L)
+        }
+
+        fun finish() {
+            check(handle != 0L) { "DecryptSession has been closed" }
+            val rc = nativeDecryptSessionFinish(ctxHandle, handle)
+            check(rc == 0) { "fenc_decrypt_session_finish failed with code $rc" }
+        }
+
+        override fun close() {
+            if (handle != 0L) {
+                nativeDecryptSessionDestroy(handle)
+                handle = 0L
+            }
+        }
+    }
+
     /** Creates a forward-secret symmetric hash ratchet bound to this context. */
     fun createRatchet(initialChainKey32: ByteArray): Ratchet {
         checkOpen()
@@ -253,5 +336,13 @@ class Fenc : AutoCloseable {
         @JvmStatic private external fun nativeSeekableEncrypt(ctx: Long, key: ByteArray, aeadId: Int, chunkSize: Int, plain: ByteArray, threads: Int): ByteArray?
         @JvmStatic private external fun nativeSeekableDecrypt(ctx: Long, key: ByteArray, cipher: ByteArray, threads: Int): ByteArray?
         @JvmStatic private external fun nativeSeekableDecryptChunk(ctx: Long, key: ByteArray, cipher: ByteArray, chunkIndex: Long): ByteArray?
+        @JvmStatic private external fun nativeEncryptSessionCreate(ctx: Long, key: ByteArray, aeadId: Int, chunkSize: Int): Long
+        @JvmStatic private external fun nativeEncryptSessionUpdate(ctx: Long, session: Long, input: ByteArray, outCap: Int, meta: LongArray): ByteArray?
+        @JvmStatic private external fun nativeEncryptSessionFinish(ctx: Long, session: Long, outCap: Int, meta: LongArray): ByteArray?
+        @JvmStatic private external fun nativeEncryptSessionDestroy(session: Long)
+        @JvmStatic private external fun nativeDecryptSessionCreate(ctx: Long, key: ByteArray): Long
+        @JvmStatic private external fun nativeDecryptSessionUpdate(ctx: Long, session: Long, input: ByteArray, outCap: Int, meta: LongArray): ByteArray?
+        @JvmStatic private external fun nativeDecryptSessionFinish(ctx: Long, session: Long): Int
+        @JvmStatic private external fun nativeDecryptSessionDestroy(session: Long)
     }
 }

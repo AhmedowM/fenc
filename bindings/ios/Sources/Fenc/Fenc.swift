@@ -602,6 +602,167 @@ public final class FencContext {
         out.count = written
         return out
     }
+
+    /// Creates a sans-I/O incremental encryption session for a 32-byte raw key.
+    public func createEncryptSession(
+        key: Data,
+        aead: FencAead = .xchacha20Poly1305,
+        chunkSize: UInt32 = 1_048_576
+    ) throws -> FencEncryptSession {
+        guard let raw else { throw FencError.usage }
+        guard key.count == 32 else { throw FencError.usage }
+        var sess: OpaquePointer?
+        let rc = key.withUnsafeBytes { kBuf in
+            var opts = fenc_encrypt_opts()
+            opts.key_mode = FENC_KEY_RAW_256
+            opts.aead_id = fenc_aead_id(rawValue: aead.rawValue)
+            opts.chunk_size = chunkSize
+            opts.secret = kBuf.bindMemory(to: UInt8.self).baseAddress
+            opts.secret_len = key.count
+            return fenc_encrypt_session_create(raw, &opts, &sess)
+        }
+        guard rc == FENC_OK, let created = sess else { throw FencError(rc) }
+        return FencEncryptSession(ctx: self, raw: created)
+    }
+
+    /// Creates a sans-I/O incremental decryption session for a 32-byte raw key.
+    public func createDecryptSession(key: Data) throws -> FencDecryptSession {
+        guard let raw else { throw FencError.usage }
+        guard key.count == 32 else { throw FencError.usage }
+        var sess: OpaquePointer?
+        let rc = key.withUnsafeBytes { kBuf in
+            var opts = fenc_decrypt_opts()
+            opts.key_mode = FENC_KEY_RAW_256
+            opts.secret = kBuf.bindMemory(to: UInt8.self).baseAddress
+            opts.secret_len = key.count
+            return fenc_decrypt_session_create(raw, &opts, &sess)
+        }
+        guard rc == FENC_OK, let created = sess else { throw FencError(rc) }
+        return FencDecryptSession(ctx: self, raw: created)
+    }
+}
+
+/// Progress snapshot returned by `FencEncryptSession` / `FencDecryptSession`.
+public struct FencSessionResult {
+    public let output: Data
+    public let consumed: Int
+    public let produced: Int
+    public let needsMoreOutput: Bool
+    public let done: Bool
+}
+
+/// Sans-I/O incremental encryption session bound to a `FencContext`.
+public final class FencEncryptSession {
+    private let ctx: FencContext
+    private var raw: OpaquePointer?
+
+    fileprivate init(ctx: FencContext, raw: OpaquePointer) {
+        self.ctx = ctx
+        self.raw = raw
+    }
+
+    deinit {
+        if let raw {
+            fenc_encrypt_session_destroy(raw)
+        }
+    }
+
+    public func update(_ input: Data, outCapacity: Int? = nil) throws -> FencSessionResult {
+        guard let raw else { throw FencError.usage }
+        let ctxRaw = try ctx.unsafeRawContext()
+        let cap = outCapacity ?? (input.count + 1024)
+        var out = Data(count: cap)
+        var prog = fenc_session_progress()
+        let rc = input.withUnsafeBytes { inBuf in
+            out.withUnsafeMutableBytes { outBuf in
+                fenc_encrypt_session_update(
+                    ctxRaw, raw,
+                    inBuf.bindMemory(to: UInt8.self).baseAddress, input.count,
+                    outBuf.bindMemory(to: UInt8.self).baseAddress, cap, &prog
+                )
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = prog.produced
+        return FencSessionResult(
+            output: out, consumed: prog.consumed, produced: prog.produced,
+            needsMoreOutput: prog.needs_more_output != 0, done: prog.done != 0
+        )
+    }
+
+    public func finish(outCapacity: Int = 1_048_576 + 1024) throws -> FencSessionResult {
+        guard let raw else { throw FencError.usage }
+        let ctxRaw = try ctx.unsafeRawContext()
+        var out = Data(count: outCapacity)
+        var prog = fenc_session_progress()
+        let rc = out.withUnsafeMutableBytes { outBuf in
+            fenc_encrypt_session_finish(
+                ctxRaw, raw, outBuf.bindMemory(to: UInt8.self).baseAddress, outCapacity, &prog
+            )
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = prog.produced
+        return FencSessionResult(
+            output: out, consumed: prog.consumed, produced: prog.produced,
+            needsMoreOutput: prog.needs_more_output != 0, done: prog.done != 0
+        )
+    }
+}
+
+/// Sans-I/O incremental decryption session bound to a `FencContext`.
+public final class FencDecryptSession {
+    private let ctx: FencContext
+    private var raw: OpaquePointer?
+
+    fileprivate init(ctx: FencContext, raw: OpaquePointer) {
+        self.ctx = ctx
+        self.raw = raw
+    }
+
+    deinit {
+        if let raw {
+            fenc_decrypt_session_destroy(raw)
+        }
+    }
+
+    public func update(_ input: Data, outCapacity: Int? = nil) throws -> FencSessionResult {
+        guard let raw else { throw FencError.usage }
+        let ctxRaw = try ctx.unsafeRawContext()
+        let cap = outCapacity ?? (input.count + 1024)
+        var out = Data(count: cap)
+        var prog = fenc_session_progress()
+        let rc = input.withUnsafeBytes { inBuf in
+            out.withUnsafeMutableBytes { outBuf in
+                fenc_decrypt_session_update(
+                    ctxRaw, raw,
+                    inBuf.bindMemory(to: UInt8.self).baseAddress, input.count,
+                    outBuf.bindMemory(to: UInt8.self).baseAddress, cap, &prog
+                )
+            }
+        }
+        guard rc == FENC_OK else {
+            out.withUnsafeMutableBytes { if let p = $0.baseAddress { fenc_memzero(p, $0.count) } }
+            throw FencError(rc)
+        }
+        out.count = prog.produced
+        return FencSessionResult(
+            output: out, consumed: prog.consumed, produced: prog.produced,
+            needsMoreOutput: prog.needs_more_output != 0, done: prog.done != 0
+        )
+    }
+
+    public func finish() throws {
+        guard let raw else { throw FencError.usage }
+        let ctxRaw = try ctx.unsafeRawContext()
+        let rc = fenc_decrypt_session_finish(ctxRaw, raw)
+        guard rc == FENC_OK else { throw FencError(rc) }
+    }
 }
 
 /// Forward-secret symmetric hash ratchet bound to a `FencContext`.

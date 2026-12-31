@@ -136,6 +136,28 @@ function makeMockModule() {
       HEAPU8.fill(Number(id & 0xFFn), outPtr, outPtr + 32);
       return FENC_OK;
     },
+    _fenc_encrypt_session_create: (_ctx, _opts, outPtr) => { HEAPU32[outPtr >> 2] = 0x2001; return FENC_OK; },
+    _fenc_encrypt_session_update(_ctx, _sess, inPtr, inLen, outPtr, _cap, progPtr) {
+      HEAPU8.set(HEAPU8.subarray(inPtr, inPtr + inLen), outPtr);
+      HEAPU32[(progPtr >> 2) + 0] = inLen;
+      HEAPU32[(progPtr >> 2) + 1] = inLen;
+      return FENC_OK;
+    },
+    _fenc_encrypt_session_finish(_ctx, _sess, _outPtr, _cap, progPtr) {
+      HEAPU32[(progPtr >> 2) + 3] = 1;
+      return FENC_OK;
+    },
+    _fenc_encrypt_session_destroy() {},
+    _fenc_decrypt_session_create: (_ctx, _opts, outPtr) => { HEAPU32[outPtr >> 2] = 0x2002; return FENC_OK; },
+    _fenc_decrypt_session_update(_ctx, _sess, inPtr, inLen, outPtr, _cap, progPtr) {
+      HEAPU8.set(HEAPU8.subarray(inPtr, inPtr + inLen), outPtr);
+      HEAPU32[(progPtr >> 2) + 0] = inLen;
+      HEAPU32[(progPtr >> 2) + 1] = inLen;
+      HEAPU32[(progPtr >> 2) + 3] = 1;
+      return FENC_OK;
+    },
+    _fenc_decrypt_session_finish: () => FENC_OK,
+    _fenc_decrypt_session_destroy() {},
     _liveCount: () => live.size,
   };
   return mod;
@@ -170,6 +192,19 @@ assert.deepEqual(ctx.armorDecode("TEST", arm), msg);
 const sub = ctx.deriveSubkey(key, msg, 7);
 assert.equal(sub.length, 32);
 assert.equal(sub[0], 7);
+
+const es = ctx.createEncryptSession(key, FENC_AEAD_XCHACHA20_POLY1305);
+const er = es.update(msg);
+assert.deepEqual(er.output, msg);
+assert.equal(es.finish(64).done, true);
+es.dispose();
+
+const ds = ctx.createDecryptSession(key);
+const dr = ds.update(er.output);
+assert.deepEqual(dr.output, msg);
+assert.equal(dr.done, true);
+ds.finish();
+ds.dispose();
 
 ctx.dispose();
 assert.equal(mod._liveCount(), 0, "leaked WASM heap allocations");

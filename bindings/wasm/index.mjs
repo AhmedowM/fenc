@@ -363,10 +363,201 @@ export class FencContext {
     }
   }
 
+  createEncryptSession(key32, aeadId = FENC_AEAD_XCHACHA20_POLY1305, chunkSize = 0) {
+    this.#assertOpen();
+    if (!(key32 instanceof Uint8Array) || key32.length !== 32) {
+      throw new Error("createEncryptSession: key32 must be a 32-byte Uint8Array");
+    }
+    const optsPtr = this.#mod._malloc(ENCRYPT_OPTS_BYTES);
+    const keyPtr = this.#mod._malloc(32);
+    const outPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.fill(0, optsPtr, optsPtr + ENCRYPT_OPTS_BYTES);
+      this.#mod.HEAPU8.set(key32, keyPtr);
+      const u32 = this.#mod.HEAPU32;
+      const base = optsPtr >> 2;
+      u32[base + 0] = FENC_KEY_RAW_256;
+      u32[base + 1] = aeadId;
+      u32[base + 3] = chunkSize;
+      u32[base + 8] = keyPtr;
+      u32[base + 9] = 32;
+      const rc = this.#mod._fenc_encrypt_session_create(this.#ctx, optsPtr, outPtr);
+      if (rc !== FENC_OK) throw this.#err("fenc_encrypt_session_create", rc);
+      return new EncryptSession(this.#mod, this.#ctx, u32[outPtr >> 2]);
+    } finally {
+      this.#mod._fenc_memzero(keyPtr, 32);
+      this.#mod._free(optsPtr);
+      this.#mod._free(keyPtr);
+      this.#mod._free(outPtr);
+    }
+  }
+
+  createDecryptSession(key32) {
+    this.#assertOpen();
+    if (!(key32 instanceof Uint8Array) || key32.length !== 32) {
+      throw new Error("createDecryptSession: key32 must be a 32-byte Uint8Array");
+    }
+    const optsPtr = this.#mod._malloc(DECRYPT_OPTS_BYTES);
+    const keyPtr = this.#mod._malloc(32);
+    const outPtr = this.#mod._malloc(4);
+    try {
+      this.#mod.HEAPU8.fill(0, optsPtr, optsPtr + DECRYPT_OPTS_BYTES);
+      this.#mod.HEAPU8.set(key32, keyPtr);
+      const u32 = this.#mod.HEAPU32;
+      const base = optsPtr >> 2;
+      u32[base + 0] = FENC_KEY_RAW_256;
+      u32[base + 2] = keyPtr;
+      u32[base + 3] = 32;
+      const rc = this.#mod._fenc_decrypt_session_create(this.#ctx, optsPtr, outPtr);
+      if (rc !== FENC_OK) throw this.#err("fenc_decrypt_session_create", rc);
+      return new DecryptSession(this.#mod, this.#ctx, u32[outPtr >> 2]);
+    } finally {
+      this.#mod._fenc_memzero(keyPtr, 32);
+      this.#mod._free(optsPtr);
+      this.#mod._free(keyPtr);
+      this.#mod._free(outPtr);
+    }
+  }
+
   dispose() {
     if (this.#ctx) {
       this.#mod._fenc_ctx_destroy(this.#ctx);
       this.#ctx = 0;
+    }
+  }
+}
+
+export class EncryptSession {
+  #mod;
+  #ctx;
+  #sess;
+
+  constructor(mod, ctx, sess) {
+    this.#mod = mod;
+    this.#ctx = ctx;
+    this.#sess = sess;
+  }
+
+  update(input, outCap = input.length + 1024) {
+    if (!this.#sess) throw new Error("EncryptSession has been disposed");
+    const inPtr = input.length > 0 ? this.#mod._malloc(input.length) : 0;
+    const outPtr = outCap > 0 ? this.#mod._malloc(outCap) : 0;
+    const progPtr = this.#mod._malloc(16);
+    try {
+      if (inPtr) this.#mod.HEAPU8.set(input, inPtr);
+      this.#mod.HEAPU8.fill(0, progPtr, progPtr + 16);
+      const rc = this.#mod._fenc_encrypt_session_update(
+        this.#ctx, this.#sess, inPtr, input.length, outPtr, outCap, progPtr
+      );
+      if (rc !== FENC_OK) {
+        throw new Error(`fenc_encrypt_session_update failed: ${this.#mod.UTF8ToString(this.#mod._fenc_strerror(rc))}`);
+      }
+      const u32 = this.#mod.HEAPU32;
+      const base = progPtr >> 2;
+      const consumed = u32[base + 0];
+      const produced = u32[base + 1];
+      const needsMoreOutput = u32[base + 2] !== 0;
+      const done = u32[base + 3] !== 0;
+      const output = outPtr ? this.#mod.HEAPU8.slice(outPtr, outPtr + produced) : new Uint8Array(0);
+      return { output, consumed, produced, needsMoreOutput, done };
+    } finally {
+      if (inPtr) this.#mod._fenc_memzero(inPtr, input.length);
+      if (outPtr) this.#mod._fenc_memzero(outPtr, outCap);
+      if (inPtr) this.#mod._free(inPtr);
+      if (outPtr) this.#mod._free(outPtr);
+      this.#mod._free(progPtr);
+    }
+  }
+
+  finish(outCap = 1048576 + 1024) {
+    if (!this.#sess) throw new Error("EncryptSession has been disposed");
+    const outPtr = outCap > 0 ? this.#mod._malloc(outCap) : 0;
+    const progPtr = this.#mod._malloc(16);
+    try {
+      this.#mod.HEAPU8.fill(0, progPtr, progPtr + 16);
+      const rc = this.#mod._fenc_encrypt_session_finish(
+        this.#ctx, this.#sess, outPtr, outCap, progPtr
+      );
+      if (rc !== FENC_OK) {
+        throw new Error(`fenc_encrypt_session_finish failed: ${this.#mod.UTF8ToString(this.#mod._fenc_strerror(rc))}`);
+      }
+      const u32 = this.#mod.HEAPU32;
+      const base = progPtr >> 2;
+      const consumed = u32[base + 0];
+      const produced = u32[base + 1];
+      const needsMoreOutput = u32[base + 2] !== 0;
+      const done = u32[base + 3] !== 0;
+      const output = outPtr ? this.#mod.HEAPU8.slice(outPtr, outPtr + produced) : new Uint8Array(0);
+      return { output, consumed, produced, needsMoreOutput, done };
+    } finally {
+      if (outPtr) this.#mod._fenc_memzero(outPtr, outCap);
+      if (outPtr) this.#mod._free(outPtr);
+      this.#mod._free(progPtr);
+    }
+  }
+
+  dispose() {
+    if (this.#sess) {
+      this.#mod._fenc_encrypt_session_destroy(this.#sess);
+      this.#sess = 0;
+    }
+  }
+}
+
+export class DecryptSession {
+  #mod;
+  #ctx;
+  #sess;
+
+  constructor(mod, ctx, sess) {
+    this.#mod = mod;
+    this.#ctx = ctx;
+    this.#sess = sess;
+  }
+
+  update(input, outCap = input.length + 1024) {
+    if (!this.#sess) throw new Error("DecryptSession has been disposed");
+    const inPtr = input.length > 0 ? this.#mod._malloc(input.length) : 0;
+    const outPtr = outCap > 0 ? this.#mod._malloc(outCap) : 0;
+    const progPtr = this.#mod._malloc(16);
+    try {
+      if (inPtr) this.#mod.HEAPU8.set(input, inPtr);
+      this.#mod.HEAPU8.fill(0, progPtr, progPtr + 16);
+      const rc = this.#mod._fenc_decrypt_session_update(
+        this.#ctx, this.#sess, inPtr, input.length, outPtr, outCap, progPtr
+      );
+      if (rc !== FENC_OK) {
+        throw new Error(`fenc_decrypt_session_update failed: ${this.#mod.UTF8ToString(this.#mod._fenc_strerror(rc))}`);
+      }
+      const u32 = this.#mod.HEAPU32;
+      const base = progPtr >> 2;
+      const consumed = u32[base + 0];
+      const produced = u32[base + 1];
+      const needsMoreOutput = u32[base + 2] !== 0;
+      const done = u32[base + 3] !== 0;
+      const output = outPtr ? this.#mod.HEAPU8.slice(outPtr, outPtr + produced) : new Uint8Array(0);
+      return { output, consumed, produced, needsMoreOutput, done };
+    } finally {
+      if (inPtr) this.#mod._fenc_memzero(inPtr, input.length);
+      if (outPtr) this.#mod._fenc_memzero(outPtr, outCap);
+      if (inPtr) this.#mod._free(inPtr);
+      if (outPtr) this.#mod._free(outPtr);
+      this.#mod._free(progPtr);
+    }
+  }
+
+  finish() {
+    if (!this.#sess) throw new Error("DecryptSession has been disposed");
+    const rc = this.#mod._fenc_decrypt_session_finish(this.#ctx, this.#sess);
+    if (rc !== FENC_OK) {
+      throw new Error(`fenc_decrypt_session_finish failed: ${this.#mod.UTF8ToString(this.#mod._fenc_strerror(rc))}`);
+    }
+  }
+
+  dispose() {
+    if (this.#sess) {
+      this.#mod._fenc_decrypt_session_destroy(this.#sess);
+      this.#sess = 0;
     }
   }
 }

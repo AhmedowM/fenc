@@ -62,6 +62,20 @@ export interface FencEmscriptenModule {
     ctx: number, ikmPtr: number, ikmLen: number, ctxPtr: number, ctxLen: number,
     id: bigint, outKey32Ptr: number
   ): number;
+  _fenc_encrypt_session_create(ctx: number, optsPtr: number, outSessPtr: number): number;
+  _fenc_encrypt_session_update(
+    ctx: number, sess: number, inPtr: number, inLen: number, outPtr: number, outCap: number, progPtr: number
+  ): number;
+  _fenc_encrypt_session_finish(
+    ctx: number, sess: number, outPtr: number, outCap: number, progPtr: number
+  ): number;
+  _fenc_encrypt_session_destroy(sess: number): void;
+  _fenc_decrypt_session_create(ctx: number, optsPtr: number, outSessPtr: number): number;
+  _fenc_decrypt_session_update(
+    ctx: number, sess: number, inPtr: number, inLen: number, outPtr: number, outCap: number, progPtr: number
+  ): number;
+  _fenc_decrypt_session_finish(ctx: number, sess: number): number;
+  _fenc_decrypt_session_destroy(sess: number): void;
   UTF8ToString(ptr: number): string;
   HEAPU8: Uint8Array;
   HEAPU32: Uint32Array;
@@ -91,5 +105,27 @@ export declare class FencContext {
   armorEncode(label: string, raw: Uint8Array): string;
   armorDecode(expectedLabel: string, armor: string): Uint8Array;
   deriveSubkey(ikm: Uint8Array, context: Uint8Array | null, id: number | bigint): Uint8Array;
+  createEncryptSession(key32: Uint8Array, aeadId?: number, chunkSize?: number): EncryptSession;
+  createDecryptSession(key32: Uint8Array): DecryptSession;
+  dispose(): void;
+}
+
+export interface SessionResult {
+  output: Uint8Array;
+  consumed: number;
+  produced: number;
+  needsMoreOutput: boolean;
+  done: boolean;
+}
+
+export declare class EncryptSession {
+  update(input: Uint8Array, outCap?: number): SessionResult;
+  finish(outCap?: number): SessionResult;
+  dispose(): void;
+}
+
+export declare class DecryptSession {
+  update(input: Uint8Array, outCap?: number): SessionResult;
+  finish(): void;
   dispose(): void;
 }
