@@ -1,0 +1,883 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<Layout
+  currentSection="tool"
+  currentPage="tool"
+  title="Web Encrypt / Decrypt Tool"
+  description="Encrypt and decrypt files or text 100% locally in your browser using fenc WebAssembly and WebCrypto with zero network uploads."
+  hideSidebar={true}
+>
+  <section class="tool-shell">
+    <div class="tool-head">
+      <div>
+        <h1>Local Encrypt / Decrypt Workbench</h1>
+        <p class="tool-lead">
+          Encrypt and decrypt files or text directly in your browser. Nothing is uploaded, logged, or stored remotely—every operation executes locally in WebAssembly or WebCrypto and wipes temporary key buffers on completion.
+        </p>
+      </div>
+      <div class="tool-status-badges" aria-live="polite">
+        <span class="trust-pill">
+          <span class="dot dot-ok" aria-hidden="true"></span>
+          100% Client-Side · Offline Capable
+        </span>
+        <span class="trust-pill" id="engine-status-pill">
+          <span class="dot dot-warn" id="engine-status-dot" aria-hidden="true"></span>
+          <span id="engine-status-text">Checking WASM engine…</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="tool-grid">
+      <!-- Left: Controls & Input -->
+      <div class="tool-panel">
+        <!-- Action + Engine row -->
+        <div class="control-row">
+          <fieldset class="seg-fieldset">
+            <legend>Operation</legend>
+            <div class="seg-group" role="radiogroup" aria-label="Operation">
+              <label class="seg-opt">
+                <input type="radio" name="tool-action" value="encrypt" checked />
+                <span>Encrypt</span>
+              </label>
+              <label class="seg-opt">
+                <input type="radio" name="tool-action" value="decrypt" />
+                <span>Decrypt</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="seg-fieldset">
+            <legend>Input Type</legend>
+            <div class="seg-group" role="radiogroup" aria-label="Input Type">
+              <label class="seg-opt">
+                <input type="radio" name="tool-input-type" value="file" checked />
+                <span>File</span>
+              </label>
+              <label class="seg-opt">
+                <input type="radio" name="tool-input-type" value="text" />
+                <span>Text</span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="field-group">
+          <label for="engine-select">Crypto Engine &amp; Wire Format</label>
+          <select id="engine-select" class="tool-select">
+            <option value="webcrypto-fsk2">WebCrypto · FSK2 (AES-256-GCM, zero-dependency, CLI interoperable)</option>
+            <option value="wasm-fenc">fenc WASM · FENC Stream (XChaCha20-Poly1305 · Argon2id · X-Wing PQ)</option>
+          </select>
+          <p class="field-hint" id="engine-hint">
+            Uses hardware-accelerated <code>crypto.subtle</code> AES-256-GCM. Byte-for-byte compatible with <code>fenc seekable</code>.
+          </p>
+        </div>
+
+        <!-- Key Mode (for WASM FENC) -->
+        <div class="field-group" id="key-mode-group" hidden>
+          <label for="key-mode-select">Key Mode</label>
+          <select id="key-mode-select" class="tool-select">
+            <option value="password">Password (Argon2id KDF)</option>
+            <option value="raw256">Raw 256-bit Key (32 bytes)</option>
+            <option value="xwing">Post-Quantum Hybrid X-Wing (ML-KEM-768 + X25519)</option>
+          </select>
+        </div>
+
+        <!-- Secret / Key Input -->
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="secret-input" id="secret-label">256-bit Key (Hex or Base64)</label>
+            <div class="field-mini-actions">
+              <button type="button" id="gen-key-btn" class="mini-btn">Generate Key</button>
+              <button type="button" id="copy-key-btn" class="mini-btn">Copy</button>
+              <button type="button" id="toggle-secret-btn" class="mini-btn">Hide</button>
+            </div>
+          </div>
+          <input
+            id="secret-input"
+            type="text"
+            class="tool-input mono"
+            placeholder="64 hex chars or 44-char Base64 (click Generate Key)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p class="field-hint" id="secret-hint">
+            Keep this key safe—without it, encrypted files cannot be recovered.
+          </p>
+        </div>
+
+        <!-- Argon2id memory cap (only in WASM Password mode) -->
+        <div class="field-group" id="argon2-group" hidden>
+          <label for="argon2-mem-select">Argon2id Memory Cost</label>
+          <select id="argon2-mem-select" class="tool-select">
+            <option value="65536" selected>64 MiB (Balanced · fast in browser)</option>
+            <option value="131072">128 MiB (Strong)</option>
+            <option value="262144">256 MiB (High · desktop parity)</option>
+          </select>
+        </div>
+
+        <!-- X-Wing Keypair helper (only in WASM X-Wing mode) -->
+        <div class="xwing-box" id="xwing-box" hidden>
+          <div class="xwing-head">
+            <strong>Post-Quantum X-Wing Keypair</strong>
+            <button type="button" id="gen-xwing-btn" class="mini-btn">Generate X-Wing Keypair</button>
+          </div>
+          <p class="field-hint">
+            Encrypt with the recipient's 1,216-byte public key; decrypt with the 32-byte secret seed.
+          </p>
+          <div id="xwing-output" class="xwing-output" hidden>
+            <label for="xwing-pk">Public Key (Base64 · share freely)</label>
+            <textarea id="xwing-pk" class="tool-textarea mono" rows="2" readonly></textarea>
+            <label for="xwing-sk">Secret Key (Base64 · keep private)</label>
+            <textarea id="xwing-sk" class="tool-textarea mono" rows="2" readonly></textarea>
+          </div>
+        </div>
+
+        <!-- File Input Zone -->
+        <div class="field-group" id="file-input-group">
+          <label for="file-input">File</label>
+          <div class="dropzone" id="file-dropzone">
+            <input id="file-input" type="file" class="dropzone-native" />
+            <p class="dropzone-title" id="dropzone-title">Drop a file here or click to browse</p>
+            <p class="dropzone-sub" id="dropzone-sub">Processed entirely in browser memory · zero network requests</p>
+          </div>
+        </div>
+
+        <!-- Text Input Zone -->
+        <div class="field-group" id="text-input-group" hidden>
+          <label for="text-input" id="text-input-label">Plaintext</label>
+          <textarea
+            id="text-input"
+            class="tool-textarea mono"
+            rows="6"
+            placeholder="Enter text to encrypt, or paste ASCII-armored / Base64 ciphertext to decrypt..."
+          ></textarea>
+        </div>
+
+        <!-- Detected Header Inspector -->
+        <div class="inspect-bar" id="inspect-bar" hidden>
+          <span class="inspect-tag" id="inspect-format">FSK2</span>
+          <span class="inspect-text" id="inspect-summary"></span>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="tool-actions">
+          <button type="button" id="run-btn" class="run-btn">
+            <span id="run-btn-label">Encrypt File</span>
+          </button>
+          <button type="button" id="wipe-btn" class="wipe-btn">Clear &amp; Wipe Secrets</button>
+        </div>
+      </div>
+
+      <!-- Right: Result & Verification -->
+      <div class="tool-panel result-panel">
+        <div class="result-head">
+          <h2>Output</h2>
+          <span class="result-timing tabular-nums" id="result-timing">Ready</span>
+        </div>
+
+        <div id="result-error" class="result-alert result-error" role="alert" hidden></div>
+
+        <div id="result-empty" class="result-empty">
+          <p>Select a file or enter text, configure your key or passphrase, and run an operation.</p>
+          <ul class="result-checklist">
+            <li><code>FSK2</code> WebCrypto output decrypts directly with <code>fenc seekable decrypt</code>.</li>
+            <li><code>FENC</code> WASM output decrypts directly with <code>fenc decrypt</code>.</li>
+            <li>Tampering with any header or ciphertext byte fails authentication immediately.</li>
+          </ul>
+        </div>
+
+        <div id="result-ready" class="result-ready" hidden>
+          <div class="result-stats" id="result-stats"></div>
+
+          <div id="result-text-wrap" hidden>
+            <div class="field-label-row">
+              <label for="result-text" id="result-text-label">Output</label>
+              <button type="button" id="copy-result-btn" class="mini-btn">Copy Output</button>
+            </div>
+            <textarea id="result-text" class="tool-textarea mono" rows="10" readonly></textarea>
+          </div>
+
+          <div class="result-download-row">
+            <a id="download-result-link" class="run-btn" download>Download Output File</a>
+          </div>
+        </div>
+
+        <div class="cli-interop">
+          <h3>CLI Interoperability</h3>
+          <pre data-language="bash" id="interop-cmd"><code>fenc seekable decrypt output.fsk2 restored.bin --key-file key.bin</code></pre>
+          <p class="field-hint">
+            See <a href={`${BASE}/guides/wasm`}>WebAssembly &amp; WebCrypto</a> and <a href={`${BASE}/reference/wire-formats`}>Wire Formats</a> for exact specification details.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .tool-shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0.5rem 0 3rem;
+  }
+  .tool-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+  }
+  .tool-head h1 { margin: 0 0 0.5rem; }
+  .tool-lead { margin: 0; max-width: 66ch; color: var(--fenc-text-secondary); }
+  .tool-status-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .trust-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: 999px;
+    background: var(--fenc-surface);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--fenc-text-secondary);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .dot-ok { background: var(--fenc-ok); }
+  .dot-warn { background: var(--fenc-warn); }
+
+  .tool-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .tool-panel {
+    min-width: 0;
+    padding: 1.35rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-lg);
+    background: var(--fenc-surface);
+    display: grid;
+    gap: 1.15rem;
+  }
+  .control-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .seg-fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: 0.4rem;
+  }
+  .seg-fieldset legend,
+  .field-group > label,
+  .field-label-row label {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fenc-text-muted);
+  }
+  .seg-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+    padding: 0.25rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface-elevated);
+  }
+  .seg-opt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    border-radius: 3px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--fenc-text-secondary);
+    cursor: pointer;
+    transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+  }
+  .seg-opt input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .seg-opt:has(input:checked) {
+    background: var(--fenc-accent);
+    color: var(--fenc-accent-contrast);
+  }
+  .seg-opt:has(input:focus-visible) {
+    outline: 2px solid var(--fenc-accent);
+    outline-offset: 2px;
+  }
+
+  .field-group { display: grid; gap: 0.4rem; }
+  .field-label-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .field-mini-actions { display: flex; gap: 0.35rem; }
+  .mini-btn {
+    padding: 0.22rem 0.55rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface-elevated);
+    color: var(--fenc-text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .mini-btn:hover { color: var(--fenc-text); border-color: var(--fenc-accent-border); }
+
+  .tool-select,
+  .tool-input,
+  .tool-textarea {
+    width: 100%;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-bg);
+    color: var(--fenc-text);
+    font-size: 0.88rem;
+  }
+  .tool-textarea { resize: vertical; }
+  .mono { font-family: var(--font-mono); font-size: 0.82rem; }
+  .field-hint { margin: 0; font-size: 0.8rem; color: var(--fenc-text-muted); }
+
+  .xwing-box {
+    padding: 0.9rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--fenc-surface-elevated);
+    display: grid;
+    gap: 0.6rem;
+  }
+  .xwing-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.88rem; }
+  .xwing-output { display: grid; gap: 0.45rem; }
+  .xwing-output label { font-family: var(--font-mono); font-size: 0.72rem; color: var(--fenc-text-muted); }
+
+  .dropzone {
+    position: relative;
+    padding: 1.5rem 1rem;
+    border: 1.5px dashed var(--fenc-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--fenc-bg);
+    text-align: center;
+    transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+  }
+  .dropzone.is-dragover,
+  .dropzone:hover {
+    border-color: var(--fenc-accent);
+    background: var(--fenc-accent-soft);
+  }
+  .dropzone-native {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .dropzone-title { margin: 0 0 0.25rem; font-weight: 600; color: var(--fenc-text); font-size: 0.92rem; }
+  .dropzone-sub { margin: 0; font-size: 0.8rem; color: var(--fenc-text-muted); font-family: var(--font-mono); }
+
+  .inspect-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--fenc-accent-border);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-accent-soft);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+  }
+  .inspect-tag {
+    padding: 0.12rem 0.45rem;
+    border-radius: 3px;
+    background: var(--fenc-accent);
+    color: var(--fenc-accent-contrast);
+    font-weight: 700;
+  }
+  .inspect-text { color: var(--fenc-text); overflow-wrap: anywhere; }
+
+  .tool-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; }
+  .run-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.25rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--fenc-accent);
+    color: var(--fenc-accent-contrast);
+    font-weight: 600;
+    font-size: 0.9rem;
+    text-decoration: none;
+  }
+  .run-btn:hover { background: var(--fenc-accent-bright); color: var(--fenc-accent-contrast); text-decoration: none; }
+  .run-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .wipe-btn {
+    padding: 0.7rem 1rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fenc-text-secondary);
+    font-size: 0.86rem;
+    font-weight: 500;
+  }
+  .wipe-btn:hover { border-color: var(--fenc-danger); color: var(--fenc-danger); }
+
+  .result-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .result-head h2 { margin: 0; padding: 0; border: 0; font-size: 1.15rem; }
+  .result-timing { font-family: var(--font-mono); font-size: 0.76rem; color: var(--fenc-accent); }
+  .result-alert {
+    padding: 0.8rem 0.95rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--fenc-danger);
+    background: color-mix(in srgb, var(--fenc-danger) 10%, transparent);
+    color: var(--fenc-danger);
+    font-size: 0.86rem;
+  }
+  .result-empty p { margin: 0 0 0.75rem; font-size: 0.9rem; color: var(--fenc-text-secondary); }
+  .result-checklist { margin: 0; padding-left: 1.15rem; font-size: 0.84rem; color: var(--fenc-text-muted); }
+  .result-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  :global(.stat-box) {
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface-elevated);
+  }
+  :global(.stat-label) { display: block; font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; color: var(--fenc-text-muted); }
+  :global(.stat-val) { display: block; margin-top: 0.2rem; font-family: var(--font-mono); font-size: 0.88rem; font-weight: 600; color: var(--fenc-text); }
+  .result-download-row { display: flex; }
+  .cli-interop {
+    min-width: 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--fenc-border);
+  }
+  .cli-interop pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .cli-interop h3 { margin: 0 0 0.5rem; font-size: 0.9rem; }
+
+  @media (max-width: 960px) {
+    .tool-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .control-row { grid-template-columns: 1fr; }
+  }
+</style>
+
+<script>
+  import {
+    bytesToHex,
+    formatBytes,
+    generateRandomKey32,
+    generateXWingKeys,
+    inspectPayload,
+    loadWasmContext,
+    runDecrypt,
+    runEncrypt,
+    unwrapArmor,
+    type ActionKind,
+    type EngineKind,
+    type InputKind,
+    type KeyModeKind,
+  } from '../scripts/fenc-tool';
+
+  const engineSelect = document.getElementById('engine-select') as HTMLSelectElement;
+  const engineHint = document.getElementById('engine-hint') as HTMLElement;
+  const engineStatusDot = document.getElementById('engine-status-dot') as HTMLElement;
+  const engineStatusText = document.getElementById('engine-status-text') as HTMLElement;
+  const keyModeGroup = document.getElementById('key-mode-group') as HTMLElement;
+  const keyModeSelect = document.getElementById('key-mode-select') as HTMLSelectElement;
+  const argon2Group = document.getElementById('argon2-group') as HTMLElement;
+  const argon2MemSelect = document.getElementById('argon2-mem-select') as HTMLSelectElement;
+  const xwingBox = document.getElementById('xwing-box') as HTMLElement;
+  const xwingOutput = document.getElementById('xwing-output') as HTMLElement;
+  const xwingPk = document.getElementById('xwing-pk') as HTMLTextAreaElement;
+  const xwingSk = document.getElementById('xwing-sk') as HTMLTextAreaElement;
+  const genXwingBtn = document.getElementById('gen-xwing-btn') as HTMLButtonElement;
+
+  const secretLabel = document.getElementById('secret-label') as HTMLElement;
+  const secretInput = document.getElementById('secret-input') as HTMLInputElement;
+  const secretHint = document.getElementById('secret-hint') as HTMLElement;
+  const genKeyBtn = document.getElementById('gen-key-btn') as HTMLButtonElement;
+  const copyKeyBtn = document.getElementById('copy-key-btn') as HTMLButtonElement;
+  const toggleSecretBtn = document.getElementById('toggle-secret-btn') as HTMLButtonElement;
+
+  const fileInputGroup = document.getElementById('file-input-group') as HTMLElement;
+  const textInputGroup = document.getElementById('text-input-group') as HTMLElement;
+  const textInputLabel = document.getElementById('text-input-label') as HTMLElement;
+  const fileDropzone = document.getElementById('file-dropzone') as HTMLElement;
+  const fileInput = document.getElementById('file-input') as HTMLInputElement;
+  const dropzoneTitle = document.getElementById('dropzone-title') as HTMLElement;
+  const dropzoneSub = document.getElementById('dropzone-sub') as HTMLElement;
+  const textInput = document.getElementById('text-input') as HTMLTextAreaElement;
+
+  const inspectBar = document.getElementById('inspect-bar') as HTMLElement;
+  const inspectFormat = document.getElementById('inspect-format') as HTMLElement;
+  const inspectSummary = document.getElementById('inspect-summary') as HTMLElement;
+
+  const runBtn = document.getElementById('run-btn') as HTMLButtonElement;
+  const runBtnLabel = document.getElementById('run-btn-label') as HTMLElement;
+  const wipeBtn = document.getElementById('wipe-btn') as HTMLButtonElement;
+
+  const resultTiming = document.getElementById('result-timing') as HTMLElement;
+  const resultError = document.getElementById('result-error') as HTMLElement;
+  const resultEmpty = document.getElementById('result-empty') as HTMLElement;
+  const resultReady = document.getElementById('result-ready') as HTMLElement;
+  const resultStats = document.getElementById('result-stats') as HTMLElement;
+  const resultTextWrap = document.getElementById('result-text-wrap') as HTMLElement;
+  const resultTextLabel = document.getElementById('result-text-label') as HTMLElement;
+  const resultText = document.getElementById('result-text') as HTMLTextAreaElement;
+  const copyResultBtn = document.getElementById('copy-result-btn') as HTMLButtonElement;
+  const downloadLink = document.getElementById('download-result-link') as HTMLAnchorElement;
+  const interopCmd = document.getElementById('interop-cmd') as HTMLElement;
+
+  let selectedFile: File | null = null;
+  let lastObjectUrl: string | null = null;
+  let wasmAvailable = false;
+
+  function getAction(): ActionKind {
+    return (document.querySelector<HTMLInputElement>('input[name="tool-action"]:checked')?.value || 'encrypt') as ActionKind;
+  }
+
+  function getInputType(): InputKind {
+    return (document.querySelector<HTMLInputElement>('input[name="tool-input-type"]:checked')?.value || 'file') as InputKind;
+  }
+
+  function getEngine(): EngineKind {
+    return engineSelect.value as EngineKind;
+  }
+
+  function getKeyMode(): KeyModeKind {
+    return getEngine() === 'webcrypto-fsk2' ? 'raw256' : (keyModeSelect.value as KeyModeKind);
+  }
+
+  function syncUi() {
+    const action = getAction();
+    const inputType = getInputType();
+    const engine = getEngine();
+    const keyMode = getKeyMode();
+
+    fileInputGroup.hidden = inputType !== 'file';
+    textInputGroup.hidden = inputType !== 'text';
+    textInputLabel.textContent = action === 'encrypt' ? 'Plaintext' : 'Armored or Base64 Ciphertext';
+
+    keyModeGroup.hidden = engine !== 'wasm-fenc';
+    argon2Group.hidden = !(engine === 'wasm-fenc' && keyMode === 'password');
+    xwingBox.hidden = !(engine === 'wasm-fenc' && keyMode === 'xwing');
+
+    if (engine === 'webcrypto-fsk2') {
+      engineHint.innerHTML = 'Uses hardware-accelerated <code>crypto.subtle</code> AES-256-GCM. Byte-for-byte compatible with <code>fenc seekable</code>.';
+    } else {
+      engineHint.innerHTML = wasmAvailable
+        ? 'Runs compiled C++23 <code>fenc</code> + <code>libsodium</code> in WebAssembly. Byte-for-byte compatible with <code>fenc encrypt / decrypt</code>.'
+        : 'WASM module is bundled in CI/Emscripten builds. Switch to WebCrypto (FSK2) for instant local execution.';
+    }
+
+    if (keyMode === 'password') {
+      secretLabel.textContent = 'Passphrase (Argon2id)';
+      secretInput.placeholder = 'Enter a strong passphrase...';
+      secretInput.type = toggleSecretBtn.textContent === 'Show' ? 'password' : 'text';
+      genKeyBtn.hidden = true;
+      secretHint.textContent = 'Derived locally with Argon2id; never sent over the network.';
+    } else if (keyMode === 'xwing') {
+      secretLabel.textContent = action === 'encrypt' ? 'Recipient X-Wing Public Key (1,216 B Base64)' : 'Your X-Wing Secret Key (32 B Base64)';
+      secretInput.placeholder = action === 'encrypt' ? 'Paste recipient X-Wing public key...' : 'Paste your 32-byte X-Wing secret seed...';
+      genKeyBtn.hidden = true;
+      secretHint.textContent = 'Hybrid post-quantum ML-KEM-768 + X25519 key encapsulation.';
+    } else {
+      secretLabel.textContent = '256-bit Key (64 Hex chars or Base64)';
+      secretInput.placeholder = '64 hex chars or 44-char Base64 (click Generate Key)';
+      genKeyBtn.hidden = false;
+      secretHint.textContent = '32-byte symmetric key wiped from memory after each operation.';
+    }
+
+    runBtnLabel.textContent = `${action === 'encrypt' ? 'Encrypt' : 'Decrypt'} ${inputType === 'file' ? 'File' : 'Text'}`;
+
+    if (engine === 'webcrypto-fsk2') {
+      interopCmd.textContent =
+        action === 'encrypt'
+          ? 'fenc seekable decrypt output.fsk2 restored.bin --key-file key.bin'
+          : 'fenc seekable encrypt input.bin output.fsk2 --key-file key.bin --aead aes256gcm';
+    } else if (keyMode === 'password') {
+      interopCmd.textContent =
+        action === 'encrypt'
+          ? 'fenc decrypt output.fenc restored.bin --max-mem-kib 262144'
+          : 'fenc encrypt input.bin output.fenc';
+    } else if (keyMode === 'xwing') {
+      interopCmd.textContent = 'fenc decrypt output.fenc restored.bin --xwing-sk recipient.sk';
+    } else {
+      interopCmd.textContent = 'fenc decrypt output.fenc restored.bin --key-file key.bin';
+    }
+  }
+
+  async function inspectSelectedFile(file: File) {
+    const head = new Uint8Array(await file.slice(0, 96).arrayBuffer());
+    const info = inspectPayload(head);
+    if (info.format !== 'UNKNOWN') {
+      inspectBar.hidden = false;
+      inspectFormat.textContent = info.format;
+      inspectSummary.textContent = info.summary;
+    } else {
+      inspectBar.hidden = true;
+    }
+  }
+
+  function setSelectedFile(file: File | null) {
+    selectedFile = file;
+    if (file) {
+      dropzoneTitle.textContent = file.name;
+      dropzoneSub.textContent = `${formatBytes(file.size)} · ready for local processing`;
+      inspectSelectedFile(file).catch(() => {});
+    } else {
+      dropzoneTitle.textContent = 'Drop a file here or click to browse';
+      dropzoneSub.textContent = 'Processed entirely in browser memory · zero network requests';
+      inspectBar.hidden = true;
+    }
+  }
+
+  // Probe WASM availability on load
+  loadWasmContext().then((ctx) => {
+    wasmAvailable = Boolean(ctx);
+    if (ctx) {
+      engineStatusDot.className = 'dot dot-ok';
+      engineStatusText.textContent = `WASM v${ctx.version} + WebCrypto Ready`;
+    } else {
+      engineStatusDot.className = 'dot dot-ok';
+      engineStatusText.textContent = 'WebCrypto FSK2 Ready (WASM in CI build)';
+    }
+    syncUi();
+  });
+
+  // Wire events
+  document.querySelectorAll('input[name="tool-action"], input[name="tool-input-type"]').forEach((el) => {
+    el.addEventListener('change', syncUi);
+  });
+  engineSelect.addEventListener('change', syncUi);
+  keyModeSelect.addEventListener('change', syncUi);
+
+  genKeyBtn.addEventListener('click', () => {
+    const k = generateRandomKey32();
+    secretInput.value = bytesToHex(k);
+    k.fill(0);
+    secretInput.type = 'text';
+    toggleSecretBtn.textContent = 'Hide';
+  });
+
+  copyKeyBtn.addEventListener('click', async () => {
+    if (!secretInput.value) return;
+    await navigator.clipboard.writeText(secretInput.value);
+    copyKeyBtn.textContent = 'Copied';
+    setTimeout(() => { copyKeyBtn.textContent = 'Copy'; }, 1400);
+  });
+
+  toggleSecretBtn.addEventListener('click', () => {
+    const isHidden = secretInput.type === 'password';
+    secretInput.type = isHidden ? 'text' : 'password';
+    toggleSecretBtn.textContent = isHidden ? 'Hide' : 'Show';
+  });
+
+  genXwingBtn.addEventListener('click', async () => {
+    resultError.hidden = true;
+    try {
+      const pair = await generateXWingKeys();
+      xwingPk.value = pair.publicKeyB64;
+      xwingSk.value = pair.secretKeyB64;
+      xwingOutput.hidden = false;
+      secretInput.value = getAction() === 'encrypt' ? pair.publicKeyB64 : pair.secretKeyB64;
+    } catch (err) {
+      resultError.textContent = err instanceof Error ? err.message : String(err);
+      resultError.hidden = false;
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    setSelectedFile(fileInput.files?.[0] || null);
+  });
+
+  fileDropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    fileDropzone.classList.add('is-dragover');
+  });
+  fileDropzone.addEventListener('dragleave', () => {
+    fileDropzone.classList.remove('is-dragover');
+  });
+  fileDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    fileDropzone.classList.remove('is-dragover');
+    const file = e.dataTransfer?.files?.[0] || null;
+    if (file) setSelectedFile(file);
+  });
+
+  copyResultBtn.addEventListener('click', async () => {
+    if (!resultText.value) return;
+    await navigator.clipboard.writeText(resultText.value);
+    copyResultBtn.textContent = 'Copied';
+    setTimeout(() => { copyResultBtn.textContent = 'Copy Output'; }, 1400);
+  });
+
+  wipeBtn.addEventListener('click', () => {
+    secretInput.value = '';
+    textInput.value = '';
+    xwingPk.value = '';
+    xwingSk.value = '';
+    xwingOutput.hidden = true;
+    fileInput.value = '';
+    setSelectedFile(null);
+    resultText.value = '';
+    resultError.hidden = true;
+    resultReady.hidden = true;
+    resultEmpty.hidden = false;
+    resultTiming.textContent = 'Wiped';
+    if (lastObjectUrl) {
+      URL.revokeObjectURL(lastObjectUrl);
+      lastObjectUrl = null;
+    }
+  });
+
+  runBtn.addEventListener('click', async () => {
+    resultError.hidden = true;
+    runBtn.disabled = true;
+    resultTiming.textContent = 'Working…';
+
+    try {
+      const action = getAction();
+      const inputType = getInputType();
+      const engine = getEngine();
+      const keyMode = getKeyMode();
+
+      let inputBytes: Uint8Array;
+      let baseName = 'message';
+
+      if (inputType === 'file') {
+        if (!selectedFile) throw new Error('Select or drop a file first.');
+        inputBytes = new Uint8Array(await selectedFile.arrayBuffer());
+        baseName = selectedFile.name;
+      } else {
+        const rawText = textInput.value;
+        if (!rawText) throw new Error('Enter text to process.');
+        if (action === 'encrypt') {
+          inputBytes = new TextEncoder().encode(rawText);
+        } else {
+          inputBytes = unwrapArmor(rawText).bytes;
+        }
+      }
+
+      if (action === 'encrypt') {
+        const res = await runEncrypt({
+          engine,
+          keyMode,
+          plaintext: inputBytes,
+          secretText: secretInput.value,
+          argon2MemKib: Number(argon2MemSelect.value),
+          armorText: inputType === 'text',
+        });
+
+        const outName = `${baseName}${res.extension}`;
+        showResult({
+          inSize: inputBytes.length,
+          outBytes: res.output,
+          elapsedMs: res.elapsedMs,
+          downloadName: outName,
+          textValue: res.armored,
+          textLabel: 'ASCII-Armored Ciphertext',
+        });
+      } else {
+        const res = await runDecrypt({
+          engine,
+          keyMode,
+          ciphertext: inputBytes,
+          secretText: secretInput.value,
+          maxMemKib: Number(argon2MemSelect.value),
+        });
+
+        const outName = baseName.replace(/\.(fenc|fsk2)$/i, '') || 'decrypted.bin';
+        const decodedText = inputType === 'text' ? new TextDecoder().decode(res.output) : undefined;
+        showResult({
+          inSize: inputBytes.length,
+          outBytes: res.output,
+          elapsedMs: res.elapsedMs,
+          downloadName: outName,
+          textValue: decodedText,
+          textLabel: 'Decrypted Plaintext',
+        });
+      }
+    } catch (err) {
+      resultError.textContent = err instanceof Error ? err.message : String(err);
+      resultError.hidden = false;
+      resultTiming.textContent = 'Error';
+    } finally {
+      runBtn.disabled = false;
+    }
+  });
+
+  function showResult(opts: {
+    inSize: number;
+    outBytes: Uint8Array;
+    elapsedMs: number;
+    downloadName: string;
+    textValue?: string;
+    textLabel: string;
+  }) {
+    if (lastObjectUrl) URL.revokeObjectURL(lastObjectUrl);
+    const blob = new Blob([opts.outBytes], { type: 'application/octet-stream' });
+    lastObjectUrl = URL.createObjectURL(blob);
+
+    downloadLink.href = lastObjectUrl;
+    downloadLink.download = opts.downloadName;
+    downloadLink.textContent = `Download ${opts.downloadName} (${formatBytes(opts.outBytes.length)})`;
+
+    const mbps = opts.elapsedMs > 0 ? ((opts.inSize / (1024 * 1024)) / (opts.elapsedMs / 1000)).toFixed(1) : '—';
+    resultTiming.textContent = `${opts.elapsedMs.toFixed(1)} ms`;
+    resultStats.innerHTML = `
+      <div class="stat-box"><span class="stat-label">Input</span><span class="stat-val tabular-nums">${formatBytes(opts.inSize)}</span></div>
+      <div class="stat-box"><span class="stat-label">Output</span><span class="stat-val tabular-nums">${formatBytes(opts.outBytes.length)}</span></div>
+      <div class="stat-box"><span class="stat-label">Elapsed</span><span class="stat-val tabular-nums">${opts.elapsedMs.toFixed(1)} ms</span></div>
+      <div class="stat-box"><span class="stat-label">Throughput</span><span class="stat-val tabular-nums">${mbps} MiB/s</span></div>
+    `;
+
+    if (opts.textValue !== undefined) {
+      resultTextWrap.hidden = false;
+      resultTextLabel.textContent = opts.textLabel;
+      resultText.value = opts.textValue;
+    } else {
+      resultTextWrap.hidden = true;
+    }
+
+    resultEmpty.hidden = true;
+    resultReady.hidden = false;
+  }
+
+  syncUi();
+</script>

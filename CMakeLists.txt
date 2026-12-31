@@ -22,6 +22,7 @@ option(FENC_BUILD_ASYNC "Build optional ThreadPoolExecutor and async offload lay
 option(FENC_BUILD_CLI "Build optional desktop CLI" OFF)
 option(FENC_BUILD_FUZZ "Build fuzz targets (header, framing, stream)" OFF)
 option(FENC_USE_LIBFUZZER "Link fuzz targets with libFuzzer + ASan/UBSan (Linux/Clang)" OFF)
+option(FENC_BUILD_DOCS "Build Doxygen HTML and XML API documentation" OFF)
 
 # Modular CMake helpers & components
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -69,6 +70,10 @@ endif()
 
 if(FENC_BUILD_FUZZ)
     include(fuzz)
+endif()
+
+if(FENC_BUILD_DOCS)
+    include(docs)
 endif()
 
 include(install)

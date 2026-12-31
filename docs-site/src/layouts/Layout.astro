@@ -1,0 +1,363 @@
+---
+import Header from '../components/Header.astro';
+import Sidebar from '../components/Sidebar.astro';
+import TOC from '../components/TOC.astro';
+import SearchDialog from '../components/SearchDialog.astro';
+import { getBreadcrumbs, getNeighbors } from '../data/navigation';
+import '../styles/custom.css';
+
+export interface Props {
+  currentSection: string;
+  currentPage: string;
+  title: string;
+  description?: string;
+  headings?: Array<{ depth: number; slug: string; text: string }>;
+  hideSidebar?: boolean;
+  fullBleed?: boolean;
+}
+
+const {
+  currentSection,
+  currentPage,
+  title,
+  description,
+  headings = [],
+  hideSidebar = false,
+  fullBleed = false,
+} = Astro.props;
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+const tocItems = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+const showTOC = !fullBleed && tocItems.length > 0;
+const showSidebar = !fullBleed && !hideSidebar;
+const breadcrumbs = showSidebar ? getBreadcrumbs(currentPage, title) : [];
+const { prev, next } = showSidebar ? getNeighbors(currentPage) : { prev: null, next: null };
+const canonicalPath = currentPage === 'index' ? '/' : currentPage.startsWith('/') ? currentPage : `/${currentPage}`;
+---
+
+<!DOCTYPE html>
+<html lang="en" data-base={import.meta.env.BASE_URL}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#090c10" />
+    <script is:inline>
+      try {
+        const stored = localStorage.getItem('color-scheme');
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (stored === 'light' || stored === 'dark') {
+          if (meta) meta.setAttribute('content', stored);
+          if (themeMeta) themeMeta.setAttribute('content', stored === 'dark' ? '#090c10' : '#f5f7fa');
+        } else {
+          const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (themeMeta) themeMeta.setAttribute('content', isDark ? '#090c10' : '#f5f7fa');
+        }
+      } catch {}
+      try {
+        const savedToc = localStorage.getItem('fenc-toc');
+        const isDesktop = window.matchMedia('(min-width: 1025px)').matches;
+        document.documentElement.dataset.tocOpen = String(savedToc === null ? isDesktop : savedToc === 'open');
+      } catch {
+        document.documentElement.dataset.tocOpen = 'true';
+      }
+    </script>
+    <title>{title === 'fenc' ? 'fenc — Post-Quantum C++23 Streaming Encryption' : `${title} — fenc docs`}</title>
+    {description && <meta name="description" content={description} />}
+    <meta property="og:title" content={`${title} — fenc`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={`https://ahmedowm.github.io/fenc${canonicalPath}`} />
+    <meta property="og:image" content="https://ahmedowm.github.io/fenc/assets/og.svg" />
+    <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
+    <link rel="manifest" href={`${import.meta.env.BASE_URL}site.webmanifest`} />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to content</a>
+
+    <Header
+      currentSection={currentSection}
+      currentPage={currentPage}
+      showTOC={showTOC}
+      hideSidebar={!showSidebar}
+    />
+
+    {fullBleed ? (
+      <main id="main-content" class="landing-main" tabindex="-1">
+        <slot />
+      </main>
+    ) : (
+      <div class={`docs-shell ${showSidebar ? 'has-sidebar' : 'no-sidebar'} ${showTOC ? 'has-toc' : 'no-toc'}`}>
+        {showSidebar && (
+          <aside class="docs-sidebar-col" aria-label="Sidebar navigation">
+            <Sidebar currentPage={currentPage} />
+          </aside>
+        )}
+
+        <main id="main-content" class="docs-main" tabindex="-1">
+          <div class="docs-content-inner docs-prose">
+            {breadcrumbs.length > 0 && (
+              <nav class="breadcrumbs" aria-label="Breadcrumb">
+                <ol>
+                  {breadcrumbs.map((crumb, idx) => (
+                    <li>
+                      {crumb.href && idx < breadcrumbs.length - 1 ? (
+                        <a href={`${BASE}${crumb.href}`}>{crumb.label}</a>
+                      ) : (
+                        <span aria-current="page">{crumb.label}</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            )}
+
+            {showTOC && <TOC headings={headings} variant="mobile" />}
+
+            <slot />
+
+            {(prev || next) && (
+              <nav class="pager-nav" aria-label="Page navigation">
+                {prev ? (
+                  <a href={`${BASE}${prev.href}`} class="pager-link pager-prev">
+                    <span class="pager-dir">← Previous</span>
+                    <span class="pager-title">{prev.label}</span>
+                  </a>
+                ) : <span />}
+                {next ? (
+                  <a href={`${BASE}${next.href}`} class="pager-link pager-next">
+                    <span class="pager-dir">Next →</span>
+                    <span class="pager-title">{next.label}</span>
+                  </a>
+                ) : <span />}
+              </nav>
+            )}
+          </div>
+        </main>
+
+        {showTOC && (
+          <aside class="docs-toc-col" aria-label="On this page">
+            <TOC headings={headings} variant="desktop" />
+          </aside>
+        )}
+      </div>
+    )}
+
+    <footer class="docs-footer">
+      <div class="footer-inner">
+        <div class="footer-meta">
+          <span>fenc · Post-quantum C++23 streaming encryption</span>
+        </div>
+        <div class="footer-links">
+          <a href={`${BASE}/getting-started/`}>Docs</a>
+          <a href={`${BASE}/reference/api/`}>API</a>
+          <a href={`${BASE}/tool/`}>Web Tool</a>
+          <a href={`${BASE}/download/`}>Download</a>
+          <a href={`${BASE}/release-notes`}>Changelog</a>
+          <a href="https://github.com/AhmedowM/fenc" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <SearchDialog />
+  </body>
+</html>
+
+<style>
+  .landing-main { flex: 1; }
+
+  .docs-shell {
+    flex: 1;
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .docs-shell.has-sidebar.has-toc { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--toc-width); }
+  .docs-shell.has-sidebar.no-toc { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+  .docs-shell.no-sidebar.has-toc { grid-template-columns: minmax(0, 1fr) var(--toc-width); }
+
+  :global(html[data-toc-open="false"]) .docs-shell.has-sidebar.has-toc { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+  :global(html[data-toc-open="false"]) .docs-shell.no-sidebar.has-toc { grid-template-columns: minmax(0, 1fr); }
+  :global(html[data-toc-open="false"]) .docs-toc-col { display: none; }
+
+  .docs-sidebar-col {
+    position: sticky;
+    top: var(--header-height);
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    padding: 1.5rem 1rem 2.5rem;
+    border-right: 1px solid var(--fenc-border);
+  }
+
+  .docs-toc-col {
+    position: sticky;
+    top: var(--header-height);
+    max-height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    padding: 1.5rem 1rem 2.5rem;
+    border-left: 1px solid var(--fenc-border);
+  }
+
+  .docs-main { min-width: 0; padding: 2rem clamp(1.25rem, 3.5vw, 3rem) 4rem; }
+  .docs-content-inner { width: min(820px, 100%); margin: 0 auto; }
+
+  .breadcrumbs { margin-bottom: 1rem; }
+  .breadcrumbs ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--fenc-text-muted);
+  }
+  .breadcrumbs li + li::before { content: '/'; margin-right: 0.4rem; color: var(--fenc-text-muted); }
+  .breadcrumbs a { color: var(--fenc-text-secondary); }
+  .breadcrumbs a:hover { color: var(--fenc-accent); }
+  .breadcrumbs span[aria-current="page"] { color: var(--fenc-text); font-weight: 500; }
+
+  .pager-nav {
+    margin-top: 3.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--fenc-border);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .pager-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-md);
+    background: var(--fenc-surface);
+    text-decoration: none;
+    transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+  }
+  .pager-link:hover { border-color: var(--fenc-accent-border); background: var(--fenc-surface-elevated); text-decoration: none; }
+  .pager-next { text-align: right; }
+  .pager-dir { font-family: var(--font-mono); font-size: 0.72rem; color: var(--fenc-text-muted); }
+  .pager-title { font-weight: 600; font-size: 0.92rem; color: var(--fenc-text); }
+
+  .docs-footer {
+    border-top: 1px solid var(--fenc-border);
+    background: var(--fenc-surface);
+    padding: 1.5rem clamp(1rem, 2.5vw, 1.75rem);
+    font-size: 0.84rem;
+    color: var(--fenc-text-muted);
+  }
+  .footer-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+  }
+  .footer-meta, .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+  }
+  .footer-links a { color: var(--fenc-text-secondary); }
+  .footer-links a:hover { color: var(--fenc-accent); }
+
+  @media (max-width: 1200px) {
+    .docs-shell.has-sidebar.has-toc { grid-template-columns: 230px minmax(0, 1fr) 210px; }
+  }
+  @media (max-width: 1024px) {
+    .docs-shell.has-sidebar.has-toc,
+    .docs-shell.has-sidebar.no-toc,
+    .docs-shell.no-sidebar.has-toc,
+    :global(html[data-toc-open="false"]) .docs-shell.has-sidebar.has-toc {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .docs-sidebar-col, .docs-toc-col { display: none; }
+    .docs-main { padding: 1.5rem 1rem 3rem; }
+  }
+  @media (max-width: 640px) {
+    .pager-nav { grid-template-columns: 1fr; }
+    .pager-next { text-align: left; }
+  }
+</style>
+
+<script>
+  // Enhance fenced code blocks with language badge + accessible Copy button
+  const pres = document.querySelectorAll('.docs-prose pre');
+  for (const pre of pres) {
+    if (pre.parentElement?.classList.contains('code-block-wrap')) continue;
+    const lang =
+      pre.getAttribute('data-language') ||
+      Array.from(pre.querySelector('code')?.classList || [])
+        .find((c) => c.startsWith('language-'))
+        ?.replace('language-', '') ||
+      'text';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'code-block-wrap';
+
+    const header = document.createElement('div');
+    header.className = 'code-block-header';
+
+    const langSpan = document.createElement('span');
+    langSpan.className = 'code-block-lang';
+    langSpan.textContent = lang;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'code-copy-btn';
+    btn.textContent = 'Copy';
+    btn.setAttribute('aria-label', `Copy ${lang} snippet`);
+
+    const live = document.createElement('span');
+    live.className = 'sr-only';
+    live.setAttribute('aria-live', 'polite');
+
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(pre.textContent || '');
+        btn.textContent = 'Copied';
+        btn.dataset.copied = 'true';
+        live.textContent = 'Copied to clipboard';
+        window.setTimeout(() => {
+          btn.textContent = 'Copy';
+          delete btn.dataset.copied;
+          live.textContent = '';
+        }, 1600);
+      } catch {
+        btn.textContent = 'Failed';
+        window.setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+      }
+    });
+
+    header.append(langSpan, btn, live);
+    pre.parentNode?.insertBefore(wrap, pre);
+    wrap.append(header, pre);
+  }
+
+  // Clickable # anchor links on prose headings
+  const headings = document.querySelectorAll('.docs-prose h2[id], .docs-prose h3[id]');
+  for (const h of headings) {
+    if (h.querySelector('.heading-anchor')) continue;
+    const a = document.createElement('a');
+    a.href = `#${h.id}`;
+    a.className = 'heading-anchor';
+    a.setAttribute('aria-label', `Link to ${h.textContent?.trim()}`);
+    a.textContent = '#';
+    h.append(a);
+  }
+</script>

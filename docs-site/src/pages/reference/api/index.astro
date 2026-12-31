@@ -1,0 +1,187 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import model from '../../../data/doxygen-api.json';
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+const aliases = model.aliases || [];
+const compounds = model.compounds || [];
+
+const groupedCounts = new Map<string, number>();
+for (const c of compounds) {
+  groupedCounts.set(c.group, (groupedCounts.get(c.group) || 0) + 1);
+}
+
+const headings = [
+  { depth: 2, slug: 'modules', text: 'API Modules' },
+  { depth: 2, slug: 'all-symbols', text: `All Symbols (${compounds.length})` },
+];
+---
+
+<Layout
+  currentSection="reference"
+  currentPage="reference/api/index"
+  title="API Reference"
+  description="Generated C++23 and C11 API reference from Doxygen XML across all public fenc headers."
+  headings={headings}
+>
+  <h1>API Reference</h1>
+  <p>
+    Generated directly from Doxygen XML across all 25 public headers under <code>include/</code>
+    (<code>include/fenc.hpp</code>, <code>include/fenc.h</code>, and <code>include/fenc/*.hpp</code>).
+    Every public C++23 type and C11 ABI function is indexed in <a href={`${BASE}/search/`}>Search</a>.
+  </p>
+
+  <h2 id="modules">API Modules</h2>
+  <div class="api-module-grid">
+    {aliases.map((alias) => (
+      <a class="api-module-row" href={`${BASE}/reference/api/${alias.id}/`}>
+        <div class="api-module-head">
+          <strong>{alias.name}</strong>
+          <span class="api-module-count tabular-nums">{groupedCounts.get(alias.id) || 0} symbols</span>
+        </div>
+        <span class="api-module-desc">{alias.description}</span>
+      </a>
+    ))}
+  </div>
+
+  <h2 id="all-symbols">All Symbols ({compounds.length})</h2>
+  <div class="api-filter-wrap">
+    <label for="api-symbol-filter" class="sr-only">Filter symbols</label>
+    <input
+      id="api-symbol-filter"
+      type="search"
+      class="api-filter-input"
+      placeholder="Filter symbols by name or header (e.g., Engine, XWing, fenc_encrypt)..."
+    />
+  </div>
+
+  {model.generated ? (
+    <div id="api-symbol-list" class="api-symbol-list">
+      {compounds.map((sym) => (
+        <a
+          class="api-symbol-row"
+          href={`${BASE}/reference/api/${sym.id}/`}
+          data-filter={`${sym.name} ${sym.brief || ''} ${sym.group}`.toLowerCase()}
+        >
+          <div class="api-symbol-head">
+            <code>{sym.name}</code>
+            <span class="api-symbol-kind">{sym.kind}</span>
+          </div>
+          {sym.brief && <span class="api-symbol-brief">{sym.brief}</span>}
+        </a>
+      ))}
+    </div>
+  ) : (
+    <p class="api-empty">
+      Doxygen XML was not present at build time. Run <code>cmake -S . -B build/docs -DFENC_BUILD_DOCS=ON -DFENC_BUILD_TESTS=OFF &amp;&amp; cmake --build build/docs --target doc-check</code>.
+    </p>
+  )}
+</Layout>
+
+<style>
+  .api-module-grid {
+    display: grid;
+    gap: 0.7rem;
+    margin: 1rem 0 2rem;
+  }
+  .api-module-row {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.95rem 1.1rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-md);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+    text-decoration: none;
+    transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+  }
+  .api-module-row:hover {
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+  .api-module-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .api-module-count {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--fenc-accent);
+  }
+  .api-module-desc {
+    font-size: 0.88rem;
+    color: var(--fenc-text-secondary);
+  }
+  .api-filter-wrap {
+    margin: 0.75rem 0 1rem;
+  }
+  .api-filter-input {
+    width: 100%;
+    padding: 0.68rem 0.9rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+  }
+  .api-symbol-list {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .api-symbol-row {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.75rem 0.95rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+    text-decoration: none;
+  }
+  .api-symbol-row:hover {
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+  .api-symbol-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .api-symbol-head code {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-weight: 600;
+    color: var(--fenc-text);
+  }
+  .api-symbol-kind {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--fenc-text-muted);
+  }
+  .api-symbol-brief {
+    font-size: 0.85rem;
+    color: var(--fenc-text-secondary);
+  }
+  .api-empty {
+    color: var(--fenc-text-muted);
+  }
+</style>
+
+<script>
+  const filterInput = document.getElementById('api-symbol-filter') as HTMLInputElement | null;
+  const rows = Array.from(document.querySelectorAll<HTMLAnchorElement>('#api-symbol-list .api-symbol-row'));
+  filterInput?.addEventListener('input', () => {
+    const q = filterInput.value.trim().toLowerCase();
+    for (const row of rows) {
+      const hay = row.dataset.filter || '';
+      row.style.display = !q || hay.includes(q) ? '' : 'none';
+    }
+  });
+</script>

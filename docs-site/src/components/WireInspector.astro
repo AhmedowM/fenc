@@ -1,0 +1,270 @@
+---
+const formats = [
+  {
+    id: 'fenc',
+    magic: 'FENC',
+    label: 'Streaming AEAD',
+    overhead: '+1,493 B (64 MiB)',
+    cipher: 'XChaCha20-Poly1305 / AES-256-GCM',
+    kdf: 'Argon2id · Raw-256 · X-Wing PQ',
+    segments: [
+      { name: 'Header', bytes: '88 B', role: 'aad', detail: 'Magic "FENC", version, AEAD/KDF/compression IDs, salt, chunk size' },
+      { name: 'Stream HDR', bytes: '24 B', role: 'aad', detail: 'Per-stream nonce prefix bound to header AAD' },
+      { name: 'Records[0..N]', bytes: '64 KiB + 17 B', role: 'enc', detail: 'Authenticated chunks with full header AAD on every record' },
+      { name: 'TAG_FINAL', bytes: '40 B', role: 'mac', detail: 'BLAKE2b-256 plaintext digest || u64 length trailer' },
+    ],
+    cmd: 'fenc encrypt report.pdf report.fenc --key-file key.bin',
+  },
+  {
+    id: 'fsk2',
+    magic: 'FSK2',
+    label: 'Seekable Container',
+    overhead: 'O(1) random chunk access',
+    cipher: 'XChaCha20-Poly1305 / AES-256-GCM',
+    kdf: '32-byte key · WebCrypto compatible',
+    segments: [
+      { name: 'Container HDR', bytes: '64 B', role: 'aad', detail: 'Magic "FSK2", v1, AEAD ID, chunk size, total plaintext bytes' },
+      { name: 'Chunk[i] HDR', bytes: '24 B', role: 'aad', detail: 'Independent per-chunk nonce derived with chunk index AAD' },
+      { name: 'Chunk[i] CT', bytes: '1 MiB + 17 B', role: 'enc', detail: 'Parallelizable across threads (up to 5.81 GiB/s @ 8T AES-GCM)' },
+    ],
+    cmd: 'fenc seekable decrypt-chunk video.fsk2 part0.bin --key-file key.bin --chunk 0',
+  },
+  {
+    id: 'fenv',
+    magic: 'FENV',
+    label: 'PQ Multi-Recipient',
+    overhead: '1,168 B / recipient',
+    cipher: 'X-Wing (ML-KEM-768 + X25519)',
+    kdf: 'Random 256-bit DEK wrapped per recipient',
+    segments: [
+      { name: 'Envelope HDR', bytes: '16 B', role: 'aad', detail: 'Magic "FENV", version, recipient count, AEAD & compression IDs' },
+      { name: 'Slots[0..K]', bytes: '1,168 B × K', role: 'pq', detail: 'X-Wing ciphertext (1,120 B) + wrapped 32 B DEK + 16 B tag' },
+      { name: 'FENC Payload', bytes: 'Stream', role: 'enc', detail: 'Standard authenticated FENC stream encrypted under the DEK' },
+    ],
+    cmd: 'fenc envelope encrypt secrets.tar secrets.fenv -r alice.pub -r bob.pub',
+  },
+  {
+    id: 'farc',
+    magic: 'FARC',
+    label: 'Indexed Archive v2',
+    overhead: 'Per-entry O(1) extract',
+    cipher: 'Encrypted Entry Stream + Directory',
+    kdf: 'Single-pass v1 or random-access v2',
+    segments: [
+      { name: 'Archive HDR', bytes: '16 B', role: 'aad', detail: 'Magic "FARC", v2 flags, entry count' },
+      { name: 'Entries[0..M]', bytes: 'Variable', role: 'enc', detail: 'Independently framed path, mode, size, and encrypted payload' },
+      { name: 'Encrypted TOC', bytes: 'Footer', role: 'mac', detail: 'Authenticated directory table enabling single-entry extraction' },
+    ],
+    cmd: 'fenc archive extract-entry backup.farc docs/keys.txt out.txt --key-file key.bin',
+  },
+  {
+    id: 'fsig',
+    magic: 'FSIG',
+    label: 'PQ Signatures',
+    overhead: 'FIPS 204 / FIPS 205',
+    cipher: 'ML-DSA-65 · SLH-DSA-SHA2-128s',
+    kdf: 'OpenSSL 3.5+ native PQ provider',
+    segments: [
+      { name: 'Sig HDR', bytes: '16 B', role: 'aad', detail: 'Magic "FSIG", algorithm ID, domain separator, payload digest' },
+      { name: 'PQ Signature', bytes: '3,309 B / 7,856 B', role: 'pq', detail: 'Post-quantum signature over canonical transcript hash' },
+    ],
+    cmd: 'fenc sign release.tar.gz release.fsig --sk release.mldsa.sk',
+  },
+];
+---
+
+<div class="wire-inspector" id="wire-inspector">
+  <div class="wi-bar">
+    <div class="wi-dots" aria-hidden="true">
+      <span></span><span></span><span></span>
+    </div>
+    <span class="wi-title">wire-format-inspector · 5 authenticated magics</span>
+  </div>
+
+  <div class="wi-tabs" role="tablist" aria-label="Wire formats">
+    {formats.map((f, i) => (
+      <button
+        type="button"
+        role="tab"
+        class={`wi-tab ${i === 0 ? 'is-active' : ''}`}
+        aria-selected={i === 0 ? 'true' : 'false'}
+        aria-controls={`wi-panel-${f.id}`}
+        id={`wi-tab-${f.id}`}
+        data-wi-tab={f.id}
+      >
+        <code>{f.magic}</code>
+      </button>
+    ))}
+  </div>
+
+  {formats.map((f, i) => (
+    <div
+      class={`wi-panel ${i === 0 ? 'is-active' : ''}`}
+      role="tabpanel"
+      id={`wi-panel-${f.id}`}
+      aria-labelledby={`wi-tab-${f.id}`}
+      hidden={i !== 0}
+    >
+      <div class="wi-meta">
+        <div>
+          <strong class="wi-label">{f.label}</strong>
+          <span class="wi-cipher">{f.cipher}</span>
+        </div>
+        <span class="wi-overhead tabular-nums">{f.overhead}</span>
+      </div>
+
+      <div class="wi-frames">
+        {f.segments.map((seg) => (
+          <div class={`wi-seg wi-role-${seg.role}`}>
+            <div class="wi-seg-top">
+              <span class="wi-seg-name">{seg.name}</span>
+              <span class="wi-seg-bytes tabular-nums">{seg.bytes}</span>
+            </div>
+            <p class="wi-seg-detail">{seg.detail}</p>
+          </div>
+        ))}
+      </div>
+
+      <div class="wi-cmd">
+        <span class="wi-prompt" aria-hidden="true">$</span>
+        <code>{f.cmd}</code>
+      </div>
+    </div>
+  ))}
+</div>
+
+<style>
+  .wire-inspector {
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--fenc-code-bg);
+    color: var(--fenc-code-text);
+    color-scheme: dark;
+    overflow: hidden;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.35);
+  }
+  .wi-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 1rem;
+    background: var(--fenc-code-header);
+    border-bottom: 1px solid var(--fenc-code-border);
+  }
+  .wi-dots { display: flex; gap: 0.4rem; }
+  .wi-dots span {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: rgba(236, 241, 247, 0.18);
+  }
+  .wi-title {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--fenc-code-muted);
+  }
+  .wi-tabs {
+    display: flex;
+    gap: 0.35rem;
+    padding: 0.65rem 0.9rem;
+    border-bottom: 1px solid var(--fenc-code-border);
+    overflow-x: auto;
+  }
+  .wi-tab {
+    padding: 0.32rem 0.65rem;
+    border: 1px solid rgba(236, 241, 247, 0.12);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fenc-code-muted);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    transition: border-color var(--duration-fast) ease, color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+  }
+  .wi-tab code { background: none; border: 0; padding: 0; color: inherit; }
+  .wi-tab:hover { color: #ecf1f7; border-color: rgba(45, 212, 191, 0.35); }
+  .wi-tab.is-active {
+    background: rgba(45, 212, 191, 0.14);
+    border-color: rgba(45, 212, 191, 0.5);
+    color: #2dd4bf;
+  }
+  .wi-panel { padding: 1rem; display: grid; gap: 0.9rem; }
+  .wi-panel[hidden] { display: none; }
+  .wi-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .wi-label { display: block; font-size: 0.95rem; color: #ecf1f7; }
+  .wi-cipher { font-family: var(--font-mono); font-size: 0.76rem; color: var(--fenc-code-muted); }
+  .wi-overhead {
+    padding: 0.16rem 0.5rem;
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    border-radius: var(--radius-sm);
+    background: rgba(45, 212, 191, 0.1);
+    color: #5eead4;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+  }
+  .wi-frames { display: grid; gap: 0.45rem; }
+  .wi-seg {
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(236, 241, 247, 0.1);
+    background: rgba(255, 255, 255, 0.025);
+  }
+  .wi-role-aad { border-color: rgba(45, 212, 191, 0.32); }
+  .wi-role-pq { border-color: rgba(251, 191, 36, 0.32); }
+  .wi-role-mac { border-color: rgba(74, 222, 128, 0.32); }
+  .wi-seg-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+  }
+  .wi-seg-name { font-weight: 600; color: #ecf1f7; }
+  .wi-seg-bytes { color: #2dd4bf; }
+  .wi-seg-detail {
+    margin: 0.25rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: #9aa7b8;
+  }
+  .wi-cmd {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--fenc-code-border);
+    border-radius: var(--radius-sm);
+    background: #070a0e;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    overflow-x: auto;
+  }
+  .wi-prompt { color: #2dd4bf; font-weight: 700; user-select: none; }
+  .wi-cmd code { background: none; border: 0; padding: 0; color: #e6edf5; white-space: nowrap; }
+</style>
+
+<script>
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-wi-tab]'));
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.wiTab;
+      for (const t of tabs) {
+        const active = t.dataset.wiTab === target;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+        const panel = document.getElementById(`wi-panel-${t.dataset.wiTab}`);
+        if (panel) {
+          panel.hidden = !active;
+          panel.classList.toggle('is-active', active);
+        }
+      }
+    });
+  }
+</script>

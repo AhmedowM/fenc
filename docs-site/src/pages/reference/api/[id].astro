@@ -1,0 +1,184 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import model from '../../../data/doxygen-api.json';
+
+export function getStaticPaths() {
+  return [
+    ...(model.aliases || []).map((alias) => ({
+      params: { id: alias.id },
+      props: {
+        alias,
+        members: (model.compounds || []).filter((compound) => compound.group === alias.id),
+      },
+    })),
+    ...(model.compounds || []).map((compound) => ({
+      params: { id: compound.id },
+      props: { compound },
+    })),
+  ];
+}
+
+const { alias, compound, members = [] } = Astro.props;
+const pageTitle = compound ? `${compound.name} API` : `${alias?.name || 'API'} Reference`;
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const headings: Array<{ depth: number; slug: string; text: string }> = [];
+if (compound) {
+  headings.push({ depth: 1, slug: compound.id, text: compound.name });
+  if (compound.includes?.length > 0) headings.push({ depth: 2, slug: `${compound.id}-includes`, text: 'Includes' });
+  if (compound.bases?.length > 0) headings.push({ depth: 2, slug: `${compound.id}-inheritance`, text: 'Inheritance' });
+  headings.push({ depth: 2, slug: `${compound.id}-members`, text: 'Members' });
+  for (const member of compound.members || []) {
+    headings.push({ depth: 3, slug: member.id || member.name, text: member.name || member.definition });
+  }
+}
+---
+
+<Layout
+  currentSection="reference"
+  currentPage={`reference/api/${compound?.id || alias?.id || ''}`}
+  title={pageTitle}
+  description={compound?.brief || alias?.description || ''}
+  headings={headings}
+>
+  <article class="api-page">
+    <a class="back-link" href={`${BASE}/reference/api/`}>← API reference</a>
+    {compound ? (
+      <>
+        <h1 id={compound.id}>{compound.name}</h1>
+        {compound.brief && <p class="summary">{compound.brief}</p>}
+        {compound.descriptionParagraphs?.map((paragraph) => <p>{paragraph}</p>)}
+        {compound.location && (
+          <p class="location"><code>{compound.location.file}{compound.location.line ? `:${compound.location.line}` : ''}</code></p>
+        )}
+        {compound.includes?.length > 0 && (
+          <>
+            <h2 id={`${compound.id}-includes`}>Includes</h2>
+            <ul class="chips">{compound.includes.map((include) => <li><code>{include}</code></li>)}</ul>
+          </>
+        )}
+        {compound.bases?.length > 0 && (
+          <>
+            <h2 id={`${compound.id}-inheritance`}>Inheritance</h2>
+            <ul>{compound.bases.map((base) => <li><code>{base.name}</code></li>)}</ul>
+          </>
+        )}
+        <h2 id={`${compound.id}-members`}>Members</h2>
+        {compound.members?.length > 0 ? (
+          <div class="members">
+            {compound.members.map((member) => (
+              <section class="member" id={member.id || member.name}>
+                <h3><code>{member.definition || member.name}{member.args || ''}</code></h3>
+                {member.brief && <p>{member.brief}</p>}
+                {member.descriptionParagraphs?.map((paragraph) => <p>{paragraph}</p>)}
+                {member.parameters?.length > 0 && (
+                  <>
+                    <h4>Parameters</h4>
+                    <dl>
+                      {member.parameters.map((parameter) => (
+                        <>
+                          <dt>{parameter.name ? <><code>{parameter.name}</code>{parameter.type && `: ${parameter.type}`}</> : <code>{parameter.type}</code>}</dt>
+                          {parameter.description && <dd>{parameter.description}</dd>}
+                        </>
+                      ))}
+                    </dl>
+                  </>
+                )}
+                {member.returnDescription && <p><strong>Returns:</strong> {member.returnDescription}</p>}
+                {member.sections?.filter((section) => section.kind === 'retval').length > 0 && (
+                  <>
+                    <h4>Return values</h4>
+                    <dl>
+                      {member.sections.filter((section) => section.kind === 'retval').map((section) => (
+                        <>
+                          <dt><code>{section.name || 'Result'}</code></dt>
+                          <dd>{section.text}</dd>
+                        </>
+                      ))}
+                    </dl>
+                  </>
+                )}
+                {member.sections?.filter((section) => ['par', 'see', 'note', 'warning'].includes(section.kind)).map((section) => (
+                  <div class={`api-note ${section.kind === 'warning' ? 'api-warning' : ''}`}>
+                    <strong>{section.title || (section.kind === 'see' ? 'See also' : 'Note')}</strong>
+                    <p>{section.text}</p>
+                  </div>
+                ))}
+                {member.enumValues?.length > 0 && (
+                  <ul class="enum-values">
+                    {member.enumValues.map((value) => (
+                      <li><code>{value.name}</code>{value.brief && ` — ${value.brief}`}</li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ))}
+          </div>
+        ) : (
+          <p class="empty">No documented public members are available for this symbol.</p>
+        )}
+      </>
+    ) : (
+      <>
+        <h1>{alias.name}</h1>
+        <p class="summary">{alias.description}</p>
+        {model.generated ? (
+          members.length > 0 ? (
+            <div class="members">
+              {members.map((item) => (
+                <a class="compound-link" href={`${BASE}/reference/api/${item.id}/`}>
+                  <strong>{item.name}</strong>
+                  <span>{item.brief || item.kind}</span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p class="empty">No documented public symbols were found in this module.</p>
+          )
+        ) : (
+          <p class="empty">
+            Doxygen XML has not been generated yet. Run <code>cmake -S . -B build/docs -DFENC_BUILD_DOCS=ON -DFENC_BUILD_TESTS=OFF &amp;&amp; cmake --build build/docs --target doc-check</code> before building the site.
+          </p>
+        )}
+      </>
+    )}
+  </article>
+</Layout>
+
+<style>
+  .api-page { padding: 0.5rem 0 3rem; }
+  .back-link { display: inline-block; margin-bottom: 1.5rem; font-family: var(--font-mono); font-size: 0.82rem; }
+  .summary { color: var(--fenc-text-secondary); font-size: 1.08rem; }
+  .location, .empty { color: var(--fenc-text-muted); }
+  .members { display: grid; gap: 0.85rem; }
+  .member, .compound-link {
+    display: block;
+    padding: 1rem 1.15rem;
+    background: var(--fenc-surface);
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-md);
+  }
+  .member h3 { margin-top: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .member p { color: var(--fenc-text-secondary); }
+  .member h4 { margin-bottom: 0.35rem; font-size: 0.86rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fenc-text-muted); }
+  .member dl { display: grid; grid-template-columns: minmax(8rem, 240px) 1fr; gap: 0.35rem 1rem; margin: 0.5rem 0 1rem; }
+  .member dt { font-weight: 600; overflow-wrap: anywhere; }
+  .member dd { margin: 0; color: var(--fenc-text-secondary); overflow-wrap: anywhere; }
+  .api-note {
+    margin-top: 1rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface-elevated);
+  }
+  .api-warning {
+    border-color: color-mix(in srgb, var(--fenc-warn) 45%, transparent);
+  }
+  .api-note p { margin: 0.25rem 0 0; }
+  .compound-link { display: grid; gap: 0.3rem; color: var(--fenc-text); text-decoration: none; }
+  .compound-link span { color: var(--fenc-text-secondary); font-size: 0.9rem; }
+  .compound-link:hover { border-color: var(--fenc-accent-border); background: var(--fenc-surface-elevated); text-decoration: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; list-style: none; }
+  .chips li { padding: 0.3rem 0.6rem; border: 1px solid var(--fenc-border); border-radius: var(--radius-sm); background: var(--fenc-surface); }
+  .enum-values { padding-left: 1.2rem; }
+</style>

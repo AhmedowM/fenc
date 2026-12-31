@@ -1,0 +1,144 @@
+name: Deploy docs to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs-site/**"
+      - "include/**"
+      - "bindings/wasm/**"
+      - "docs/**"
+      - "cmake/docs.cmake"
+      - "cmake/check_docs.cmake"
+      - ".github/workflows/docs-site.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "docs-site/**"
+      - "include/**"
+      - "bindings/wasm/**"
+      - "docs/**"
+      - "cmake/docs.cmake"
+      - "cmake/check_docs.cmake"
+      - ".github/workflows/docs-site.yml"
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+env:
+  LIBSODIUM_VERSION: "1.0.23"
+  LIBSODIUM_URL: "https://download.libsodium.org/libsodium/releases/libsodium-1.0.23.tar.gz"
+  LIBSODIUM_SHA256: "20b88f9c600b0f77007c6b150e4c928496c15f116758096c003681834597c60f"
+
+jobs:
+  build:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Doxygen and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y doxygen cmake ninja-build pkg-config curl make
+
+      - name: Generate Doxygen XML
+        run: |
+          cmake -S . -B build/docs -G Ninja \
+            -DFENC_BUILD_DOCS=ON \
+            -DFENC_BUILD_TESTS=OFF
+          cmake --build build/docs --target doc-check
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v16
+
+      - name: Cache libsodium for Emscripten
+        id: cache-sodium-wasm
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/sodium-prefix
+          key: libsodium-${{ env.LIBSODIUM_VERSION }}-wasm32
+
+      - name: Build libsodium for Emscripten
+        if: steps.cache-sodium-wasm.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "${LIBSODIUM_URL}" -o libsodium.tar.gz
+          echo "${LIBSODIUM_SHA256}  libsodium.tar.gz" | sha256sum -c -
+          tar -xzf libsodium.tar.gz
+          cd "libsodium-${LIBSODIUM_VERSION}"
+          emconfigure ./configure --host=wasm32-unknown-emscripten \
+            --prefix="${GITHUB_WORKSPACE}/sodium-prefix" \
+            --disable-shared --enable-static --disable-asm --disable-ssp --disable-pie
+          emmake make -j"$(nproc)"
+          emmake make install
+
+      - name: Build fenc WASM module for Web Tool
+        run: |
+          cmake --preset wasm -DFENC_SODIUM_ROOT="${GITHUB_WORKSPACE}/sodium-prefix"
+          cmake --build --preset wasm
+          mkdir -p docs-site/public/wasm
+          emcc -O3 \
+            -Wl,--whole-archive build/wasm/libfenc.a -Wl,--no-whole-archive \
+            build/wasm/libfenc_core.a \
+            build/wasm/libfenc_sodium.a \
+            "${GITHUB_WORKSPACE}/sodium-prefix/lib/libsodium.a" \
+            -sMODULARIZE=1 \
+            -sEXPORT_ES6=1 \
+            -sEXPORT_NAME=createFencModule \
+            -sENVIRONMENT=web,worker \
+            -sALLOW_MEMORY_GROWTH=1 \
+            -sMAXIMUM_MEMORY=536870912 \
+            -sEXPORTED_RUNTIME_METHODS='["UTF8ToString","HEAPU8","HEAPU32"]' \
+            -sEXPORTED_FUNCTIONS='["_malloc","_free","_fenc_version_string","_fenc_version_commit","_fenc_strerror","_fenc_ctx_create","_fenc_ctx_destroy","_fenc_memzero","_fenc_encrypt_max_size","_fenc_encrypt_max_size_for_mode","_fenc_encrypt_buffer","_fenc_decrypt_buffer","_fenc_xwing_keypair","_fenc_aead_seal","_fenc_aead_open","_fenc_base64_encoded_size","_fenc_base64_max_decoded_size","_fenc_base64_encode","_fenc_base64_decode","_fenc_armor_encoded_size","_fenc_armor_encode","_fenc_armor_decode","_fenc_kdf_derive_subkey","_fenc_encrypt_session_create","_fenc_encrypt_session_update","_fenc_encrypt_session_finish","_fenc_encrypt_session_destroy","_fenc_decrypt_session_create","_fenc_decrypt_session_update","_fenc_decrypt_session_finish","_fenc_decrypt_session_destroy"]' \
+            -o docs-site/public/wasm/fenc_wasm.js
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: docs-site/package-lock.json
+
+      - name: Install docs-site dependencies
+        working-directory: ./docs-site
+        run: npm ci
+
+      - name: Build Astro site
+        working-directory: ./docs-site
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./docs-site/dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_run')
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

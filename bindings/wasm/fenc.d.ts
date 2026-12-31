@@ -86,13 +86,32 @@ export interface XWingKeypair {
   secretKey: Uint8Array;
 }
 
+export interface EncryptModeOptions {
+  aeadId?: number;
+  chunkSize?: number;
+  memKib?: number;
+  iterations?: number;
+  parallelism?: number;
+  maxMemKib?: number;
+}
+
+export interface DecryptModeOptions {
+  maxMemKib?: number;
+}
+
 export declare class FencContext {
   constructor(module: FencEmscriptenModule);
   readonly version: string;
   readonly commit: string;
   maxEncryptedSize(plainLen: number, chunkSize?: number, keyMode?: number): number;
   encrypt(plaintext: Uint8Array, key32: Uint8Array, aeadId?: number, chunkSize?: number): Uint8Array;
+  encryptWithMode(
+    plaintext: Uint8Array, keyMode: number, secret: Uint8Array, options?: EncryptModeOptions
+  ): Uint8Array;
   decrypt(ciphertext: Uint8Array, key32: Uint8Array): Uint8Array;
+  decryptWithMode(
+    ciphertext: Uint8Array, keyMode: number, secret: Uint8Array, options?: DecryptModeOptions
+  ): Uint8Array;
   generateXWingKeypair(): XWingKeypair;
   aeadSeal(
     aeadId: number, key32: Uint8Array, nonce: Uint8Array, aad: Uint8Array | null, plaintext: Uint8Array

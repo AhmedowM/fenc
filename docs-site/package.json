@@ -1,0 +1,23 @@
+{
+  "name": "fenc-docs",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Documentation site and client-side WASM encryption tool for fenc — post-quantum-ready C++23 streaming encryption library",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "predev": "node scripts/build-version-assets.mjs && node scripts/build-release-artifacts.mjs && node scripts/build-doxygen-api.mjs && node scripts/build-search-index.mjs",
+    "prebuild": "node scripts/build-version-assets.mjs && node scripts/build-release-artifacts.mjs && node scripts/build-doxygen-api.mjs && node scripts/build-search-index.mjs",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@fontsource/jetbrains-mono": "^5.2.5",
+    "@fontsource/space-grotesk": "^5.2.5",
+    "astro": "^5.16.6"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

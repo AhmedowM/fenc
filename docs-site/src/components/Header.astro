@@ -1,0 +1,574 @@
+---
+import { TOP_NAV } from '../data/navigation';
+import Sidebar from './Sidebar.astro';
+
+export interface Props {
+  currentSection: string;
+  currentPage: string;
+  showTOC?: boolean;
+  hideSidebar?: boolean;
+}
+
+const { currentSection, currentPage, showTOC = false, hideSidebar = false } = Astro.props;
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<header class="docs-header">
+  <div class="header-container">
+    <div class="header-left">
+      <a href={`${BASE}/`} class="logo" aria-label="fenc home">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 32 32"
+          class="logo-mark"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M16 3.5 27 9v9c0 5-4.6 8.8-11 10.5C9.6 26.8 5 23 5 18V9l11-5.5Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+          />
+          <rect x="11.5" y="14.5" width="9" height="7" rx="1.5" fill="currentColor" />
+          <path
+            d="M13.5 14.5v-2a2.5 2.5 0 0 1 5 0v2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span class="logo-text">fenc</span>
+      </a>
+
+      <nav class="header-nav" aria-label="Primary navigation">
+        {TOP_NAV.map((item) => {
+          const active = currentSection === item.id;
+          return (
+            <a
+              href={`${BASE}${item.href}`}
+              class={`nav-link ${active ? 'is-active' : ''} ${item.id === 'tool' ? 'nav-link-tool' : ''}`}
+              aria-current={active ? 'page' : undefined}
+            >
+              {item.label}
+            </a>
+          );
+        })}
+      </nav>
+    </div>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        id="open-search-btn"
+        class="search-trigger"
+        aria-label="Search documentation (Ctrl+K or Cmd+K)"
+        aria-haspopup="dialog"
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21 -4.3 -4.3" />
+        </svg>
+        <span class="search-trigger-label">Search</span>
+        <kbd class="search-trigger-kbd">⌘K</kbd>
+      </button>
+
+      <a
+        href="https://github.com/AhmedowM/fenc"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="icon-action github-link"
+        aria-label="GitHub repository"
+        title="GitHub repository"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12Z" />
+        </svg>
+      </a>
+
+      <button
+        type="button"
+        id="theme-toggle"
+        class="icon-action theme-toggle"
+        aria-label="Toggle color theme"
+        title="Toggle color theme"
+      >
+        <span class="sr-only theme-label-light">Switch to dark theme</span>
+        <span class="sr-only theme-label-dark">Switch to light theme</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="theme-icon-sun" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2" /><path d="M12 20v2" />
+          <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+          <path d="M2 12h2" /><path d="M20 12h2" />
+          <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+        </svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="theme-icon-moon" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79" />
+        </svg>
+      </button>
+
+      {showTOC && !hideSidebar && (
+        <button
+          type="button"
+          id="toc-toggle"
+          class="icon-action toc-toggle"
+          aria-label="Toggle table of contents"
+          title="Toggle table of contents"
+          aria-expanded="true"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="8" y1="6" x2="21" y2="6" />
+            <line x1="8" y1="12" x2="21" y2="12" />
+            <line x1="8" y1="18" x2="21" y2="18" />
+            <circle cx="3.5" cy="6" r="1" fill="currentColor" />
+            <circle cx="3.5" cy="12" r="1" fill="currentColor" />
+            <circle cx="3.5" cy="18" r="1" fill="currentColor" />
+          </svg>
+        </button>
+      )}
+
+      <button
+        type="button"
+        id="mobile-menu-btn"
+        class="mobile-menu-btn"
+        popovertarget="mobile-nav-drawer"
+        popovertargetaction="toggle"
+        aria-controls="mobile-nav-drawer"
+        aria-label="Open navigation menu"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+        <span>Menu</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div id="mobile-nav-drawer" class="mobile-nav-drawer" popover="auto" aria-label="Mobile navigation">
+  <div class="mobile-drawer-header">
+    <span class="mobile-drawer-title">Navigation</span>
+    <button
+      type="button"
+      class="icon-action"
+      popovertarget="mobile-nav-drawer"
+      popovertargetaction="hide"
+      aria-label="Close navigation menu"
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  </div>
+  <div class="mobile-drawer-body">
+    <nav class="mobile-top-nav" aria-label="Primary pages">
+      <a href={`${BASE}/`} class={`mobile-top-link ${currentPage === 'index' ? 'is-active' : ''}`}>Home</a>
+      {TOP_NAV.map((item) => {
+        const active = currentSection === item.id;
+        return (
+          <a
+            href={`${BASE}${item.href}`}
+            class={`mobile-top-link ${active ? 'is-active' : ''}`}
+            aria-current={active ? 'page' : undefined}
+          >
+            {item.label}
+          </a>
+        );
+      })}
+      <a
+        href="https://github.com/AhmedowM/fenc"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="mobile-top-link"
+      >
+        GitHub ↗
+      </a>
+    </nav>
+    <Sidebar currentPage={currentPage} />
+  </div>
+</div>
+
+<style>
+  .docs-header {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    height: var(--header-height);
+    border-bottom: 1px solid var(--fenc-border);
+    background: color-mix(in srgb, var(--fenc-bg) 86%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .header-container {
+    max-width: 1440px;
+    margin: 0 auto;
+    height: 100%;
+    padding-inline: clamp(1rem, 2.5vw, 1.75rem);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+    min-width: 0;
+  }
+
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--fenc-text);
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+
+  .logo:hover {
+    color: var(--fenc-text);
+    text-decoration: none;
+  }
+
+  .logo-mark {
+    width: 24px;
+    height: 24px;
+    color: var(--fenc-accent);
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .logo-text {
+    font-family: var(--font-sans);
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .header-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .nav-link {
+    padding: 0.4rem 0.72rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--fenc-text-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    transition:
+      color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease;
+  }
+
+  .nav-link:hover {
+    color: var(--fenc-text);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+
+  .nav-link[aria-current="page"] {
+    color: var(--fenc-accent);
+    background: var(--fenc-accent-soft);
+    border-color: var(--fenc-accent-border);
+    font-weight: 600;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  .search-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    height: 38px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface);
+    color: var(--fenc-text-secondary);
+    font-size: 0.82rem;
+    transition:
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease;
+  }
+
+  .search-trigger:hover {
+    border-color: var(--fenc-accent-border);
+    color: var(--fenc-text);
+    background: var(--fenc-surface-elevated);
+  }
+
+  .search-trigger-kbd {
+    padding: 0.1rem 0.38rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: 3px;
+    background: var(--fenc-surface-elevated);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--fenc-text-muted);
+  }
+
+  .icon-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface);
+    color: var(--fenc-text-secondary);
+    text-decoration: none;
+    transition:
+      border-color var(--duration-fast) ease,
+      color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease;
+  }
+
+  .icon-action:hover {
+    color: var(--fenc-text);
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+
+  .theme-icon-moon,
+  .theme-label-dark {
+    display: none;
+  }
+
+  :global(:root:has(> head > meta[name="color-scheme"][content="dark"])) .theme-icon-sun,
+  :global(:root:has(> head > meta[name="color-scheme"][content="dark"])) .theme-label-light {
+    display: none;
+  }
+
+  :global(:root:has(> head > meta[name="color-scheme"][content="dark"])) .theme-icon-moon,
+  :global(:root:has(> head > meta[name="color-scheme"][content="dark"])) .theme-label-dark {
+    display: block;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not(:has(> head > meta[name="color-scheme"][content="light"]))) .theme-icon-sun,
+    :global(:root:not(:has(> head > meta[name="color-scheme"][content="light"]))) .theme-label-light {
+      display: none;
+    }
+    :global(:root:not(:has(> head > meta[name="color-scheme"][content="light"]))) .theme-icon-moon,
+    :global(:root:not(:has(> head > meta[name="color-scheme"][content="light"]))) .theme-label-dark {
+      display: block;
+    }
+  }
+
+  .mobile-menu-btn {
+    display: none;
+    align-items: center;
+    gap: 0.4rem;
+    height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--fenc-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+
+  .mobile-nav-drawer {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(320px, 86dvw);
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid var(--fenc-border-strong);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+    overflow-y: auto;
+  }
+
+  .mobile-nav-drawer::backdrop {
+    background: rgba(5, 8, 12, 0.72);
+    backdrop-filter: blur(4px);
+  }
+
+  .mobile-drawer-header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--fenc-border);
+    background: var(--fenc-surface);
+  }
+
+  .mobile-drawer-title {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--fenc-text-muted);
+  }
+
+  .mobile-drawer-body {
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .mobile-top-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--fenc-border);
+  }
+
+  .mobile-top-link {
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-sm);
+    background: var(--fenc-surface-elevated);
+    color: var(--fenc-text-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .mobile-top-link.is-active {
+    color: var(--fenc-accent);
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-accent-soft);
+    font-weight: 600;
+  }
+
+  @media (max-width: 1120px) {
+    .header-left { gap: 1rem; }
+    .nav-link { padding: 0.35rem 0.52rem; font-size: 0.82rem; }
+  }
+
+  @media (max-width: 1024px) {
+    .toc-toggle { display: none; }
+  }
+
+  @media (max-width: 920px) {
+    .header-nav { display: none; }
+    .mobile-menu-btn { display: inline-flex; }
+    .icon-action, .search-trigger { min-width: 44px; height: 44px; }
+  }
+
+  @media (max-width: 560px) {
+    .search-trigger-label, .search-trigger-kbd, .github-link { display: none; }
+  }
+</style>
+
+<script>
+  const STORAGE_KEY = 'color-scheme';
+  const metaColorScheme = document.querySelector('meta[name="color-scheme"]');
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  const themeToggle = document.getElementById('theme-toggle');
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function getStoredScheme(): string | null {
+    try {
+      const val = localStorage.getItem(STORAGE_KEY);
+      return val === 'light' || val === 'dark' ? val : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getRenderedScheme(): 'light' | 'dark' {
+    const stored = getStoredScheme();
+    if (stored) return stored;
+    return darkQuery.matches ? 'dark' : 'light';
+  }
+
+  function syncThemeMeta(scheme: string | null) {
+    const content = scheme === 'light' || scheme === 'dark' ? scheme : 'light dark';
+    if (metaColorScheme) metaColorScheme.setAttribute('content', content);
+    const resolved = scheme === 'light' || scheme === 'dark' ? scheme : darkQuery.matches ? 'dark' : 'light';
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', resolved === 'dark' ? '#090c10' : '#f5f7fa');
+    }
+  }
+
+  syncThemeMeta(getStoredScheme());
+
+  themeToggle?.addEventListener('click', () => {
+    const current = getRenderedScheme();
+    const target = current === 'dark' ? 'light' : 'dark';
+    const system = darkQuery.matches ? 'dark' : 'light';
+
+    document.documentElement.classList.add('theme-switching');
+    try {
+      if (target === system) {
+        localStorage.removeItem(STORAGE_KEY);
+        syncThemeMeta(null);
+      } else {
+        localStorage.setItem(STORAGE_KEY, target);
+        syncThemeMeta(target);
+      }
+    } catch {
+      syncThemeMeta(target);
+    }
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        document.documentElement.classList.remove('theme-switching');
+      });
+    });
+  });
+
+  darkQuery.addEventListener('change', () => {
+    if (!getStoredScheme()) syncThemeMeta(null);
+  });
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY) syncThemeMeta(getStoredScheme());
+  });
+
+  const tocToggle = document.getElementById('toc-toggle');
+  const updateTocButton = () => {
+    const isOpen = document.documentElement.dataset.tocOpen !== 'false';
+    tocToggle?.setAttribute('aria-expanded', String(isOpen));
+  };
+  updateTocButton();
+
+  tocToggle?.addEventListener('click', () => {
+    const isOpen = document.documentElement.dataset.tocOpen !== 'false';
+    const next = !isOpen;
+    document.documentElement.dataset.tocOpen = String(next);
+    try {
+      localStorage.setItem('fenc-toc', next ? 'open' : 'closed');
+    } catch {
+      // ignore
+    }
+    updateTocButton();
+  });
+
+  document.getElementById('open-search-btn')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('fenc:open-search'));
+  });
+</script>

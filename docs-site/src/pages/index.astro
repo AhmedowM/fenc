@@ -1,0 +1,426 @@
+---
+import Layout from '../layouts/Layout.astro';
+import WireInspector from '../components/WireInspector.astro';
+import projectMeta from '../data/project-meta.json';
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const capabilities = [
+  {
+    name: 'Authenticated Streaming AEAD',
+    tag: 'FENC · core',
+    detail: 'Every record authenticates the full 88-byte header as AAD, with a 40-byte BLAKE2b-256 + length trailer on TAG_FINAL. Zero unauthenticated plaintext ever escapes.',
+  },
+  {
+    name: 'Post-Quantum-Only Public Keys',
+    tag: 'X-Wing · ML-DSA · SLH-DSA',
+    detail: 'Hybrid X-Wing (ML-KEM-768 + X25519) multi-recipient envelopes, FIPS 204 ML-DSA-65, and FIPS 205 SLH-DSA via native OpenSSL 3.5+—never standalone classical public keys.',
+  },
+  {
+    name: 'Zero-OS-Dependency C++23 Core',
+    tag: '-fno-exceptions -fno-rtti',
+    detail: 'Pure src/core/ with std::expected, std::span, and RAII SecretBuffer wiping. Enforced in CI by check_core_boundary and core_no_io gates.',
+  },
+  {
+    name: 'Seekable & Multi-Core Throughput',
+    tag: 'FSK2 · 5.81 GiB/s',
+    detail: 'O(1) random-access chunked containers scaling across ThreadPoolExecutor workers (up to 5.81 GiB/s AES-256-GCM and 2.37 GiB/s XChaCha20-Poly1305 in memory).',
+  },
+  {
+    name: 'C11 ABI, Mobile & WebAssembly',
+    tag: 'fenc.h · WASM · WebCrypto',
+    detail: 'Stable extern "C" wrapper for shared libraries, Android NDK, iOS Swift, Emscripten WASM, plus a zero-dependency WebCrypto backend for FSK2 AES-256-GCM.',
+  },
+  {
+    name: 'Erasure Coding & Indexed Archives',
+    tag: 'FARC v2 · RS GF(2⁸)',
+    detail: 'Single-entry random-access encrypted archives, streaming zstd compression, and SIMD GF(2⁸) Reed-Solomon parity shards at 8.13 GiB/s.',
+  },
+];
+
+const platforms = [
+  { name: 'Linux', detail: 'x86_64 & arm64 · GCC 13+ / Clang · libfenc.so + fenc CLI' },
+  { name: 'Windows', detail: 'x64 & arm64 · MSVC 2022 · fenc.dll + trimmed libcrypto' },
+  { name: 'macOS', detail: 'arm64 · AppleClang / Homebrew LLVM · libfenc.dylib + CLI' },
+  { name: 'Android', detail: 'API 26+ · arm64-v8a, armeabi-v7a, x86, x86_64 · libfenc.so' },
+  { name: 'WebAssembly', detail: 'Emscripten wasm32 static libs + ESM/TS wrapper + WebCrypto' },
+  { name: 'Amalgamation', detail: 'Single header + single source archive for vendored builds' },
+];
+---
+
+<Layout
+  currentSection=""
+  currentPage="index"
+  title="fenc"
+  description="Misuse-resistant, post-quantum-ready C++23 streaming encryption library with a C11 ABI, CLI, and client-side WebAssembly tool."
+  fullBleed={true}
+>
+  <div class="landing-shell" id="landing-shell">
+    <canvas class="landing-grid-canvas" id="landing-grid-canvas" aria-hidden="true"></canvas>
+
+    <section class="hero-section">
+      <div class="landing-container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title">Post-quantum streaming encryption, built for C++23 and the browser.</h1>
+          <p class="hero-subtitle">
+            <strong>fenc</strong> is a misuse-resistant encryption library, C11 ABI, and CLI.
+            It pairs <code>XChaCha20-Poly1305</code>, <code>AES-256-GCM</code>, and <code>Argon2id</code>
+            with post-quantum <code>X-Wing</code>, <code>ML-DSA</code>, and <code>SLH-DSA</code>—and runs
+            client-side via WebAssembly and WebCrypto with zero data leaving your machine.
+          </p>
+
+          <div class="hero-meta">
+            <span class="status-pill">
+              <span class="status-pulse" aria-hidden="true"></span>
+              {projectMeta.tag} · MIT License
+            </span>
+            <span class="tabular-nums">5 wire formats · 0 OS deps in core</span>
+          </div>
+
+          <div class="hero-cta-row">
+            <a href={`${BASE}/tool/`} class="btn-primary">
+              <span>Encrypt / Decrypt in Browser</span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <a href={`${BASE}/getting-started/quickstart`} class="btn-secondary">
+              <span>Quick Start</span>
+            </a>
+            <a href={`${BASE}/reference/api/`} class="btn-ghost">
+              API Reference
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-widget">
+          <WireInspector />
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section">
+      <div class="landing-container">
+        <div class="tool-banner">
+          <div class="tool-banner-copy">
+            <h2>Encrypt files locally right now — zero uploads, zero servers.</h2>
+            <p>
+              Open the built-in Web Tool to encrypt or decrypt text and binary files directly in your browser
+              using <code>fenc</code> WebAssembly (<code>FENC</code> stream: Password/Argon2id, Raw 256-bit key,
+              Post-Quantum <code>X-Wing</code>, Armor) or hardware-accelerated WebCrypto (<code>FSK2</code> AES-256-GCM).
+            </p>
+          </div>
+          <a href={`${BASE}/tool/`} class="btn-primary">
+            <span>Launch Web Tool</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section">
+      <div class="landing-container">
+        <h2 class="section-heading">Security invariants enforced by design</h2>
+        <p class="section-lead">
+          No silent KDF downgrades, no unauthenticated chunks, no passwords on argv, and no exceptions or RTTI in library code.
+        </p>
+
+        <div class="ledger-list">
+          {capabilities.map((cap) => (
+            <div class="ledger-row">
+              <div class="ledger-left">
+                <h3 class="ledger-title">{cap.name}</h3>
+                <span class="ledger-tag">{cap.tag}</span>
+              </div>
+              <p class="ledger-detail">{cap.detail}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section landing-section-last">
+      <div class="landing-container matrix-grid">
+        <div class="matrix-panel">
+          <h2 class="matrix-title">Tested Release Targets</h2>
+          <div class="matrix-rows">
+            {platforms.map((p) => (
+              <div class="matrix-item">
+                <span class="matrix-name">{p.name}</span>
+                <span class="matrix-detail">{p.detail}</span>
+              </div>
+            ))}
+          </div>
+          <div class="matrix-links">
+            <a href={`${BASE}/download/`}>Download prebuilt archives →</a>
+            <a href={`${BASE}/reference/benchmarks`}>Real benchmark numbers →</a>
+          </div>
+        </div>
+
+        <div class="matrix-panel">
+          <h2 class="matrix-title">Build &amp; Verify in 60 Seconds</h2>
+          <pre class="landing-pre"><code>git clone https://github.com/AhmedowM/fenc.git
+cd fenc
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev --output-on-failure</code></pre>
+          <div class="matrix-links">
+            <a href={`${BASE}/getting-started/installation`}>Installation &amp; CMake targets →</a>
+            <a href={`${BASE}/guides/wasm`}>WASM &amp; WebCrypto bindings →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .landing-shell { position: relative; overflow: hidden; }
+  .landing-grid-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.45;
+  }
+  .landing-container {
+    position: relative;
+    z-index: 1;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding-inline: clamp(1rem, 3vw, 2rem);
+  }
+  .hero-section {
+    padding: clamp(3rem, 7vw, 5.5rem) 0 clamp(2.5rem, 5vw, 4rem);
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(2rem, 4vw, 3.5rem);
+    align-items: center;
+  }
+  .hero-title {
+    margin: 0 0 1.15rem;
+    font-size: clamp(2.15rem, 4vw, 3.35rem);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--fenc-text);
+    text-wrap: balance;
+  }
+  .hero-subtitle {
+    margin: 0 0 1.4rem;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    color: var(--fenc-text-secondary);
+    max-width: 58ch;
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+    margin-bottom: 1.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--fenc-text-muted);
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid var(--fenc-accent-border);
+    border-radius: 999px;
+    background: var(--fenc-accent-soft);
+    color: var(--fenc-accent);
+    font-weight: 600;
+  }
+  .status-pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fenc-ok);
+  }
+  .hero-cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.15rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease;
+  }
+  .btn-primary {
+    background: var(--fenc-accent);
+    color: var(--fenc-accent-contrast);
+  }
+  .btn-primary:hover {
+    background: var(--fenc-accent-bright);
+    color: var(--fenc-accent-contrast);
+    text-decoration: none;
+  }
+  .btn-secondary {
+    border: 1px solid var(--fenc-border-strong);
+    background: var(--fenc-surface);
+    color: var(--fenc-text);
+  }
+  .btn-secondary:hover {
+    border-color: var(--fenc-accent-border);
+    background: var(--fenc-surface-elevated);
+    text-decoration: none;
+  }
+  .btn-ghost { color: var(--fenc-text-secondary); }
+  .btn-ghost:hover { color: var(--fenc-accent); text-decoration: none; }
+
+  .landing-section {
+    padding: clamp(2rem, 4.5vw, 3.5rem) 0;
+  }
+  .landing-section-last {
+    padding-bottom: clamp(3.5rem, 6vw, 5rem);
+  }
+
+  .tool-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.5rem 1.75rem;
+    border: 1px solid var(--fenc-accent-border);
+    border-radius: var(--radius-lg);
+    background: var(--fenc-surface);
+  }
+  .tool-banner-copy { max-width: 66ch; }
+  .tool-banner h2 {
+    margin: 0 0 0.45rem;
+    font-size: 1.3rem;
+    letter-spacing: -0.02em;
+    color: var(--fenc-text);
+  }
+  .tool-banner p { margin: 0; color: var(--fenc-text-secondary); font-size: 0.95rem; }
+
+  .section-heading {
+    margin: 0 0 0.5rem;
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    letter-spacing: -0.025em;
+    color: var(--fenc-text);
+  }
+  .section-lead {
+    margin: 0 0 1.75rem;
+    color: var(--fenc-text-secondary);
+    max-width: 62ch;
+  }
+
+  .ledger-list {
+    border-top: 1px solid var(--fenc-border);
+  }
+  .ledger-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+    gap: 1.5rem;
+    padding: 1.25rem 0;
+    border-bottom: 1px solid var(--fenc-border);
+    align-items: start;
+  }
+  .ledger-title { margin: 0 0 0.3rem; font-size: 1.02rem; color: var(--fenc-text); }
+  .ledger-tag {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--fenc-accent);
+  }
+  .ledger-detail { margin: 0; color: var(--fenc-text-secondary); font-size: 0.94rem; }
+
+  .matrix-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+  .matrix-panel {
+    padding: 1.5rem;
+    border: 1px solid var(--fenc-border);
+    border-radius: var(--radius-lg);
+    background: var(--fenc-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .matrix-title { margin: 0; font-size: 1.15rem; letter-spacing: -0.02em; }
+  .matrix-rows { display: grid; gap: 0.65rem; }
+  .matrix-item {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 0.75rem;
+    font-size: 0.88rem;
+  }
+  .matrix-name { font-family: var(--font-mono); font-weight: 600; color: var(--fenc-text); }
+  .matrix-detail { color: var(--fenc-text-secondary); }
+  .landing-pre {
+    margin: 0;
+    padding: 1rem 1.1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--fenc-code-border);
+    background: var(--fenc-code-bg);
+    color: var(--fenc-code-text);
+    font-family: var(--font-mono);
+    font-size: 0.83rem;
+    line-height: 1.65;
+    overflow-x: auto;
+  }
+  .matrix-links {
+    margin-top: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 960px) {
+    .hero-grid,
+    .matrix-grid,
+    .ledger-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  const canvas = document.getElementById('landing-grid-canvas') as HTMLCanvasElement | null;
+  if (canvas && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const ctx = canvas.getContext('2d');
+    const draw = () => {
+      if (!ctx) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const isDark =
+        document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') === 'dark' ||
+        (document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') !== 'light' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+      ctx.fillStyle = isDark ? 'rgba(45, 212, 191, 0.16)' : 'rgba(15, 118, 110, 0.12)';
+      const step = 36;
+      for (let y = 24; y < Math.min(h, 680); y += step) {
+        for (let x = 24; x < w; x += step) {
+          ctx.fillRect(x, y, 1.5, 1.5);
+        }
+      }
+    };
+    draw();
+    window.addEventListener('resize', draw, { passive: true });
+    const observer = new MutationObserver(draw);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) observer.observe(meta, { attributes: true, attributeFilter: ['content'] });
+  }
+</script>

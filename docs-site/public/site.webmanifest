@@ -1,0 +1,16 @@
+{
+  "name": "fenc",
+  "short_name": "fenc",
+  "description": "Misuse-resistant, post-quantum-ready C++23 streaming encryption library",
+  "start_url": "/fenc/",
+  "display": "standalone",
+  "background_color": "#090c10",
+  "theme_color": "#090c10",
+  "icons": [
+    {
+      "src": "/fenc/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

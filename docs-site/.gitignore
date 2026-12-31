@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+src/data/doxygen-api.json
+src/data/project-meta.json
+src/data/release-artifacts.json
+public/search-index.json
+public/wasm/fenc_wasm.js
+public/wasm/fenc_wasm.wasm
