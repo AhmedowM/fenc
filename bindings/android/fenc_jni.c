@@ -451,8 +451,8 @@ JNIEXPORT jbyteArray JNICALL Java_dev_fenc_Fenc_nativeEncryptWithPassword(
         opts.chunk_size = (uint32_t)chunk_size;
         opts.secret = (const uint8_t*)pw;
         opts.secret_len = (size_t)pw_len;
-        opts.mfa_secret = (const uint8_t*)mfa;
-        opts.mfa_secret_len = (size_t)mfa_len;
+        opts.keyfile = (const uint8_t*)mfa;
+        opts.keyfile_len = (size_t)mfa_len;
         opts.kdf.mem_kib = (uint32_t)mem_kib;
         opts.kdf.iterations = (uint32_t)iterations;
         opts.kdf.parallelism = (uint32_t)parallelism;
@@ -504,8 +504,8 @@ JNIEXPORT jbyteArray JNICALL Java_dev_fenc_Fenc_nativeDecryptWithPassword(
         opts.key_mode = FENC_KEY_PASSWORD;
         opts.secret = (const uint8_t*)pw;
         opts.secret_len = (size_t)pw_len;
-        opts.mfa_secret = (const uint8_t*)mfa;
-        opts.mfa_secret_len = (size_t)mfa_len;
+        opts.keyfile = (const uint8_t*)mfa;
+        opts.keyfile_len = (size_t)mfa_len;
         opts.max_mem_kib = (uint32_t)max_mem_kib;
         size_t written = 0U;
         if (fenc_decrypt_buffer((fenc_ctx*)(uintptr_t)handle, &opts, (const uint8_t*)cipher,

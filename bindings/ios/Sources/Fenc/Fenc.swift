@@ -403,9 +403,9 @@ public final class FencContext {
                         opts.chunk_size = chunkSize
                         opts.secret = pwBuf.bindMemory(to: UInt8.self).baseAddress
                         opts.secret_len = password.count
-                        opts.mfa_secret = mfaSecret != nil
+                        opts.keyfile = mfaSecret != nil
                             ? mfaBuf.bindMemory(to: UInt8.self).baseAddress : nil
-                        opts.mfa_secret_len = mfaData.count
+                        opts.keyfile_len = mfaData.count
                         opts.kdf.mem_kib = memKiB
                         opts.kdf.iterations = iterations
                         opts.kdf.parallelism = parallelism
@@ -445,9 +445,9 @@ public final class FencContext {
                         opts.key_mode = FENC_KEY_PASSWORD
                         opts.secret = pwBuf.bindMemory(to: UInt8.self).baseAddress
                         opts.secret_len = password.count
-                        opts.mfa_secret = mfaSecret != nil
+                        opts.keyfile = mfaSecret != nil
                             ? mfaBuf.bindMemory(to: UInt8.self).baseAddress : nil
-                        opts.mfa_secret_len = mfaData.count
+                        opts.keyfile_len = mfaData.count
                         opts.max_mem_kib = maxMemKiB
                         return fenc_decrypt_buffer(
                             raw, &opts,
