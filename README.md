@@ -5,7 +5,7 @@
 [![Sanitizers & Fuzz](https://github.com/AhmedowM/fenc/actions/workflows/sanitizers-fuzz.yml/badge.svg)](https://github.com/AhmedowM/fenc/actions/workflows/sanitizers-fuzz.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-`fenc` is a C++23 streaming encryption library with a C11 ABI and an optional desktop CLI. Current release: `v0.28.1`.
+`fenc` is a C++23 streaming encryption library with a C11 ABI and an optional desktop CLI. Current release: `v1.0.0`.
 
 It encrypts streams and files with `XChaCha20-Poly1305` (via `libsodium 1.0.23`) or `AES-256-GCM` (via OpenSSL 3.5+), derives password keys with `Argon2id`, and supports post-quantum hybrid encryption (`X-Wing`), signatures (`ML-DSA`, `SLH-DSA`), and KEMs (`ML-KEM`).
 

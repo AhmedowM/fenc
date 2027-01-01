@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
+### Added
+- **Stable v1.0.0 wire-format & ABI freeze with golden test vectors (`tests/vectors/`, `tests/test_golden_vectors.cpp`):** Committed frozen binary fixtures for all 5 canonical formats (`FENC`, `FSK2` XChaCha20-Poly1305 & AES-256-GCM, `FENV` multi-recipient X-Wing, `FARC` v2 indexed archive, and `FSIG` ML-DSA-65 detached signature), verified by CTest and cross-verified by `bindings/wasm/test_webcrypto.mjs`.
+- **Documentation site, Doxygen XML API reference, and client-side Web Encrypt / Decrypt Tool (`docs-site/`, `docs/Doxyfile.in`, `cmake/docs.cmake`, `.github/workflows/docs-site.yml`):** Static Astro site deployed to GitHub Pages with 182 generated C++23 & C11 API symbol pages (0 Doxygen warnings enforced by `check_docs.cmake`), interactive 5-format Wire Format Inspector, Post-Quantum Lattice Mesh landing canvas, and 100% client-side WASM (`FENC` Argon2id / Raw-256 / X-Wing + streaming `EncryptSession`) and WebCrypto (`FSK2` AES-256-GCM) workbench.
+- **Full-version amalgamation downstream tests (`tests/test_amalgamation_downstream.cpp`, `.github/workflows/{ci,release,release-dry-run}.yml`):** Compiles, links, and executes both zero-dependency lite and full 10-macro (`libsodium`, OpenSSL 3.5+, `zstd`, C11 ABI, all optional layers) downstream binaries against the amalgamated `fenc.hpp` + `fenc.cpp`.
+- **Automatic docs-site deployment on release (`.github/workflows/release.yml`):** Automatically dispatches `docs-site.yml` with the newly published `release_tag` right after GitHub Release creation so the site immediately attaches the newest release downloads and SHA-256 checksums.
+
+### Fixed
+- **WASM linear memory growth (`bindings/wasm/index.mjs`):** Stopped caching `HEAPU32` across WASM calls so first-call `Argon2id` memory expansion never reads from a detached `ArrayBuffer`.
+- **Doxygen cleanliness (`include/fenc.h`, `include/fenc/{async,engine,io,secret,seekable}.hpp`):** Resolved all 7 Doxygen warnings so `doc-check` enforces zero warnings.
+
 ## [0.28.1] - 2026-12-31
 
 ### Changed

@@ -92,6 +92,32 @@ if(FENC_WITH_SODIUM)
     endif()
     fenc_apply_cxx_flags(test_interop)
     add_test(NAME test_interop COMMAND test_interop)
+
+    add_executable(test_golden_vectors
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_golden_vectors.cpp"
+    )
+    target_link_libraries(test_golden_vectors PRIVATE fenc::sodium)
+    if(TARGET fenc_ext)
+        target_link_libraries(test_golden_vectors PRIVATE fenc::ext)
+    endif()
+    if(FENC_BUILD_SEEKABLE AND TARGET fenc_ext)
+        target_compile_definitions(test_golden_vectors PRIVATE FENC_GOLDEN_HAS_SEEKABLE=1)
+    endif()
+    if(FENC_BUILD_ENVELOPE AND TARGET fenc_ext)
+        target_compile_definitions(test_golden_vectors PRIVATE FENC_GOLDEN_HAS_ENVELOPE=1)
+    endif()
+    if(FENC_BUILD_ARCHIVE AND TARGET fenc_ext)
+        target_compile_definitions(test_golden_vectors PRIVATE FENC_GOLDEN_HAS_ARCHIVE=1)
+    endif()
+    if(TARGET fenc_openssl)
+        target_link_libraries(test_golden_vectors PRIVATE fenc::openssl)
+        target_compile_definitions(test_golden_vectors PRIVATE FENC_GOLDEN_HAS_OPENSSL=1)
+    endif()
+    fenc_apply_cxx_flags(test_golden_vectors)
+    add_test(
+        NAME test_golden_vectors
+        COMMAND test_golden_vectors "${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors"
+    )
 endif()
 
 # 7. Secondary C ABI smoke test (compiled as strict pure C11)
